@@ -25,6 +25,7 @@ KERNEL = "packages/kernels/src/rng.ts"
 KERNEL_TEST = "packages/kernels/test/rng.test.ts"
 REFERENCE = "reference/tf_reference/rng.py"
 FROZEN = "pnpm install --frozen-lockfile"
+RUNTIME = "pnpm --filter @tensorfoundry/runtime test"
 BROWSER = "pnpm --filter @tensorfoundry/kernels test:browser"
 DIGEST = "gives the published digest"
 LIGHT = "uv run --locked python scripts/test_reference.py"
@@ -133,16 +134,16 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
     (
         "Python lint error",
         REFERENCE,
-        "from itertools import islice\n",
-        "from itertools import count, islice\n",
+        "from itertools import batched, islice\n",
+        "from itertools import batched, count, islice\n",
         "pnpm check",
         ["F401", "itertools.count"],
     ),
     (
         "TypeScript format error",
         KERNEL,
-        "const MAX_SEED = 0xffffffff;",
-        "const   MAX_SEED = 0xffffffff;",
+        "const MAX_U32 = 0xffffffff;",
+        "const   MAX_U32 = 0xffffffff;",
         "pnpm check",
         ["packages/kernels/src/rng.ts format"],
     ),
@@ -185,6 +186,54 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
         "0x9E3779B8",
         "pnpm test",
         ["FAILED reference/tests/test_rng.py::test_digest[42]"],
+    ),
+    (
+        "changed coefficient in PL-04",
+        "packages/kernels/src/gradient-descent.ts",
+        "gx: x, gy: 25 * y }",
+        "gx: x, gy: 25.00000001 * y }",
+        "pnpm test",
+        ["equals the exact gradient", "reference of document 09"],
+    ),
+    (
+        "changed coefficient in the Python reference",
+        "reference/tf_reference/gradient_descent.py",
+        "(0, 2): 25 * HALF}",
+        "(0, 2): 24 * HALF}",
+        "pnpm test",
+        ["test_run_equals_closed_form", "test_fixtures_are_current"],
+    ),
+    (
+        "seek that does not restore the random streams",
+        "packages/runtime/src/core/experiment.ts",
+        "      this.#streams = streams;\n      this.#step",
+        "      this.#step",
+        RUNTIME,
+        ["replay of a stochastic kernel", "differs"],
+    ),
+    (
+        "answers of an old run are used",
+        "packages/runtime/src/browser/client.ts",
+        "if (message.run !== this.#run) return;",
+        "",
+        RUNTIME,
+        ["of an old run are ignored"],
+    ),
+    (
+        "import without a check of the size",
+        "packages/runtime/src/core/record.ts",
+        "source.length > MAX_RECORD_BYTES || utf8Length(source) > MAX_RECORD_BYTES",
+        "false",
+        RUNTIME,
+        ["more than 1 MB, counted in bytes"],
+    ),
+    (
+        "browser API in the core of the runtime",
+        "packages/runtime/src/core/machine.ts",
+        "",
+        "\nexport const planted = performance.now();\n",
+        PURITY,
+        ["machine.ts", 'global "performance"'],
     ),
     (
         "package.json edited without its lockfile",
