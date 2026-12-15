@@ -14,7 +14,7 @@
 One FastAPI service and one PostgreSQL database, introduced in P11. No vector database, cache or queue.
 
 ## Consequences
-One thing to back up and secure. PostgreSQL's built-in search has no Bangla stemming configuration to rely on, so P14 must test Bangla retrieval before it is offered.
+One thing to back up and secure. Bangla support in PostgreSQL's built-in text search was not checked, so P14 must test Bangla retrieval before it is offered.
 
 ## Revisit when
 Exact vector search misses its latency target on measured data, or the corpus passes about 100,000 passages.
