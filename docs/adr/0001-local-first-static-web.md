@@ -1,6 +1,6 @@
 # ADR-0001: Local-first static web application
 
-**Status:** Proposed, 2026-12-15
+**Status:** Accepted, 2026-12-15, by the repository owner. Proposed 2026-12-15. Approval: [P00 acceptance record](../phases/P00-ACCEPTANCE.md#owner-approval).
 
 ## Context
 Guests need laboratories with no account. Connections may be weak and the budget is close to zero. Instructors later need signed-in pages.

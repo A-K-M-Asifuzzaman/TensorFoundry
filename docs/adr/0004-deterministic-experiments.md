@@ -1,6 +1,6 @@
 # ADR-0004: Deterministic experiments
 
-**Status:** Proposed, 2026-12-15
+**Status:** Accepted, 2026-12-15, by the repository owner. Proposed 2026-12-15. Approval: [P00 acceptance record](../phases/P00-ACCEPTANCE.md#owner-approval).
 
 ## Context
 Learners must replay and compare runs, and tests must compare browsers with Python. `Math.random()` cannot be seeded. ECMAScript leaves functions such as `Math.exp` [implementation-approximated](https://tc39.es/ecma262/#sec-function-properties-of-the-math-object), so browsers may differ in the last digits.

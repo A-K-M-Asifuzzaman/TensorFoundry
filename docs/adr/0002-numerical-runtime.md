@@ -1,6 +1,6 @@
 # ADR-0002: Numerical runtime
 
-**Status:** Proposed, 2026-12-15
+**Status:** Accepted, 2026-12-15, by the repository owner. Proposed 2026-12-15. Approval: [P00 acceptance record](../phases/P00-ACCEPTANCE.md#owner-approval).
 
 ## Context
 Laboratories must show each step, run in float64, match references and respond quickly on a phone. Pilot problems are small: at most thousands of points and tens of parameters.
