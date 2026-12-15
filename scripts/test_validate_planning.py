@@ -35,6 +35,7 @@ CUR, KG, LAB, ARENA, ROAD = (
         "19-IMPLEMENTATION-ROADMAP.md",
     )
 )
+ADR_4 = "docs/adr/0004-deterministic-experiments.md"
 
 
 def swap(old: str, new: str) -> Change:
@@ -91,6 +92,23 @@ NO_P07 = both(
     swap("P05 & P07 & P09 --> P12", "P05 & P09 --> P12"),
     swap("P07 & P10 & P11 & P12", "P10 & P11 & P12"),
 )
+# P03, P05 and P10 reach P17 by several paths. Each fixture cuts all of them, in the text and in
+# the diagram, so that no other check can report the error first.
+NO_P03 = both(depend("P04", "P02, P03", "P02"), swap("P02 & P03 --> P04", "P02 --> P04"))
+NO_P05 = both(
+    depend("P06", "P05", "P04"),
+    depend("P12", "P05, P07", "P07"),
+    swap("--> P04 --> P05 --> P06 -->", "--> P04 --> P06 -->"),
+    swap("  P05 & P07 & P09 --> P12\n", "  P04 --> P05\n  P07 & P09 --> P12\n"),
+)
+NO_P10 = both(
+    depend("P11", "P10", "P06, P09"),
+    depend("P17", "P07, P10", "P07"),
+    swap("P06 & P09 --> P10 --> P11 -->", "P06 & P09 --> P10 & P11\n  P11 -->"),
+    swap("P07 & P10 & P11", "P07 & P11"),
+)
+BEFORE_P17 = "accessibility, content, alpha and assessment phases come before P17"
+FORMAT = "identifiers have the expected format"
 at = "@"  # keeps this file free of the patterns it plants
 CASES: list[tuple[str, str, Change, str]] = [  # name, file, change, check that must fail
     # The eight errors that the P00 validator missed (audit finding F-04)
@@ -263,10 +281,28 @@ CASES: list[tuple[str, str, Change, str]] = [  # name, file, change, check that 
         "no known credential patterns",
     ),
     (
-        "application code",
-        "apps/web/page.tsx",
-        lambda t: "export {}\n",
-        "only documents and planning scripts",
+        "code of a later phase",
+        "services/api/main.py",
+        lambda t: "app = None\n",
+        "only files that belong to phase P01 or earlier",
+    ),
+    # Refinements from the final P00 audit (P00-R02), added in P01
+    ("P03 no longer comes before P17", ROAD, NO_P03, BEFORE_P17),
+    ("P05 no longer comes before P17", ROAD, NO_P05, BEFORE_P17),
+    ("P10 no longer comes before P17", ROAD, NO_P10, BEFORE_P17),
+    ("three digits in a laboratory ID", CUR, add("See PL-004."), FORMAT),
+    ("three digits in a lesson ID", D + "15-STUDENT-PILOT.md", add("See L005."), FORMAT),
+    ("three digits in a phase ID, in an ADR", ADR_4, add("See P017."), FORMAT),
+    ("one digit in an exercise ID", ARENA, add("See EX-1."), FORMAT),
+    ("missing hyphen in a laboratory ID", LAB, add("See PL04."), FORMAT),
+    ("lower case laboratory ID", LAB, add("See pl-04."), FORMAT),
+    ("letter after a catalogue ID", D + "08-LABORATORY-CATALOGUE.md", add("LC-MA-01b"), FORMAT),
+    ("three digits in a decision ID, in an ADR", ADR_4, add("See ADR-004."), FORMAT),
+    (
+        "missing laboratory named in an ADR",
+        ADR_4,
+        add("See PL-31."),
+        "identifiers in the text exist",
     ),
 ]
 

@@ -361,21 +361,35 @@ for label, chosen, g in (
             f"{len(chosen)} lessons",
         )
 report(
-    [p for p in ("P11", "P12", "P13", "P16") if p not in ancestors(must, "P17")],
-    "assessment phases come before P17",
+    [
+        p
+        for p in ("P03", "P05", "P10", "P11", "P12", "P13", "P16")
+        if p not in ancestors(must, "P17")
+    ],
+    "accessibility, content, alpha and assessment phases come before P17",
     "yes",
 )
 
 # ---- References between documents
 limit = {"L": 40, "PL-": 30, "EX-": 30, "P": 19}
-stray = []
-for path in PLAN.glob("*.md"):
-    for p, n in re.findall(
-        r"(?<![\w-])(PL-|EX-|L|P)(\d\d)(?![\w-])", path.read_text(encoding="utf-8")
-    ):
+areas = "|".join(sorted({c[:2] for c in graph}))
+# Anything that looks like an identifier, however it is written ...
+LIKE_ID = re.compile(
+    rf"(?<![\w/-])(?:(?:LC-)?(?:{areas})|PL|EX|QR|FR|ADR|L|P)[-_\u2013]?\d\w*", re.I
+)
+# ... must have exactly one of these forms. L0, L1 and L2 are mathematics: norms and a probability.
+IDENTIFIER = re.compile(
+    rf"(?:LC-)?(?:{areas})-\d\d|(?:PL|EX|QR|FR)-\d\d|ADR-\d{{4}}|[LP]\d\d|L[012]"
+)
+stray, malformed = [], []
+for path in [*PLAN.glob("*.md"), *(ROOT / "docs/adr").glob("*.md")]:
+    body = path.read_text(encoding="utf-8")
+    for p, n in re.findall(r"(?<![\w-])(PL-|EX-|L|P)(\d\d)(?![\w-])", body):
         if int(n) > limit[p] or (int(n) == 0 and p != "P"):
             stray.append(f"{path.name}: {p}{n}")
+    malformed += [f"{path.name}: {i}" for i in LIKE_ID.findall(body) if not IDENTIFIER.fullmatch(i)]
 report(stray, "identifiers in the text exist", "ok")
+report(malformed, "identifiers have the expected format", "ok")
 
 
 def git(*args: str) -> str:
@@ -455,17 +469,25 @@ report(
     "commit authors use no-reply addresses",
     f"{len(log)} commits",
 )
+# Each phase extends this list when its brief adds a folder.
+ROOT_FILES = [
+    ".gitignore",
+    ".editorconfig",
+    ".node-version",
+    ".python-version",
+    "biome.json",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "pyproject.toml",
+    "tsconfig.base.json",
+    "tsconfig.json",
+    "uv.lock",
+]
+FOLDERS = (".github/", "apps/web/", "packages/kernels/", "reference/", "scripts/")
 report(
-    [
-        f
-        for f in files
-        if not (
-            f.endswith(".md")
-            or f in (".gitignore", ".editorconfig")
-            or re.fullmatch(r"scripts/\w+\.py", f)
-        )
-    ],
-    "only documents and planning scripts",
+    [f for f in files if not (f.endswith(".md") or f in ROOT_FILES or f.startswith(FOLDERS))],
+    "only files that belong to phase P01 or earlier",
     len(files),
 )
 
