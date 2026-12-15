@@ -20,6 +20,18 @@ xoshiro128** seeded by splitmix32. A JavaScript version and the Python version b
 - seed 42 first five u32: 660444221, 3652823732, 77672526, 910233633, 2297337756
 - seed 0 first five u32: 1789933344, 44971166, 2521387044, 3848737593, 1138324114
 
+For longer sequences, write the first 10,000 `u32()` values as big-endian unsigned 32-bit integers (40,000 bytes) and take the SHA-256 digest. The byte order is fixed in the writer, so the machine does not matter.
+
+| Seed | SHA-256 of the first 10,000 values |
+| --- | --- |
+| 0 | `c55ec9a7e414f661832073b20f85d31fc6b29a4cf705db0c5e30d7aa7eea7c12` |
+| 1 | `90af18835b2c7ddf1dc082f8fd539810545fdd64b1142df906cfaeec4ecc4a89` |
+| 42 | `06c5d8bc73c707ed1ab9d89a96f988efe03441ec6a012513d228400479e06bd6` |
+| 123456789 | `3fb6bc1a6a46557ae9d1bf709b55f10c7948ec4d6a86533d1af643d064e39f9e` |
+| 4294967295 | `bdfd7089273b2bcce3d4080e1f4a88e600d8184607ea11e91b5ec6803b51f132` |
+
+Python and Node.js produced these digests on 2026-12-15. An auditor's separate implementation gave the same digests for seeds 0 and 42. Browser engines have not been tested; P01 does that.
+
 ## Specifications
 
 ### PL-01: Dot product and projection
@@ -147,12 +159,13 @@ xoshiro128** seeded by splitmix32. A JavaScript version and the Python version b
 
 - **Goal:** Judge when a heuristic saves work and when it breaks optimality.
 - **Predict:** Will a doubled heuristic still find the cheapest path?
-- **Algorithm:** A* graph search that reopens a state when a cheaper path appears; ties broken by insertion order.
+- **Algorithm:** A* graph search. A state is reopened whenever a cheaper path to it appears, and queue entries made outdated by that are skipped. The goal is tested when it is removed from the queue. Equal f values are taken in the order they were added. The path is rebuilt from parent links. Edge costs must be zero or more.
+- **What the learner should separate:** A heuristic is *admissible* if it never overestimates the remaining cost. It is *consistent* if it also never drops by more than the cost of an edge: h(u) ≤ cost(u, v) + h(v). Admissible is enough for an optimal answer here because states can be reopened. Consistent also means that no state is expanded twice. An implementation that closes states for good needs consistency, and can return a wrong answer without it.
 - **Controls:** Grid from PL-11, heuristic (zero, Manhattan, Euclidean, scaled), editable node values.
 - **Outputs:** g, h and f for each node, expanded count, path cost.
-- **Tolerance:** Exact cost and expansion count under the stated tie rule.
-- **Reference:** reference grid, A* with Manhattan: path cost=8, expanded=25; A* with h=0: cost=8, expanded=30. S-A=1, A-G=2, S-G=4: h(A)=2 returns cost 3; inadmissible h(A)=5 returns cost 4 (optimum 3).
-- **Edge cases:** Inadmissible heuristic, admissible but inconsistent heuristic, unreachable goal, ties.
+- **Tolerance:** Exact cost, path and expansion count under the stated tie rule. Costs equal Dijkstra's on 1,000 random graphs with consistent and with inconsistent admissible heuristics, and each returned path is checked edge by edge.
+- **Reference:** reference grid, A* with Manhattan: path cost=8, expanded=25. reference grid, A* with h=0: path cost=8, expanded=30. S-A=1, A-G=2, S-G=4: h(A)=2 returns cost 3 by S-A-G; inadmissible h(A)=5 returns cost 4 by S-G (optimum 3). S-A=3, S-B=1, B-A=1, A-G=10 with admissible but inconsistent h(B)=5, h=0 elsewhere: returns cost 12 by S-B-A-G.
+- **Edge cases:** Inadmissible heuristic; admissible but inconsistent heuristic; unreachable goal (reported, not an error); start equals goal; zero-cost edges; negative edge (rejected); ties. The expansion count depends on the tie rule: preferring larger g on this grid needs 13 expansions instead of 25, with the same cost. The laboratory states its rule next to the count.
 
 ### PL-13: Minimax and alpha-beta
 
@@ -428,27 +441,35 @@ def bfs():
         if u == P["G"]: return d[u], n
         for v in nbrs(u):
             if v not in d: d[v] = d[u]+1; q.append(v)
-def astar(h):
-    c = 0; pq = [(h(P["S"]), 0, 0, P["S"])]; best = {P["S"]: 0}; done = set(); n = 0
+def astar(succ, start, goal, h):
+    """A* graph search. A state is reopened whenever a cheaper path to it appears, so any admissible
+    heuristic gives the optimal cost, consistent or not. Returns (cost, path, expansions)."""
+    best, parent, n, c = {start: 0}, {start: None}, 0, 0
+    pq = [(h(start), 0, 0, start)]                 # f, insertion order (the tie rule), g, state
     while pq:
-        f, _, gc, u = heapq.heappop(pq)
-        if u in done: continue
-        done.add(u); n += 1
-        if u == P["G"]: return gc, n
-        for v in nbrs(u):
-            if gc+1 < best.get(v, 1e9): best[v] = gc+1; c += 1; heapq.heappush(pq, (gc+1+h(v), c, gc+1, v))
+        _, _, g_, u = heapq.heappop(pq)
+        if g_ > best[u]: continue                  # stale: a cheaper path to u was found later
+        n += 1
+        if u == goal:                              # tested when removed from the queue, not when added
+            path = []
+            while u is not None: path.append(u); u = parent[u]
+            return g_, path[::-1], n
+        for v, w in succ(u):
+            if w < 0: raise ValueError("A* needs edge costs of zero or more")
+            if g_+w < best.get(v, math.inf):
+                best[v] = g_+w; parent[v] = u; c += 1
+                heapq.heappush(pq, (g_+w+h(v), c, g_+w, v))
+    return None, None, n                           # goal cannot be reached
 man = lambda p: abs(p[0]-P["G"][0])+abs(p[1]-P["G"][1])
 out("PL-11", f"reference grid, BFS: path cost={bfs()[0]}, expanded={bfs()[1]}")
-out("PL-12", f"reference grid, A* with Manhattan: path cost={astar(man)[0]}, expanded={astar(man)[1]}; A* with h=0: cost={astar(lambda p:0)[0]}, expanded={astar(lambda p:0)[1]}")
-def gA(h):
-    E = {"S": {"A": 1, "G": 4}, "A": {"G": 2}, "G": {}}; pq = [(h["S"], 0, "S")]; done = set()
-    while pq:
-        f, gc, u = heapq.heappop(pq)
-        if u == "G": return gc
-        if u in done: continue
-        done.add(u)
-        for v, c in E[u].items(): heapq.heappush(pq, (gc+c+h[v], gc+c, v))
-out("PL-12", f"S-A=1, A-G=2, S-G=4: h(A)=2 returns cost {gA({'S':3,'A':2,'G':0})}; inadmissible h(A)=5 returns cost {gA({'S':3,'A':5,'G':0})} (optimum 3)")
+unit = lambda p: [(v, 1) for v in nbrs(p)]
+for nm, h in (("A* with Manhattan", man), ("A* with h=0", lambda p: 0)):
+    cost, path, n = astar(unit, P["S"], P["G"], h); out("PL-12", f"reference grid, {nm}: path cost={cost}, expanded={n}")
+def on(E, h): cost, path, n = astar(lambda u: E[u].items(), "S", "G", h.get); return f"cost {cost} by {'-'.join(path)}"
+E1 = {"S": {"A": 1, "G": 4}, "A": {"G": 2}, "G": {}}
+out("PL-12", f"S-A=1, A-G=2, S-G=4: h(A)=2 returns {on(E1, dict(S=3, A=2, G=0))}; inadmissible h(A)=5 returns {on(E1, dict(S=3, A=5, G=0))} (optimum 3)")
+E2 = {"S": {"A": 3, "B": 1}, "B": {"A": 1}, "A": {"G": 10}, "G": {}}
+out("PL-12", f"S-A=3, S-B=1, B-A=1, A-G=10 with admissible but inconsistent h(B)=5, h=0 elsewhere: returns {on(E2, dict(S=0, A=0, B=5, G=0))}")
 leaves = 0
 def ab(n, mx, al, be):
     global leaves
