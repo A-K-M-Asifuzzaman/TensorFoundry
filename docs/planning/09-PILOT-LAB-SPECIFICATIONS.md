@@ -354,7 +354,7 @@ xoshiro128** seeded by splitmix32. A JavaScript version and the Python version b
 
 ## Failure case worth keeping
 
-The XOR result for PL-24 came from a real run. Out of 20 starting points, 15 reached a low loss and 5 did not. Seed 1 stopped near half of ln 2, which is what a network scores when it gets two points right and gives 50% to the other two. The laboratory uses this as its main example of a failed run.
+The XOR result for PL-24 came from a real run. Out of 20 starting points, 15 reached a low loss and 5 did not. All five stopped at 0.3472, close to half of ln 2 (0.3466). Their predictions were near-perfect for two points and 0.5 for the other two. The laboratory uses this as its main example of a failed run.
 
 ## Reference script
 
