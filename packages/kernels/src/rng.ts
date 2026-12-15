@@ -3,6 +3,10 @@
  *
  * JavaScript bitwise operators and Math.imul work modulo 2^32. They return signed values, so a
  * value leaves this file only after `>>> 0`. Math.random() is forbidden in experiment code.
+ *
+ * NOT FOR SECURITY. Anyone who sees a few values can compute all later ones. Never use this for
+ * passwords, recovery codes, session IDs, join codes, tokens or any other secret. Use
+ * crypto.getRandomValues() for those.
  */
 const MAX_SEED = 0xffffffff;
 

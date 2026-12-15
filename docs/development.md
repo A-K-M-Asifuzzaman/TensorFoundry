@@ -27,14 +27,15 @@ pnpm browsers             # Chromium, Firefox and WebKit; on Linux add --with-de
 
 | Command | Does |
 | --- | --- |
-| `pnpm check` | Format, lint and types for TypeScript and Python, and the checks of the planning documents |
+| `pnpm check` | Format, lint and types for TypeScript and Python, the purity of numerical code, and the checks of the planning documents |
 | `pnpm test` | Unit tests in Node.js and Python |
+| `pnpm test:reference` | The full scientific reference: every published value again, and second methods, with pinned NumPy, SciPy and scikit-learn. Run it before a release; CI runs it for every change |
 | `pnpm test:e2e` | Generator tests in three browser engines; then builds the site and tests the page in them |
 | `pnpm build` | Static site in `apps/web/out`, a check of its file list, and the size report |
 | `pnpm format` | Corrects format and simple lint errors |
 | `pnpm check:deps` | Known vulnerabilities in the locked packages |
-| `pnpm check:secrets` | Scans the whole Git history for secrets |
-| `pnpm self-test` | Plants 28 faults in temporary copies and requires the right check to notice each one (about 1 minute) |
+| `pnpm check:secrets` | Scans the whole Git history for secrets. It fails in a shallow clone, because older commits would be missed |
+| `pnpm self-test` | Plants faults in temporary copies and requires the right check to notice each one (about 2 minutes) |
 | `pnpm --filter @tensorfoundry/web dev` | Development server |
 
 Next.js collects anonymous usage data unless told otherwise. CI turns it off. To do the same, set `NEXT_TELEMETRY_DISABLED=1`.
@@ -51,22 +52,39 @@ Next.js collects anonymous usage data unless told otherwise. CI turns it off. To
 
 `reference/rng-vectors.json` holds the published test values. Both languages read it, and a test compares it with [document 09](planning/09-PILOT-LAB-SPECIFICATIONS.md#random-generator-test-vectors).
 
+### Numerical code
+
+`packages/kernels/src` is compiled with the ECMAScript library only, so `window` or `document` is a type error. `scripts/check_boundaries.ts` then asks the compiler what each name refers to and refuses:
+
+- every global that is not on its list, such as `Date`, `fetch`, `globalThis` and `eval`
+- `Math.random()`, also under another name, and `Math` passed around as a value
+- imports from outside the folder or from a package, and imports at run time
+- comments that switch a check off
+
+It is made for mistakes, not for an attacker: code can still build a name from text inside a type it invents. `test/platform.test.ts` therefore also runs the code with the sources of randomness, time and network replaced by functions that throw.
+
+**The project generator is not for security.** Anyone who sees a few values of xoshiro128** can compute all later ones. Never use it for passwords, recovery codes, session IDs, join codes or any other secret; use `crypto.getRandomValues()` or Python's `secrets`.
+
 ## Tests
 
 - **Unit tests** are beside the code in `test/` (Vitest) or `reference/tests/` (pytest).
 - **Browser tests of kernels** use Vitest Browser Mode. It loads the module in real engines from its own server, so the site needs no test page.
 - **Page tests** use Playwright and axe on the exported files, served as a static host would. Automated accessibility checks find only part of the problems; a person must also check with a screen reader before release.
 - **A new page** fails `pnpm build` until its files are added to the list in `scripts/check_build.ts`. This is how a test page is kept out of the site.
+- **No focused or skipped tests.** Lint refuses `.only` and `.skip`, and the test runs fail if a test was focused or skipped while running. A skip that is really needed, for example for a feature that one engine lacks, goes into `scripts/allowed-skips.json` as `"full test name": "reason"`, in the same pull request, so that a reviewer sees it. The list is empty today.
+- **The light reference run** inside `pnpm check` prints `SKIP` for the two tests that need NumPy, SciPy and scikit-learn. Only `pnpm test:reference`, where a skip is a failure, shows that the published values are right.
+- **Python** belongs in `reference/` or `scripts/`. Anywhere else it would escape the type checker, so `pnpm check` refuses it.
 - **A new check** needs a fault in `scripts/self_test.py` that it must catch.
 
 ## Continuous integration
 
-Every pull request, and every push to `dev` or `main`, runs eight jobs. `gate` then passes only if each one succeeded; a skipped or cancelled job fails it. The branch rules require `gate` and an up-to-date branch.
+Every pull request, and every push to `dev` or `main`, runs nine jobs. `gate` then passes only if each one succeeded; a skipped or cancelled job fails it. The branch rules require `gate` and an up-to-date branch.
 
 | Job | Runs |
 | --- | --- |
 | `check` | `pnpm check`, and no tracked file may change |
 | `unit` | `pnpm test` |
+| `reference` | `pnpm test:reference` |
 | `browser` | `pnpm test:e2e` |
 | `build` | `pnpm build`; keeps the site as an artifact for 7 days |
 | `secrets` | `scripts/secret_scan.py` on the full history |

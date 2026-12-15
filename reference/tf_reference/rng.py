@@ -3,6 +3,10 @@
 Python integers have no size limit, so every step is reduced modulo 2**32 in plain arithmetic.
 The state is a tuple that is replaced, not four fields that are changed in place. A slip made in
 one implementation is therefore unlikely to be repeated in the other.
+
+NOT FOR SECURITY. Anyone who sees a few values can compute all later ones. Never use this for
+passwords, recovery codes, session IDs, join codes, tokens or any other secret. Use the module
+`secrets` for those.
 """
 
 from collections.abc import Iterator
