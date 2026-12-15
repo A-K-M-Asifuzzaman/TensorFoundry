@@ -141,7 +141,7 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
         "const MAX_SEED = 0xffffffff;",
         "const   MAX_SEED = 0xffffffff;",
         "pnpm check",
-        ["rng.ts", "Formatter would have printed"],
+        ["packages/kernels/src/rng.ts format"],
     ),
     (
         "Python format error",
