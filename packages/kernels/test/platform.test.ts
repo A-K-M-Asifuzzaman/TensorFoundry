@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Rng } from "../src/rng";
+import { createStreams, gradientDescent, SURFACES } from "../src";
 
 // The run-time half of scripts/check_boundaries.ts: it also catches a name that is built from text.
 const refuse = (name: string) => () => {
@@ -17,8 +17,16 @@ describe("numerical code", () => {
     vi.stubGlobal("fetch", refuse("fetch"));
     try {
       expect(() => Math.random()).toThrow("Math.random");
-      const rng = new Rng(42);
-      for (let i = 0; i < 100; i++) rng.uniform();
+      const streams = createStreams(42);
+      for (const surface of SURFACES) {
+        const raw = { surface, x0: 1, y0: 1, lr: 0.01, steps: 5 };
+        const config = gradientDescent.parseConfig(raw);
+        let state = gradientDescent.init(config, streams);
+        for (let i = 0; i < 5; i++) state = gradientDescent.step(state, config, streams).state;
+        gradientDescent.metrics(state, config);
+        gradientDescent.summary(state, config, false);
+      }
+      for (let i = 0; i < 100; i++) streams.data.uniform();
     } finally {
       vi.restoreAllMocks();
     }
