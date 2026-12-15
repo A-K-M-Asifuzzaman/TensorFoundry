@@ -1,8 +1,22 @@
 # P00 acceptance record
 
-**Phase:** product research and engineering blueprint. **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, not yet done. **Approver:** repository owner, not yet done.
+**Phase:** product research and engineering blueprint. **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini; first audit done, re-audit pending. **Approver:** repository owner, not yet done.
 
-## Verdict
+**P00 is not accepted.** This record shows the state at the first submission, commit `a42e075`. The first audit and the corrections that followed are in the next section and in the [P00-C01 remediation record](P00-C01-REMEDIATION.md).
+
+## First independent audit
+
+| Item | Value |
+| --- | --- |
+| Audit | P00-R01, by Gemini, on commit `a42e075`, 2026-12-15 |
+| Verdict | **ACCEPT WITH CONDITIONS** |
+| Findings | 17: 3 blockers, 7 major, 4 minor, 3 notes |
+| Published | [Comment on pull request #1](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/1#issuecomment-7739016101) |
+| Answer | [P00-C01](P00-C01-REMEDIATION.md), waiting for re-audit |
+
+Two statements below proved too strong. The validator's 19 passing checks missed eight kinds of error, and the published A\* search could return a path that was not the cheapest. The original text is kept so that the record stays honest.
+
+## Verdict at first submission
 
 **Author's verdict: CONDITIONAL GO for P01.** The plan is complete enough to build the engineering foundation. P00 is not accepted until the independent review and the owner's approval are recorded below.
 
@@ -32,7 +46,7 @@ P01 does not depend on the name, license, reviewers, ethics or legal answers, bu
 
 Not delivered, because P00 excludes it or the owner must decide: application code, CI, deployment, a license, and a final name.
 
-## Test results
+## Test results at first submission
 
 | Check | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
@@ -43,7 +57,7 @@ Not delivered, because P00 excludes it or the owner must decide: application cod
 | Random generator matches in Python and JavaScript | 2 seeds | 0 | 0 |
 | External links load | 46 | 0 | 2 blocked automated requests |
 
-Commands are in document 20. The two links not confirmed are the 1986 kidney stone paper's DOI and the Khan Academy support page.
+Commands were in document 20 at that commit. Current commands and results are in the [remediation record](P00-C01-REMEDIATION.md). The two links not confirmed are the 1986 kidney stone paper's DOI and the Khan Academy support page.
 
 There are no unit, browser, security or performance tests, because there is no software.
 
@@ -106,7 +120,7 @@ Nothing was measured. Every performance figure in the plan is a target.
 
 | Blocks | Item | Who |
 | --- | --- | --- |
-| P01 | Independent review and approval | Gemini, owner |
+| P01 | Re-audit and approval; branch protection; decisions on ADR-0001, 0002 and 0004 | Gemini, owner |
 | P05 | Named subject and Bangla reviewers | Owner |
 | P10 | Public name and hosting decision | Owner |
 | P11 | Legal answers on personal data | Owner, with qualified advice |
@@ -121,5 +135,6 @@ Revert the merge commit on `dev`. There is no deployment and no data.
 
 | Role | Name | Date | Decision |
 | --- | --- | --- | --- |
-| Independent reviewer | | | |
+| Independent reviewer, P00-R01 | Gemini | 2026-12-15 | Accept with conditions |
+| Independent reviewer, re-audit of P00-C01 | | | |
 | Owner | | | |

@@ -114,7 +114,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Scope:** Random generator, kernel contract, worker host, trace store, experiment record, fixture generator, cross-browser tests; one kernel (PL-04).
 - **Exclusions:** Visual design; the other 29 kernels.
 - **Expected artifacts:** Kernel package, schema, fixtures with scripts, tolerance report.
-- **Functional acceptance:** Run, pause, step, seek, cancel, export and import work in a test page.
+- **Functional acceptance:** Run, pause, step, seek, cancel, export and import work in a test page. The restore test in document 07 passes, and fails when generator state is removed.
 - **Numerical acceptance:** PL-04 passes all references; replay is exact on one build and in tolerance across three engines.
 - **Security acceptance:** Imported records are fuzz tested; a hung worker is terminated.
 - **Performance acceptance:** No main-thread task over 50 ms; trace within 32 MB.
@@ -223,7 +223,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
 - **Dependencies:** P06; may run beside P07 and P08
 - **Objective:** Safe Python exercises in the browser.
-- **Scope:** Sandbox origin, Pyodide worker, limits, editor, named checks, exercises EX-01 to EX-13 for the lessons finished by P06.
+- **Scope:** Phone test first (document 12), then the sandbox site, Pyodide worker, limits, editor, named checks, exercises EX-01 to EX-13 for the lessons finished by P06.
 - **Exclusions:** Server execution, grading.
 - **Expected artifacts:** Runner, exercises with private reference solutions, isolation report.
 - **Functional acceptance:** Run, stop, reset and checks work; the lesson continues if Python fails.
@@ -260,7 +260,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Expected artifacts:** Service, migrations, API contract, privacy notice, restore report.
 - **Functional acceptance:** A learner joins, works offline, syncs, exports and deletes.
 - **Numerical acceptance:** Stored attempts and summaries match the client exactly.
-- **Security acceptance:** Cross-cohort, session, code-guessing and deletion tests pass.
+- **Security acceptance:** Every refused request listed in document 16 is refused; cross-cohort and deletion tests pass.
 - **Performance acceptance:** API targets met with 100 simulated learners.
 - **Documentation:** Data register, runbook, incident contact.
 - **Rollback strategy:** Guest mode is unaffected; migrations can be reversed.
@@ -340,7 +340,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Expected artifacts:** Dashboard, data dictionary, instructor guide.
 - **Functional acceptance:** An instructor finds the main misconception in under two minutes.
 - **Numerical acceptance:** Every figure is recomputed from raw test data by a separate script.
-- **Security acceptance:** Cross-cohort, small-group and formula injection tests pass.
+- **Security acceptance:** Cross-cohort and formula injection tests pass, and the adversarial privacy test in document 14 names nobody.
 - **Performance acceptance:** Views load within target for 10 cohorts of 60.
 - **Documentation:** Guide with correct reading of intervals.
 - **Rollback strategy:** Disable views; exports stay available to the administrator.

@@ -155,7 +155,7 @@ def test_second_methods():
     """Values added in P00-C01, recomputed by another route than the reference script uses."""
     if "--full" not in sys.argv: return "SKIPPED, use --full"
     import numpy as np
-    from scipy import optimize, special, stats
+    from scipy import optimize, special
     seen = []
     def agree(name, text, value, want, tol):
         assert text in DOC09, f"{name}: {text} is not published"

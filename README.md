@@ -6,7 +6,7 @@ TensorFoundry is a greenfield, web-first interactive AI engineering education pr
 
 ## Project status
 
-**P00 — Product research and engineering specification.** The application, experiments and learning outcomes have not yet been implemented or validated.
+**P00 — Product research and engineering specification, audited once and waiting for re-audit.** The application, experiments and learning outcomes have not yet been implemented or validated.
 
 ## Learning scope
 
@@ -43,6 +43,6 @@ The architecture, dependencies and deployment strategy proposed in P00 become fi
 | Engineering | [Architecture](docs/planning/06-SYSTEM-ARCHITECTURE.md), [decision records](docs/adr/README.md), [AI mentor](docs/planning/10-AI-MENTOR.md), [infrastructure and cost](docs/planning/18-INFRASTRUCTURE-AND-COST.md) |
 | Design | [Design system](docs/planning/13-DESIGN-SYSTEM.md), [instructor dashboard](docs/planning/14-INSTRUCTOR-DASHBOARD.md) |
 | Evidence and safety | [Security and privacy](docs/planning/16-SECURITY-AND-PRIVACY.md), [evaluation protocol](docs/planning/17-EVALUATION-PROTOCOL.md), [student pilot](docs/planning/15-STUDENT-PILOT.md) |
-| Delivery | [Roadmap](docs/planning/19-IMPLEMENTATION-ROADMAP.md), [P00 audit guide](docs/planning/20-INDEPENDENT-GEMINI-AUDIT.md), [P01 brief](docs/planning/21-P01-IMPLEMENTATION-BRIEF.md), [P00 acceptance record](docs/phases/P00-ACCEPTANCE.md) |
+| Delivery | [Roadmap](docs/planning/19-IMPLEMENTATION-ROADMAP.md), [P00 audit guide](docs/planning/20-INDEPENDENT-GEMINI-AUDIT.md), [P01 brief](docs/planning/21-P01-IMPLEMENTATION-BRIEF.md), [P00 acceptance record](docs/phases/P00-ACCEPTANCE.md), [P00 audit remediation](docs/phases/P00-C01-REMEDIATION.md) |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [AGENTS.md](AGENTS.md) before contributing.
