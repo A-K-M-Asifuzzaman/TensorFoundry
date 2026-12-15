@@ -75,7 +75,8 @@ Six tracks, 40 reviewed lessons, 30 laboratories, 200 reviewed assessment items 
 | Decision | Needed by | Recommendation |
 | --- | --- | --- |
 | Public name | P10 | See document 00 |
-| Software and content licenses | Before outside contributions | A permissive code license and CC BY for lessons; the owner decides |
-| Formal research or informal review | Before recruitment | Seek an ethics decision early, whichever is chosen |
+| Software and content licenses | Before outside contributions | Proposal: Apache-2.0 for code, because it includes a patent grant; CC BY 4.0 for lessons, or CC BY-SA 4.0 if adaptations must stay open; all rights reserved for secure test items, which are never in the repository; a `THIRD_PARTY_NOTICES` file for fonts, data and libraries. **Not decided. No license applies until the owner approves one** |
+| Formal research or informal review; waiting list or one group; students aged 17 | Before recruitment | Seek an ethics decision early, whichever is chosen ([15](15-STUDENT-PILOT.md)) |
+| Repository protection and ADR-0001, 0002, 0004 | **P01** | Checklist in [21](21-P01-IMPLEMENTATION-BRIEF.md#owner-actions) |
 | Subject and Bangla reviewers | P05 | At least one named person for each |
 | Language model provider and budget | P14 | None is needed before then |

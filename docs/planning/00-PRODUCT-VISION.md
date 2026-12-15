@@ -72,3 +72,5 @@ The scarce resource is reviewed content, not software. Distill, the best-known j
 "Not found" means only that no registration appeared that day. It is not trademark clearance. Nothing was registered or bought.
 
 **Recommendation:** keep TensorFoundry as the working title through P09, keep the name in one configuration value, and have the owner choose a public name before P10. That choice needs trademark searches in Bangladesh and in any other launch market.
+
+**Open owner decision, needed before P10.** No candidate is cleared, including Lossfield. The search should cover Nice classes 9 (software), 41 (education) and 42 (software services), in the register of Bangladesh's Department of Patents, Designs and Trademarks, the [WIPO Global Brand Database](https://branddb.wipo.int/) and the registers of other launch markets. Similar names count, not only identical ones. A qualified person should read the results.

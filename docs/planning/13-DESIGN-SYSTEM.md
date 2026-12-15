@@ -26,7 +26,26 @@ Contrast ratios were calculated with the WCAG formula against the panel colour.
 
 Text tokens exceed 4.5:1 and the rule token exceeds 3:1 in both themes.
 
-Data classes use blue `#0072B2`, vermillion `#D55E00`, green `#009E73` and purple `#CC79A7`, from the Okabe-Ito set made for colour-blind readers. All four exceed 3:1 on both panels. Sky `#56B4E9` and orange `#E69F00` fall to about 2.3:1 on white, so use them in the dark theme only. Classes also differ by marker shape. Sequential data uses one hue from light to dark. Diverging data uses two hues with a neutral middle fixed at zero.
+Data classes use blue `#0072B2`, vermillion `#D55E00`, green `#009E73` and purple `#CC79A7`, from the Okabe-Ito set made for colour-blind readers. All four exceed 3:1 on both panels, which is enough for marks and lines but **not for text**. Class names, legend labels and values are always written in `ink` or `ink-muted`, beside a coloured marker. Sky `#56B4E9` and orange `#E69F00` fall to about 2.3:1 on white, so use them in the dark theme only. Classes also differ by marker shape. Sequential data uses one hue from light to dark. Diverging data uses two hues with a neutral middle fixed at zero.
+
+### Interaction tokens
+
+These are used by every control, so that states look the same everywhere. Ratios against the panel are calculated like those above.
+
+| State | Rule |
+| --- | --- |
+| Hover | Background mixed with 8% ink; no change of size |
+| Pressed | Background mixed with 14% ink |
+| Selected | 2 px `computed` bar on the leading edge, and a check mark or bold label |
+| Focus | 2 px `computed` outline with a 2 px gap; never removed |
+| Disabled | `ink-muted` text, dashed `rule` border, and the reason in text nearby |
+| Invalid | `error` border, icon and message |
+
+A hover, pressed or selected background must keep its text at 4.5:1 or more. P03 checks every pair automatically.
+
+### Spacing and layers
+
+Spacing uses 4, 8, 12, 16, 24 and 32 px only. Layers, from the bottom: page 0, pinned visual 10, drawer 20, menu 30, dialog 40, notice 50. No other values are allowed.
 
 ## Typography
 
@@ -73,6 +92,7 @@ Desktop, 1280 px and wider:
 - The visual takes at least half of the width. Side panels collapse, and their state is remembered.
 - 768 to 1279 px: the concept path becomes a drawer, and guidance moves below the visual.
 - Under 768 px: one column. The visual stays pinned at up to 45% of the height while controls and text scroll under it. Run and step sit within thumb reach.
+- Phone held sideways (width 640 to 932 px, height under 480 px): the pinned rule would leave no room for text. The visual takes the left half at full height, and controls and text scroll on the right. At 640 × 360 px the chart is at least 300 × 280 px, and the run bar stays visible.
 
 Use rules and spacing to separate regions, not a grid of cards. Corners are 4 px on controls and 0 on work surfaces. Only menus and dialogs have shadows.
 
@@ -130,7 +150,7 @@ P03 deliverables:
 1. Tokens as CSS variables for both themes, with an automated contrast check.
 2. Type specimen with English, Bangla conjuncts, mathematics and code on one page.
 3. Every component above in each state, with keyboard behaviour.
-4. The workspace at 360, 768, 1280 and 1600 px, in both themes and both languages.
+4. The workspace at 360, 768, 1280 and 1600 px wide, and at 640 × 360 px, in both themes and both languages.
 5. A clickable gradient descent lesson with fixed data labelled "illustrative".
 
 Review questions: Can a person tell prediction from result in greyscale? Can they finish the lesson with only a keyboard? Does the Bangla layout look designed and not just translated? Is there any mark without a meaning?

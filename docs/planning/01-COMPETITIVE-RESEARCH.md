@@ -20,9 +20,11 @@
 | Elements of AI | Large-scale public AI literacy course with little mathematics | Aims at general literacy, not engineering | [Site](https://www.elementsofai.com/) |
 | CS50.ai | Course tutor designed to guide instead of answering; used at scale | Tied to one course; a 2026 Harvard interview with its lead says the tutor still gave blocks of code up to a quarter of the time despite instructions not to | [Docs](https://cs50.readthedocs.io/cs50.ai/), [interview](https://news.harvard.edu/gazette/story/2026/09/taming-the-duck-for-starters/) |
 | OATutor | Open adaptive tutor with Bayesian knowledge tracing, A/B testing and LTI; MIT code | Content is mainly algebra from OpenStax | [Source](https://github.com/CAHLR/OATutor) |
+| Brilliant | Short visual, interactive lessons in mathematics, computing and AI (for example gradient descent, decision boundaries, tokenization and n-gram models); learners run code; an AI tutor that "asks guiding questions" | Course list, languages, prices and method of feedback were not readable on the pages opened, so its depth cannot be judged here | [Site](https://brilliant.org/) |
+| Berkeley CS188 | Full university AI course with five Python projects after an introductory one, offered again in Fall 2026 | Built for enrolled students; no license for reuse was found on the pages opened, so nothing may be copied. The project pages themselves were not read | [Fall 2026 course](https://inst.eecs.berkeley.edu/~cs188/fa26/) |
 | Khanmigo | Mature tutor and teacher tools; Bangla is listed as supported | Bangla is not among its fully quality-tested languages; learner access is limited to the United States (read through a search summary; the page did not load directly) | [Support](https://support.khanacademy.org/hc/en-us/articles/33322691603469) |
 
-Berkeley's CS188 Pacman projects are widely known, but their current pages could not be retrieved, so they are left out of the comparison. Brilliant was also not reviewed from a primary source. Gemini should check both.
+Brilliant and CS188 were added after the first audit. Both cover some of the same ground as this project: Brilliant with interactive AI lessons, CS188 with algorithms that learners implement themselves. They are not in the matrix below, because the pages read do not support a fair mark in every row. **Brilliant is the closest commercial alternative seen so far, and a hands-on review is needed before any public comparison.**
 
 ## What the evidence says about learning
 
