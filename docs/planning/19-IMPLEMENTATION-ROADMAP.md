@@ -74,13 +74,14 @@ These small tests answer questions that could change the plan. Each has an owner
 | Do isolation headers break the instructors' sign-in? | P09, again in P11 | Yes: keep termination as the only stop |
 | Is PostgreSQL text search good enough for Bangla? | Before P14 | No: compare another tokenizer before adding a service |
 
-## Conditions from the final P00 audit
+## Conditions from the audits
 
-The [final audit](../phases/P00-R02-FINAL-AUDIT.md) accepted P00 and left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01 audit](../phases/P01-R01-INDEPENDENT-AUDIT.md), left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
 
 | Phase | Condition |
 | --- | --- |
 | P01, at the latest P02 | The planning validator fails if P03, P05 or P10 no longer comes before P17, and if an identifier has an unexpected form, such as three digits, in any planning document or ADR |
+| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)) |
 | P07 | **PL-16, outliers.** A score above 30 is not proof of separation. On x=[0,1,2,3,4,100], y=[0,0,1,0,1,1] a finite answer exists, although scores reach 106. Report "probably separated except for ties" only if Newton's method ends without its *coefficients* settling, by a singular matrix or after 50 steps. Do not use a small gradient as the sign of convergence: on separated data the gradient also goes to zero |
 | P07 | **PL-22, fixture.** Fold accuracy is too coarse to find a wrong penalty: C = 1, 2 and 10 give the same five accuracies on seed 0. The fixture test also compares the F statistics within 1e-10, and the weights and probabilities of every fold within 1e-6. The text separates the standard error of a share, √(p(1−p)/M), from that of a mean over seeds |
 | P09 | The runner page terminates the worker after any single message above a fixed size, 64 KB as the starting value, in addition to the limits for each second. The abuse tests include one very large message |

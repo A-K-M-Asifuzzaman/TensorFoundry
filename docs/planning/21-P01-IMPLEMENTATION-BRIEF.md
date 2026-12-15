@@ -1,6 +1,6 @@
 # 21. P01 implementation brief: engineering foundation
 
-**Status:** built; waits for the independent audit and the owner's approval. Results are in the [P01 acceptance record](../phases/P01-ACCEPTANCE.md). This brief is kept as it was approved, except for this line and the settings table. **Lead:** Claude. **Reviewer:** Gemini. **Branch:** `feature/p01-engineering-foundation`, from the `dev` commit that contains accepted P00.
+**Status:** built and accepted on 2026-12-15. Results are in the [P01 acceptance record](../phases/P01-ACCEPTANCE.md). This brief is kept as it was approved, except for this line and the settings table. **Lead:** Claude. **Reviewer:** Gemini. **Branch:** `feature/p01-engineering-foundation`, from the `dev` commit that contains accepted P00.
 
 ## Goal
 

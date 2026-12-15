@@ -1,8 +1,10 @@
 # P01 acceptance record
 
-**Phase:** engineering foundation. **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, not started. **Approver:** repository owner, pending. **Brief:** [document 21](../planning/21-P01-IMPLEMENTATION-BRIEF.md).
+**Phase:** engineering foundation. **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, [audit P01-R01](P01-R01-INDEPENDENT-AUDIT.md). **Approver:** repository owner. **Brief:** [document 21](../planning/21-P01-IMPLEMENTATION-BRIEF.md).
 
-**State: built, not accepted.** Every technical criterion of the brief is met, with the evidence below. The independent audit and the owner's approval are open, and so is one decision for the owner: [keep Next.js or change to Astro](#framework-size-and-astro). The pull request must not be merged before both.
+**State: accepted on 2026-12-15.** The independent audit of commit `3a3fd96` gave ACCEPT with no blocking finding, and the owner approved P01 and its merge into `dev`. Two major findings must be corrected at the start of P02. The owner keeps Next.js provisionally; the [final choice](P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate) is made at the end of P02, before P03.
+
+The text below is the author's record as it was audited. Only the header, this section, the last row of the next table, and the section "Still open" were changed afterwards.
 
 The evidence was produced on commit `dbe8384`. Later commits on the branch change documents only; their CI result is in [pull request #2](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/2).
 
@@ -22,7 +24,7 @@ The evidence was produced on commit `dbe8384`. Later commits on the branch chang
 | One line of justification for each direct dependency | Met | [Below](#versions-and-dependencies) |
 | No open high or critical dependency alert | Met | `pnpm audit` and `uv audit`: none of any level. [One limit](#known-limitations) |
 | Phase record and CHANGELOG | Met | This file |
-| Gemini review and owner approval | **Open** | - |
+| Gemini review and owner approval | Met | [P01-R01](P01-R01-INDEPENDENT-AUDIT.md): ACCEPT; owner's approval of 2026-12-15 |
 
 ## Random generator
 
@@ -154,8 +156,9 @@ The newest release older than three days was used for packages. No preview relea
 
 | Item | Who | Before |
 | --- | --- | --- |
-| Independent audit of P01 | Gemini | Merge |
-| Approval of P01, and Next.js or Astro | Owner | Merge, or P03 at the latest |
+| Corrections P01-F01 and P01-F02 | Claude | First commits of P02 |
+| Corrections P01-F03 to P01-F05 | Claude | End of P02 |
+| Next.js or Astro | Owner, with the P02 measurement | P03 |
 | License and public name | Owner | P10 |
 
 ## For the auditor

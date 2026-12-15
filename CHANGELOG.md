@@ -16,6 +16,8 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - Planning validator: P03, P05 and P10 must come before P17, and identifiers in planning documents and ADRs must have the expected form. 12 more deliberate errors.
 
 ### Changed
+- P01 accepted after the independent audit P01-R01. Two major findings are corrected at the start of P02.
+- Next.js is kept provisionally. The owner decides between Next.js and Astro at the end of P02, before P03.
 - The planning scripts are formatted and typed, and run with the pinned Python. Their results did not change.
 - The validator's scope check now admits the folders of P01 and still refuses later ones.
 - ADR-0001, ADR-0002 and ADR-0004 accepted by the owner. The other seven stay Proposed.

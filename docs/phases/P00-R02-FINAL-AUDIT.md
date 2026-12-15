@@ -52,7 +52,7 @@ Environment: macOS, Python 3.12.6, Node.js 25.2.0, NumPy 2.5.1, SciPy 1.18.0, sc
 
 ## New conditions
 
-The reviewer found refinements that do not block P00. They are now acceptance criteria in the [roadmap](../planning/19-IMPLEMENTATION-ROADMAP.md#conditions-from-the-final-p00-audit). None has been implemented.
+The reviewer found refinements that do not block P00. They are now acceptance criteria in the [roadmap](../planning/19-IMPLEMENTATION-ROADMAP.md#conditions-from-the-audits). None has been implemented.
 
 **One was recorded differently from the suggestion.** For PL-16 the reviewer proposed to apply the "score above 30" rule only while the gradient is above 1e-6. The author tested that rule on 2026-12-15 and it fails both ways:
 
