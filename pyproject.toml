@@ -1,0 +1,52 @@
+[project]
+name = "tensorfoundry-reference"
+version = "0.0.0"
+description = "Reference implementations that check the TypeScript kernels"
+requires-python = "==3.14.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+
+[tool.uv]
+package = false
+required-version = "==0.13.15"
+# The same 3-day delay as pnpm-workspace.yaml.
+exclude-newer = "3 days"
+
+[tool.pytest.ini_options]
+testpaths = ["reference/tests"]
+pythonpath = ["reference"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+
+[tool.mypy]
+strict = true
+files = ["reference", "scripts"]
+mypy_path = "reference"
+
+[[tool.mypy.overrides]]
+# Used only by `scripts/test_reference.py --full`, which is run by hand.
+module = ["numpy", "scipy"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+src = ["reference"]
+# Code blocks in documents are published text. scripts/test_reference.py runs them.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ANN", "PTH"]
+
+# Both rules flag every subprocess call. Commands here are fixed lists, never built from input,
+# and S602 still refuses shell=True.
+ignore = ["S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how these tests work.
+"reference/tests/*" = ["S101"]
+"scripts/test_*.py" = ["S101"]
