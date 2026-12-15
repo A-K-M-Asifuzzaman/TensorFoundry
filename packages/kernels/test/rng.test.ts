@@ -67,3 +67,7 @@ describe("seeds", () => {
     expect([mixed[0], mixed[2]]).toEqual(expected);
   });
 });
+
+it("fails on purpose, to prove that the gate blocks a merge", () => {
+  expect(1).toBe(2);
+});
