@@ -27,6 +27,22 @@ TensorFoundry is a greenfield, web-first interactive AI engineering education pr
 
 ## Development workflow
 
-`main` is the stable release branch. Use scoped feature, fix or documentation branches and reviewed pull requests. Use Conventional Commits, keep secrets and local artifacts out of version control, and record evidence for each phase's acceptance gates.
+`main` is the stable release branch and `dev` is the integration branch. Use scoped feature, fix or documentation branches and reviewed pull requests. Use Conventional Commits, keep secrets and local artifacts out of version control, and record evidence for each phase's acceptance gates.
 
-The architecture, dependencies, deployment strategy and public license will be finalized after P00 research and review. No production or educational effectiveness claims are made at this stage.
+The architecture, dependencies and deployment strategy proposed in P00 become final only after independent review and the owner's approval. No license has been chosen. No production or educational effectiveness claims are made at this stage.
+
+"TensorFoundry" is a working title. An unrelated company uses the same name, so the public name may change before release. See the [product vision](docs/planning/00-PRODUCT-VISION.md#brand).
+
+## Documentation
+
+| Topic | Documents |
+| --- | --- |
+| Product | [Vision](docs/planning/00-PRODUCT-VISION.md), [competitive research](docs/planning/01-COMPETITIVE-RESEARCH.md), [requirements](docs/planning/02-PRODUCT-REQUIREMENTS.md) |
+| Learning | [Methodology](docs/planning/03-LEARNING-METHODOLOGY.md), [curriculum](docs/planning/04-CURRICULUM.md), [knowledge graph](docs/planning/05-KNOWLEDGE-GRAPH.md), [adaptive learning](docs/planning/11-ADAPTIVE-LEARNING.md) |
+| Laboratories | [Engine](docs/planning/07-LABORATORY-ENGINE.md), [catalogue](docs/planning/08-LABORATORY-CATALOGUE.md), [pilot specifications](docs/planning/09-PILOT-LAB-SPECIFICATIONS.md), [coding sandbox](docs/planning/12-CODING-SANDBOX.md) |
+| Engineering | [Architecture](docs/planning/06-SYSTEM-ARCHITECTURE.md), [decision records](docs/adr/README.md), [AI mentor](docs/planning/10-AI-MENTOR.md), [infrastructure and cost](docs/planning/18-INFRASTRUCTURE-AND-COST.md) |
+| Design | [Design system](docs/planning/13-DESIGN-SYSTEM.md), [instructor dashboard](docs/planning/14-INSTRUCTOR-DASHBOARD.md) |
+| Evidence and safety | [Security and privacy](docs/planning/16-SECURITY-AND-PRIVACY.md), [evaluation protocol](docs/planning/17-EVALUATION-PROTOCOL.md), [student pilot](docs/planning/15-STUDENT-PILOT.md) |
+| Delivery | [Roadmap](docs/planning/19-IMPLEMENTATION-ROADMAP.md), [P00 audit guide](docs/planning/20-INDEPENDENT-GEMINI-AUDIT.md), [P01 brief](docs/planning/21-P01-IMPLEMENTATION-BRIEF.md), [P00 acceptance record](docs/phases/P00-ACCEPTANCE.md) |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [AGENTS.md](AGENTS.md) before contributing.
