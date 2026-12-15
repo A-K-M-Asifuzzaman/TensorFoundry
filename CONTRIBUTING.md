@@ -33,4 +33,6 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `typ
 - Teaching content needs a subject reviewer who is not its author.
 - Do not copy text, questions, code or interface designs from other products. Record the source and license of any third-party dataset or figure.
 
+Before you open a pull request that changes a planning document, run `python3 scripts/validate_planning.py` and `python3 scripts/test_reference.py`.
+
 Coding agents must also follow [AGENTS.md](AGENTS.md).

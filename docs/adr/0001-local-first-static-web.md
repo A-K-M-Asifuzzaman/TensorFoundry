@@ -20,4 +20,4 @@ Use Next.js with TypeScript and static export. Laboratories compute in the brows
 Hosting is cheap and lessons survive an API outage. Response headers come from the host, not from Next.js. Next.js server actions and middleware must not be used.
 
 ## Revisit when
-Export limits block a pilot requirement, or the first load exceeds its budget in P04. In the second case, compare Astro with a working lesson.
+Export limits block a pilot requirement, the plain page in P01 needs more than 120 KB of JavaScript with gzip, or the first load exceeds its budget in P04. In the last two cases, compare Astro with a working page.

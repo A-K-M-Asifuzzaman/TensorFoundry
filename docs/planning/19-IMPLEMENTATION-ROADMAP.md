@@ -58,7 +58,25 @@ A lesson is finished only when its laboratory works and its text is reviewed. Ea
 | Choose a license | Before outside contributions | Contributors need to know the terms |
 | Choose a public name and run trademark searches | P10 | The current name conflicts with a company |
 | Get legal answers on data responsibility and hosting abroad | P11 | They affect architecture and consent |
+| Protect `main` and `dev`, switch on private vulnerability reporting and Dependabot, decide on ADR-0001, 0002 and 0004 | P01 | Nothing stops a direct push today |
 | Ask the likely cohort which devices they own | P04 | It decides the reference phone |
+
+## Measure early
+
+These small tests answer questions that could change the plan. Each has an owner phase and a result that would change something.
+
+| Question | Phase | Changes the plan if |
+| --- | --- | --- |
+| How large is the framework alone? Do dynamic lesson addresses work in a static export? | P01 | Over 120 KB with gzip, or no: compare with Astro |
+| How fast are PL-06, PL-22 and PL-24 on the reference phone? | P02 prototype, P04 | Over 10 s: precompute and label |
+| How large is a Bangla font subset with correct conjuncts? Do screen readers read MathML in both languages? | P03 | Over the page budget, or no: other font, or a text alternative for each equation |
+| Does Pyodide start, fit in memory and survive 20 runs on a phone? | Start of P09 | No: exercises on computers only |
+| Do isolation headers break the instructors' sign-in? | P09, again in P11 | Yes: keep termination as the only stop |
+| Is PostgreSQL text search good enough for Bangla? | Before P14 | No: compare another tokenizer before adding a service |
+
+## Ideas kept for later
+
+The first audit suggested these. They are recorded, not promised: addresses that open a laboratory with chosen settings (P04 or later, with the same validation as an import), a check in CI that the code shown beside a laboratory gives the same numbers as its kernel (P04), and a short structured form for diagnosing a failed run (P07). Asking for a prediction once for each hypothesis is now part of [document 07](07-LABORATORY-ENGINE.md#prediction-without-fatigue).
 
 ## Decision gates
 
@@ -75,14 +93,14 @@ A lesson is finished only when its laboratory works and its text is reviewed. Ea
 ### P01: Engineering foundation
 
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
-- **Dependencies:** P00 accepted; license decision requested
+- **Dependencies:** P00 accepted; ADR-0001, 0002 and 0004 accepted; branch rules of step 1 in document 21 active; license decision requested
 - **Objective:** A repository where every later change is checked automatically.
-- **Scope:** pnpm and uv workspaces, TypeScript and Python quality tools, unit test runners, one browser test, CI, secret and dependency scans, static build of a plain status page.
+- **Scope:** pnpm and uv workspaces, TypeScript and Python quality tools, unit test runners, generator tests in three browser engines, CI with a self-test of every gate, secret and dependency scans, static build of a plain status page, JavaScript size baseline.
 - **Exclusions:** Laboratories, design system, API, database, deployment.
 - **Expected artifacts:** Workspace, CI workflows, developer guide, P01 record.
 - **Functional acceptance:** A clean clone installs, checks, tests and builds with the documented commands on macOS and Linux.
 - **Numerical acceptance:** One random generator vector test runs in TypeScript and Python as proof of the cross-language path.
-- **Security acceptance:** Actions pinned by commit; read-only default token; a planted fake secret is caught.
+- **Security acceptance:** Actions pinned by commit; read-only default token; a synthetic secret, made at run time and never committed, is caught in history.
 - **Performance acceptance:** CI time and page size recorded as baselines.
 - **Documentation:** Setup guide, CHANGELOG, ADR changes.
 - **Rollback strategy:** Revert the merge commit; nothing is deployed.

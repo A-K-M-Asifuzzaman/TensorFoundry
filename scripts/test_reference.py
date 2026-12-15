@@ -151,6 +151,48 @@ def test_document_09_matches_script():
     return f"{len(lines)} published lines for 30 laboratories and the generator"
 
 
+def test_second_methods():
+    """Values added in P00-C01, recomputed by another route than the reference script uses."""
+    if "--full" not in sys.argv: return "SKIPPED, use --full"
+    import numpy as np
+    from scipy import optimize, special, stats
+    seen = []
+    def agree(name, text, value, want, tol):
+        assert text in DOC09, f"{name}: {text} is not published"
+        assert np.allclose(value, want, rtol=0, atol=tol), f"{name}: {value} against {want}"; seen.append(name)
+    # PL-06: the method in the specification (bisection on the incomplete beta function), not SciPy's quantile
+    cdf = lambda t, v: 1 - .5 * special.betainc(v / 2, .5, v / (v + t * t))
+    for v, q in ((1, 12.706204736), (2, 4.302652730), (4, 2.776445105), (29, 2.045229642), (199, 1.971956544)):
+        agree(f"t quantile {v}", f"df={v}: {q:.9f}", optimize.bisect(lambda t: cdf(t, v) - .975, 0, 100, xtol=1e-13), q, 1e-9)
+    # PL-08 and PL-28 to PL-30: SciPy, and plain arithmetic
+    agree("log-sum-exp guard", "[-inf,-inf] -> -inf", special.logsumexp([-np.inf] * 2), -np.inf, 0)
+    w = special.softmax([2 / 2**.5, 0, 1 / 2**.5])
+    agree("attention row", "row 1 weights=[0.575975, 0.140029, 0.283995]", w, [.575975, .140029, .283995], 1e-6)
+    agree("attention output", "row 1 output=[1.143966, 0.992015]", [w[0] + 2 * w[2], w[1] + 3 * w[2]], [1.143966, .992015], 1e-6)
+    agree("IDF", "=0.470004; classic form without the 1 would be -0.510826", [math.log(1.6), math.log(.6)], [.470004, -.510826], 1e-6)
+    # PL-17: singular values give the condition number
+    x = np.linspace(-1, 1, 15); s = np.linalg.svd(np.vander(x, 15), compute_uv=False)
+    agree("condition number", "degree 14: 1.10e+06", s[0] / s[-1] / 1e6, 1.10, .01)
+    # PL-26: closed-form weighted sums instead of running averages
+    g, theta = np.array([1, -.5, .25, 2]), 0.
+    for t, want in ((1, -.099999999), (2, -.126633703), (3, -.160676617), (4, -.224965808)):
+        p = np.arange(t - 1, -1, -1.); m = (.9**p @ g[:t]) / (.9**p).sum(); v = (.999**p @ g[:t]**2) / (.999**p).sum()
+        theta -= .1 * m / (v**.5 + 1e-8); agree(f"Adam step {t}", f"theta={want:.9f}", theta, want, 1e-9)
+    # PL-14: solutions by permutations; squares tried by replaying the search without recursion
+    from itertools import permutations
+    for n, count, tried in ((4, 2, 26), (6, 4, 171), (8, 92, 876)):
+        ok = lambda q: len({a + b for a, b in enumerate(q)}) == n == len({a - b for a, b in enumerate(q)})
+        agree(f"queens {n}", f"N={n}: {count} solutions", sum(map(ok, permutations(range(n)))), count, 0)
+        board, row, steps = [], 0, 0
+        while len(board) < n:
+            if row == n: row = board.pop() + 1; continue
+            steps += 1; c = len(board)
+            if all(row != r and abs(row - r) != c - k for k, r in enumerate(board)): board.append(row); row = 0
+            else: row += 1
+        agree(f"queens {n} squares", f"out of {tried} squares tried", steps, tried, 0)
+    return f"{len(seen)} values agree"
+
+
 if __name__ == "__main__":
     failed = 0
     for name, test in [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]:
