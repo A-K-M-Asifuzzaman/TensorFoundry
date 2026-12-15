@@ -16,9 +16,9 @@
     "check:deps": "pnpm audit --audit-level high && uv audit --locked --preview-features audit-command",
     "check:secrets": "uv run --locked python scripts/secret_scan.py",
     "format": "biome check --write . && uv run --locked ruff format . && uv run --locked ruff check --fix .",
-    "test": "pnpm --filter @tensorfoundry/kernels test && uv run --locked pytest",
+    "test": "pnpm --filter \"./packages/*\" test && uv run --locked pytest",
     "test:reference": "uv run --locked --group science python scripts/test_reference.py --full",
-    "test:e2e": "pnpm --filter @tensorfoundry/kernels test:browser && pnpm --filter @tensorfoundry/web test:e2e",
+    "test:e2e": "pnpm --filter \"./packages/*\" --workspace-concurrency 1 test:browser && pnpm --filter @tensorfoundry/web test:e2e",
     "browsers": "pnpm --filter @tensorfoundry/web exec playwright install chromium firefox webkit",
     "build": "pnpm --filter @tensorfoundry/web build && node scripts/check_build.ts",
     "self-test": "uv run --locked python scripts/self_test.py"

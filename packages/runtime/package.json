@@ -1,0 +1,23 @@
+{
+  "name": "@tensorfoundry/runtime",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/core/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc && tsc -p tsconfig.browser.json",
+    "test": "vitest run --project node",
+    "test:browser": "vitest run --project browser"
+  },
+  "dependencies": {
+    "@tensorfoundry/kernels": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "5.1.2",
+    "playwright": "1.66.0",
+    "vitest": "5.1.2"
+  }
+}

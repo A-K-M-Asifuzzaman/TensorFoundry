@@ -39,6 +39,11 @@ const ROOT = join(import.meta.dirname, "..");
 /** Folder, the project that compiles it, and the packages it may import. */
 const PURE = [
   { folder: "packages/kernels/src", project: "packages/kernels/tsconfig.json", packages: [] },
+  {
+    folder: "packages/runtime/src/core",
+    project: "packages/runtime/tsconfig.json",
+    packages: ["@tensorfoundry/kernels"],
+  },
 ];
 
 const ALLOWED_GLOBALS = new Set(
