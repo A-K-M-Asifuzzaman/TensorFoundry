@@ -13,9 +13,12 @@
     "check:ts": "biome ci . && tsc && pnpm -r typecheck",
     "check:py": "uv run --locked ruff format --check . && uv run --locked ruff check . && uv run --locked mypy",
     "check:docs": "uv run --locked python scripts/validate_planning.py && uv run --locked python scripts/test_validate_planning.py && uv run --locked python scripts/test_reference.py",
+    "check:deps": "pnpm audit --audit-level high && uv audit --locked --preview-features audit-command",
+    "check:secrets": "uv run --locked python scripts/secret_scan.py",
     "format": "biome check --write . && uv run --locked ruff format . && uv run --locked ruff check --fix .",
     "test": "pnpm --filter @tensorfoundry/kernels test && uv run --locked pytest",
     "test:e2e": "pnpm --filter @tensorfoundry/kernels test:browser && pnpm --filter @tensorfoundry/web test:e2e",
+    "browsers": "pnpm --filter @tensorfoundry/web exec playwright install chromium firefox webkit",
     "build": "pnpm --filter @tensorfoundry/web build && node scripts/check_build.ts",
     "self-test": "uv run --locked python scripts/self_test.py"
   },
