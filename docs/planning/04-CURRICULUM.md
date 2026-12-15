@@ -18,7 +18,7 @@ CS2023 is the ACM, IEEE-CS and AAAI guideline for undergraduate computing. The f
 
 The AI knowledge area totals 12 CS Core and 18 KA Core hours. CS2023 recommends teaching ethics and fairness together with the methods they apply to, and the pilot follows that.
 
-**The pilot supplements courses; it does not replace them.** Logical representation, planning, NLP, robotics and perception are non-core units in CS2023. The pilot covers logic and planning not at all, and NLP and perception only in part.
+**The pilot supplements courses; it does not replace them.** Logical representation, planning, NLP, robotics and perception are non-core units in CS2023. The pilot leaves out logic and planning, and covers NLP and perception only in part.
 
 ## Long-term programme
 
