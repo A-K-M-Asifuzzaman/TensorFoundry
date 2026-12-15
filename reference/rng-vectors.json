@@ -1,0 +1,17 @@
+{
+  "algorithm": "xoshiro128** seeded by splitmix32 (ADR-0004)",
+  "source": "docs/planning/09-PILOT-LAB-SPECIFICATIONS.md; reference/tests/test_rng.py checks that both agree",
+  "byteOrder": "big-endian unsigned 32-bit",
+  "count": 10000,
+  "firstValues": {
+    "0": [1789933344, 44971166, 2521387044, 3848737593, 1138324114],
+    "42": [660444221, 3652823732, 77672526, 910233633, 2297337756]
+  },
+  "sha256": {
+    "0": "c55ec9a7e414f661832073b20f85d31fc6b29a4cf705db0c5e30d7aa7eea7c12",
+    "1": "90af18835b2c7ddf1dc082f8fd539810545fdd64b1142df906cfaeec4ecc4a89",
+    "42": "06c5d8bc73c707ed1ab9d89a96f988efe03441ec6a012513d228400479e06bd6",
+    "123456789": "3fb6bc1a6a46557ae9d1bf709b55f10c7948ec4d6a86533d1af643d064e39f9e",
+    "4294967295": "bdfd7089273b2bcce3d4080e1f4a88e600d8184607ea11e91b5ec6803b51f132"
+  }
+}

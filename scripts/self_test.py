@@ -1,0 +1,355 @@
+"""Proves that every CI gate can fail.
+
+    uv run --locked python scripts/self_test.py [word in the case name]
+
+The repository is copied to a temporary folder. The real commands must pass there first. Then one
+fault at a time is added, the real command must fail with the expected message, and the fault is
+removed. Secrets are tested in throwaway repositories. Nothing here is ever committed to this one.
+"""
+
+import json
+import os
+import re
+import secrets
+import shutil
+import string
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORD = sys.argv[1] if len(sys.argv) > 1 else ""
+KERNEL = "packages/kernels/src/rng.ts"
+KERNEL_TEST = "packages/kernels/test/rng.test.ts"
+REFERENCE = "reference/tf_reference/rng.py"
+FROZEN = "pnpm install --frozen-lockfile"
+BROWSER = "pnpm --filter @tensorfoundry/kernels test:browser"
+DIGEST = "gives the published digest"
+problems = 0
+
+
+def sh(command: str, cwd: Path, env: dict[str, str] | None = None) -> tuple[int, str]:
+    """Run a fixed command line and return its exit code and its text without colours."""
+    # A parent `uv run` or `pnpm` must not choose the environment of the copy.
+    clean = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV" and "npm_" not in k.lower()}
+    done = subprocess.run(
+        command.split(),
+        cwd=cwd,
+        env=clean | (env or {}),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        encoding="utf-8",
+    )
+    return done.returncode, re.sub(r"\x1b\[[0-9;]*m", "", done.stdout)
+
+
+def expect(
+    name: str, command: str, cwd: Path, texts: list[str], fails: bool = True, **env: str
+) -> None:
+    """The command must fail (or pass), and its output must contain every text."""
+    global problems
+    start = time.monotonic()
+    code, out = sh(command, cwd, env)
+    missing = [text for text in texts if text not in out]
+    ok = (code != 0) == fails and not missing
+    problems += not ok
+    verb = "failed" if code else "passed"
+    seconds = time.monotonic() - start
+    command = command.replace(f"{ROOT}/", "").replace(sys.executable, "python")
+    print(f"{'ok   ' if ok else 'WRONG'}  {name}: `{command}` {verb} ({seconds:.0f} s)", flush=True)
+    if not ok:
+        print(f"       not found in the output: {missing}\n{out[-3000:]}", flush=True)
+
+
+def copy_repository(target: Path) -> None:
+    _, listed = sh("git ls-files -co --exclude-standard", ROOT)
+    for name in listed.splitlines():
+        if (ROOT / name).is_file():
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, target / name)
+    start_repository(target)
+
+
+def commit(repository: Path, message: str) -> None:
+    sh("git add -A", repository)
+    identity = "-c user.name=self-test -c user.email=self-test@example.invalid"
+    code, out = sh(f"git {identity} -c commit.gpgsign=false commit -m {message}", repository)
+    if code:
+        sys.exit(f"could not prepare a test repository\n{out}")
+
+
+def start_repository(folder: Path) -> None:
+    sh("git init -q -b main", folder)
+    commit(folder, "start")
+
+
+# name, file, text to replace ("" appends to the file or creates it), new text, command, expected
+CASES: list[tuple[str, str, str, str, str, list[str]]] = [
+    (
+        "failing TypeScript test",
+        KERNEL_TEST,
+        "",
+        '\nit("planted", () => {\n  expect(1).toBe(2);\n});\n',
+        "pnpm test",
+        ["planted", "expected 1 to be 2"],
+    ),
+    (
+        "failing Python test",
+        "reference/tests/test_planted.py",
+        "",
+        "def test_planted() -> None:\n    assert 1 == 2\n",
+        "pnpm test",
+        ["FAILED reference/tests/test_planted.py::test_planted"],
+    ),
+    (
+        "TypeScript type error",
+        KERNEL,
+        "",
+        '\nexport const planted: number = "text";\n',
+        "pnpm check",
+        ["src/rng.ts", "TS2322"],
+    ),
+    (
+        "Python type error",
+        REFERENCE,
+        "",
+        '\n\nPLANTED: int = "text"\n',
+        "pnpm check",
+        ["rng.py", "Incompatible types in assignment"],
+    ),
+    (
+        "TypeScript lint error",
+        KERNEL,
+        "",
+        "\nexport function planted() {\n  debugger;\n}\n",
+        "pnpm check",
+        ["noDebugger"],
+    ),
+    (
+        "Python lint error",
+        REFERENCE,
+        "from itertools import islice\n",
+        "from itertools import count, islice\n",
+        "pnpm check",
+        ["F401", "itertools.count"],
+    ),
+    (
+        "TypeScript format error",
+        KERNEL,
+        "const MAX_SEED = 0xffffffff;",
+        "const   MAX_SEED = 0xffffffff;",
+        "pnpm check",
+        ["packages/kernels/src/rng.ts format"],
+    ),
+    (
+        "Python format error",
+        REFERENCE,
+        "MOD = 2**32",
+        "MOD   = 2**32",
+        "pnpm check",
+        ["would be reformatted"],
+    ),
+    (
+        "broken planning document",
+        "docs/planning/04-CURRICULUM.md",
+        "",
+        "\nSee PL-31.\n",
+        "pnpm check",
+        ["FAIL  identifiers in the text exist"],
+    ),
+    (
+        "changed constant in the TypeScript generator",
+        KERNEL,
+        "0x9e3779b9",
+        "0x9e3779b8",
+        "pnpm test",
+        [f"seed 42 {DIGEST}"],
+    ),
+    (
+        "changed constant in the TypeScript generator, real browsers",
+        KERNEL,
+        "0x9e3779b9",
+        "0x9e3779b8",
+        BROWSER,
+        [f"browser ({engine})" for engine in ("chromium", "firefox", "webkit")] + [DIGEST],
+    ),
+    (
+        "changed constant in the Python generator",
+        REFERENCE,
+        "0x9E3779B9",
+        "0x9E3779B8",
+        "pnpm test",
+        ["FAILED reference/tests/test_rng.py::test_digest[42]"],
+    ),
+    (
+        "package.json edited without its lockfile",
+        "packages/kernels/package.json",
+        '"vitest": "5.1.2"',
+        '"vitest": "5.1.1"',
+        FROZEN,
+        ["ERR_PNPM_OUTDATED_LOCKFILE"],
+    ),
+    (
+        "pyproject.toml edited without its lockfile",
+        "pyproject.toml",
+        '"pytest==9.2.0"',
+        '"pytest==9.1.0"',
+        "uv sync --locked",
+        ["needs to be updated"],
+    ),
+    (
+        "test page in the production site",
+        "apps/web/app/rng-test/page.tsx",
+        "",
+        "export default function Page() {\n  return <p>planted</p>;\n}\n",
+        "pnpm build",
+        ["unexpected file: out/rng-test.html"],
+    ),
+    (
+        "test file in the production site",
+        "apps/web/public/rng.test.js",
+        "",
+        "// planted\n",
+        "pnpm build",
+        ["unexpected file: out/rng.test.js"],
+    ),
+    (
+        "page with an accessibility violation",
+        "apps/web/app/page.tsx",
+        "<h1>{SITE_NAME}</h1>",
+        '<h1>{SITE_NAME}</h1>\n      <img src="data:," />',
+        "pnpm --filter @tensorfoundry/web test:e2e",
+        ["image-alt"],
+    ),
+]
+
+
+def repository_cases(copy: Path) -> None:
+    for command in (FROZEN, "uv sync --locked", "pnpm check", "pnpm test", BROWSER, "pnpm build"):
+        expect("unchanged copy", command, copy, [], fails=False)
+    if problems:
+        sys.exit("The unchanged copy does not pass, so the faults would prove nothing.")
+    for name, file, old, new, command, texts in CASES:
+        if WORD not in name:
+            continue
+        path = copy / file
+        before = path.read_text(encoding="utf-8") if path.exists() else ""
+        if before.count(old) != 1 and old:
+            sys.exit(f"{name}: the text to replace is not in {file} exactly once")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(before.replace(old, new) if old else before + new, encoding="utf-8")
+        expect(name, command, copy, texts)
+        sh("git checkout -q -- .", copy)
+        sh("git clean -fdq", copy)
+
+
+def dependency_cases(copy: Path) -> None:
+    """Published versions with known high-severity advisories. They are resolved, not installed."""
+    audit = "pnpm check:deps"
+    expect("unchanged dependencies", audit, copy, [], fails=False)
+    manifest = copy / "package.json"
+    text = manifest.read_text(encoding="utf-8")
+    vulnerable = text.replace(
+        '"devDependencies": {', '"devDependencies": {\n    "lodash": "4.17.20",'
+    )
+    manifest.write_text(vulnerable, encoding="utf-8")
+    sh("pnpm install --lockfile-only --no-frozen-lockfile", copy)
+    expect("vulnerable JavaScript package", audit, copy, ["lodash", "high"])
+    sh("git checkout -q -- .", copy)
+    sh("uv add --dev --no-sync jinja2==2.11.2", copy)
+    expect("vulnerable Python package", audit, copy, ["jinja2", "2.11.2"])
+    sh("git checkout -q -- .", copy)
+
+
+def secret_cases(tmp: Path) -> None:
+    scan = f"{sys.executable} {ROOT / 'scripts/secret_scan.py'}"
+    # Assembled at run time. It is random, belongs to nobody and exists only in this folder.
+    letters = string.ascii_letters + string.digits
+    token = "gh" + "p_" + "".join(secrets.choice(letters) for _ in range(36))
+    repository = tmp / "history"
+    repository.mkdir()
+    (repository / "a.txt").write_text("a\n")
+    start_repository(repository)
+    expect("history without a secret", f"{scan} {repository}", tmp, ["1 scanned"], fails=False)
+    (repository / "b.txt").write_text(f"key = {token}\n")
+    commit(repository, "add")
+    (repository / "b.txt").unlink()
+    (repository / "c.txt").write_text("c\n")
+    commit(repository, "remove")
+    expect(
+        "secret added and later deleted", f"{scan} {repository}", tmp, ["github-pat", "3 scanned"]
+    )
+    shallow = tmp / "shallow"
+    sh(f"git clone -q --depth 1 file://{repository} {shallow}", tmp)
+    expect(
+        "the same secret with a history of one commit is missed",
+        f"{scan} {shallow}",
+        tmp,
+        ["1 scanned", "shallow clone"],
+        fails=False,
+    )
+
+    merged = tmp / "merged"
+    merged.mkdir()
+    (merged / "a.txt").write_text("a\n")
+    start_repository(merged)
+    sh("git checkout -q -b side", merged)
+    (merged / "b.txt").write_text("b\n")
+    commit(merged, "side")
+    sh("git checkout -q main", merged)
+    (merged / "c.txt").write_text("c\n")
+    commit(merged, "main")
+    sh("git merge -q --no-commit --no-ff side", merged)
+    (merged / "d.txt").write_text(f"key = {token}\n")
+    commit(merged, "merge")
+    expect("secret added inside a merge commit", f"{scan} {merged}", tmp, ["github-pat"])
+
+
+def gate_cases(tmp: Path) -> None:
+    gate = f"{sys.executable} {ROOT / 'scripts/gate.py'}"
+    jobs = ["check", "unit", "browser", "build", "secrets", "dependencies", "codeql", "self-test"]
+    good = {job: {"result": "success"} for job in jobs}
+    expect("gate, all jobs succeeded", gate, tmp, [], fails=False, NEEDS=json.dumps(good))
+    for result in ("failure", "cancelled", "skipped"):
+        needs = json.dumps(good | {"unit": {"result": result}})
+        expect(f"gate, one job {result}", gate, tmp, [f"FAIL  unit: {result}"], NEEDS=needs)
+    fewer = json.dumps({job: good[job] for job in jobs if job != "secrets"})
+    expect("gate, one job removed", gate, tmp, ["FAIL  secrets: missing"], NEEDS=fewer)
+    more = json.dumps(good | {"deploy": {"result": "success"}})
+    expect("gate, one job it does not know", gate, tmp, ["not listed"], NEEDS=more)
+
+
+def sarif_cases(tmp: Path) -> None:
+    def report(score: str) -> str:
+        rule = {"id": "js/planted", "properties": {"security-severity": score}}
+        place = {"physicalLocation": {"artifactLocation": {"uri": "a.ts"}}}
+        result = {"ruleId": "js/planted", "locations": [place]}
+        run = {"tool": {"driver": {"rules": [rule]}}, "results": [result]}
+        return json.dumps({"runs": [run]})
+
+    folder = tmp / "sarif"
+    folder.mkdir()
+    check = f"{sys.executable} {ROOT / 'scripts/check_sarif.py'} {folder}"
+    expect("CodeQL wrote no report", f"{check} 1", tmp, ["expected 1 reports, found 0"])
+    (folder / "a.sarif").write_text(report("6.9"))
+    expect("CodeQL medium finding", f"{check} 1", tmp, ["0 high or critical"], fails=False)
+    (folder / "a.sarif").write_text(report("7.0"))
+    expect("CodeQL high finding", f"{check} 1", tmp, ["FAIL  js/planted at a.ts:1"])
+
+
+if __name__ == "__main__":
+    begin = time.monotonic()
+    with tempfile.TemporaryDirectory() as name:
+        tmp = Path(name).resolve()
+        gate_cases(tmp)
+        sarif_cases(tmp)
+        secret_cases(tmp)
+        copy = tmp / "copy"
+        copy.mkdir()
+        copy_repository(copy)
+        repository_cases(copy)
+        dependency_cases(copy)
+    print(f"\n{problems} problems, {time.monotonic() - begin:.0f} s")
+    sys.exit(bool(problems))

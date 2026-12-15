@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+engineStrict: true
+savePrefix: ""
+
+# A version must be public for 3 days before it can be installed, so that a hijacked release has time to be noticed.
+minimumReleaseAge: 4320

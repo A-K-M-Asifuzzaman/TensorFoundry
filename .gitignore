@@ -1,0 +1,40 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Operating system and editor files (._* are written by macOS on external drives)
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+
+# Local agent state
+.claude/
+.gemini/
+
+# Some developers ignore this name in their global Git configuration. Here it must be tracked.
+!test/

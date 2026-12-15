@@ -1,0 +1,152 @@
+# 07. Laboratory engine
+
+One engine runs all laboratories. A laboratory supplies an algorithm and a description of its controls and views; the engine supplies everything else.
+
+## Parts
+
+| Part | Responsibility |
+| --- | --- |
+| Kernel | Pure TypeScript algorithm with no access to the page, clock, network or global randomness |
+| Worker host | Runs the kernel off the main thread; handles run, pause, step, cancel and limits |
+| Trace store | Keeps the states needed for stepping, within a memory budget |
+| Views | Draw state as SVG or Canvas, and as a table |
+| Lesson shell | Prediction gate, controls, explanations, export and replay |
+
+```mermaid
+sequenceDiagram
+  participant L as Learner
+  participant S as Lesson shell
+  participant W as Worker and kernel
+  L->>S: Records prediction
+  S->>W: init(config, seed)
+  W-->>S: state 0
+  L->>S: Run or step
+  S->>W: step(n)
+  W-->>S: states, metrics, events
+  S-->>L: Prediction overlaid with computed result
+  L->>S: Explanation
+```
+
+## Kernel contract
+
+```ts
+interface Kernel<Config, State> {
+  id: string;                 // "PL-04"
+  version: string;            // changes when any output can change
+  init(config: Config, rng: Rng): State;
+  step(state: State, rng: Rng): { state: State; events: KernelEvent[]; done: boolean };
+  metrics(state: State): Record<string, number>;
+}
+```
+
+State is plain serializable data. Configuration is validated against a schema before `init`, in the interface and again in the worker. An event names the equation term and code line that just ran, so the three views stay synchronized from one source.
+
+## Stepping backwards
+
+The engine stores a snapshot every *k* steps and recomputes forward to the requested step. *k* grows so that a trace stays under 32 MB. Individual kernels need no undo logic.
+
+Kernel state alone is not enough for an algorithm that uses random numbers: after a seek, the generator would continue from the wrong place and the run would change. Each snapshot therefore holds everything that decides the next step.
+
+```ts
+interface Snapshot<Config, State> {
+  snapshotSchema: "tf-snapshot/1";
+  kernel: { id: string; version: string };
+  config: Config;
+  seed: number;                                            // the seed the learner chose
+  step: number;
+  state: State;                                            // a deep copy, never a reference to live state
+  rngStates: Record<"data" | "init" | "shuffle", [number, number, number, number]>;  // four u32 for each stream
+}
+```
+
+A kernel may keep no other state: no module variables, closures, cached normal values or clocks. If a normal value is held back from a Box-Muller pair, it belongs in `State`.
+
+| Operation | Exact meaning |
+| --- | --- |
+| `seek(n)` | Restore the nearest snapshot at or before *n*, including every random stream, then step forward to *n*. Nothing is drawn twice and nothing is skipped |
+| Continue after a seek | Gives the same states as the first run, bit for bit on the same build |
+| `reset` | Build a new state from `config` and `seed`, as `init` does. The trace is cleared. The prediction stays |
+| Replay of an export | `init` from the record, then run. A snapshot is never exported or imported |
+| `pause` | Takes effect between two chunks; the last completed step is shown |
+| Cancel | Ends the run, keeps the completed steps and marks the run "stopped". No partial step is shown |
+| Version or schema mismatch | The snapshot is thrown away and the run is recomputed from `init` |
+
+**Required test for P02.** Run a stochastic kernel to step 100 and keep every state. Seek to 20, run to 100 again, and compare all states and stream states for bit equality. Repeat for 100 random seek targets, for a seek to 0, and for a seek that lands on a snapshot. The same test must fail when `rngStates` is left out. A small version of that check, without a worker, is in [scripts/test_reference.py](../../scripts/test_reference.py).
+
+## Worker messages
+
+Requests: `init`, `step`, `run`, `pause`, `seek`, `dispose`. Responses: `state`, `progress`, `done`, `error`. Each message carries a run ID. If a worker fails to respond to cancel within 500 ms, the shell terminates and restarts it.
+
+| Concern | Rule |
+| --- | --- |
+| Chunks | A run is split into chunks of about 20 ms of work, measured with the clock by the worker host, not the kernel. After each chunk the host handles waiting messages. 20 ms is a design target until P02 measures it |
+| Drawing | The shell draws at most once per animation frame and uses only the newest state. Skipped frames are never queued. Every step stays available in the trace |
+| Progress messages | At most 30 a second, however fast the kernel runs |
+| Large arrays | Sent as transferred `Float64Array` buffers. The sender loses access after a transfer, so the host copies a buffer before sending it if the kernel or a snapshot still needs it |
+| Stale results | A message from an old run ID is ignored, and its buffers are released |
+
+P02 passes when a 5,000-step run causes no main-thread task over 50 ms and pause takes effect within 100 ms on the reference laptop. Phones are measured in P04.
+
+## Prediction without fatigue
+
+The prediction gate opens once for each *hypothesis*, not for each run. Changing a control that the question is about asks for a new prediction. Repeating a run, changing the seed or stepping does not. The learner may also switch to free exploration after one full cycle; those runs are marked as exploration and are not counted as predictions.
+
+## Determinism
+
+- The generator is xoshiro128** seeded by splitmix32. It uses 32-bit integer operations, so JavaScript and Python give identical integers. Test vectors are in [09](09-PILOT-LAB-SPECIFICATIONS.md), and both languages reproduced them during P00.
+- Separate random streams are used for data, initialization and shuffling, so that changing one does not disturb the others.
+- JavaScript does not fix the exact results of `Math.exp`, `Math.log` or `Math.sin`; they are [implementation-approximated](https://tc39.es/ecma262/#sec-function-properties-of-the-math-object). Replay is therefore **exact on the same browser build and within a stated tolerance across browsers**. Long chaotic training runs compare summary metrics, not each weight. See [ADR-0004](../adr/0004-deterministic-experiments.md).
+
+## Experiment record
+
+```json
+{
+  "schema": "tf-experiment/1",
+  "lab": "PL-04",
+  "kernelVersion": "1.0.0",
+  "seed": 42,
+  "config": { "surface": "quadratic", "curvature": 25, "lr": 0.07, "steps": 20 },
+  "dataset": { "kind": "generated", "id": "none" },
+  "prediction": { "kind": "choice", "value": "oscillates-converges", "confidence": 3 },
+  "summary": { "finalLoss": 0.685974 },
+  "environment": { "userAgentFamily": "recorded on export" }
+}
+```
+
+Importing a record validates its schema, size (1 MB or less) and ranges. An unknown kernel version opens read-only with an explanation. A record contains no name or account ID.
+
+## Honest display
+
+| Label | Meaning |
+| --- | --- |
+| Computed | Produced by the kernel in this session |
+| Precomputed | Loaded from a file with its script, seed and date |
+| Illustrative | Drawn to explain an idea; not a model result |
+
+The label is part of the chart frame and of every export.
+
+## Rendering
+
+SVG is the default, because it is accessible and easy to inspect. Canvas is used above about 2,000 moving marks or for heat maps. WebGL needs a measured reason. D3 modules provide scales and shapes; React owns the page. See [ADR-0003](../adr/0003-rendering.md).
+
+## Accessibility
+
+- Every draggable object also has numeric inputs and arrow-key movement.
+- Every chart has a one-sentence live summary, a data table and a description of the trend.
+- Steps are announced at most once per second, and the learner can turn announcements off.
+- Colour is never the only signal: predictions are dashed, results are solid, classes differ in shape.
+- With reduced motion set, state changes are instant. Nothing plays automatically for anyone.
+
+## Failure states
+
+| Situation | Response |
+| --- | --- |
+| Value becomes infinite or NaN | Stop, keep the last finite state, name the step and offer the explanation |
+| Step or time limit reached | Show the partial result marked "stopped at limit" |
+| Worker cannot start | Explain, show a precomputed example marked as such |
+| Import fails | Say which field is invalid; keep the current work |
+| Connection lost | Continue locally and show that progress is not saved |
+
+## Default limits
+
+10,000 steps, 10 seconds of computation per run, 32 MB of trace and 5,000 data points. A laboratory may lower these. Raising them needs a measurement on the reference phone.
