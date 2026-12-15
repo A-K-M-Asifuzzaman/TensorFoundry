@@ -35,3 +35,6 @@ __pycache__/
 # Local agent state
 .claude/
 .gemini/
+
+# Some developers ignore this name in their global Git configuration. Here it must be tracked.
+!test/
