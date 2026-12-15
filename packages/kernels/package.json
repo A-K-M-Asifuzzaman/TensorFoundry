@@ -5,7 +5,7 @@
   "type": "module",
   "exports": "./src/rng.ts",
   "scripts": {
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p tsconfig.test.json",
     "test": "vitest run --project node",
     "test:browser": "vitest run --project browser"
   },

@@ -5,6 +5,9 @@
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "linter": {
     "domains": { "next": "recommended", "react": "recommended", "test": "recommended" },
-    "rules": { "preset": "recommended" }
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noFocusedTests": "error", "noSkippedTests": "error" }
+    }
   }
 }
