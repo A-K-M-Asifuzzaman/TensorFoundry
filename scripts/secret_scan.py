@@ -1,11 +1,16 @@
 """Scans the whole Git history for secrets with gitleaks and its default rules.
 
-    uv run --locked python scripts/secret_scan.py [repository]
+    uv run --locked python scripts/secret_scan.py [repository] [--allow-shallow]
 
 The program is downloaded at a fixed version and runs only if its SHA-256 matches. Findings are
-redacted. The scan fails if it covers fewer commits than the repository has.
+redacted. The scan fails if it covers fewer commits than the repository has, and in a shallow clone,
+because Git then hides that older commits exist.
+
+--allow-shallow exists for one purpose: scripts/self_test.py uses it on a throwaway clone to show
+what a scan of one commit misses. Its result never counts as a scan of the history.
 """
 
+import argparse
 import hashlib
 import io
 import platform
@@ -43,11 +48,16 @@ def install(folder: Path) -> Path:
     return folder / "gitleaks"
 
 
-def main(repository: Path) -> int:
+def main(repository: Path, allow_shallow: bool) -> int:
     def git(*args: str) -> str:
         command = ["git", "-C", str(repository), *args]
         return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
+    shallow = git("rev-parse", "--is-shallow-repository").strip() == "true"
+    if shallow and not allow_shallow:
+        print("FAIL  this is a shallow clone, so older commits cannot be scanned")
+        print("      get them with: git fetch --unshallow")
+        return 1
     total = int(git("rev-list", "--count", "--all"))
     log = git("log", *LOG.split(), "--format=%x00", "--name-only")
     changed = sum(bool(files.strip()) for files in log.split("\0"))
@@ -58,14 +68,17 @@ def main(repository: Path) -> int:
     print(scan.stdout + scan.stderr)
     counted = re.search(r"(\d+) commits scanned", scan.stderr)
     scanned = int(counted.group(1)) if counted else 0
-    shallow = git("rev-parse", "--is-shallow-repository").strip() == "true"
     print(f"{total} commits, {total - changed} of them without changes, {scanned} scanned")
     if shallow:
-        print("This is a shallow clone. Older commits were NOT scanned.")
+        print("INCOMPLETE  shallow clone: older commits were NOT scanned")
     if scanned < changed:
         print("FAIL  the scan did not cover every commit")
     return int(scan.returncode != 0 or scanned < changed)
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent.parent)))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("repository", nargs="?", type=Path, default=Path(__file__).parent.parent)
+    parser.add_argument("--allow-shallow", action="store_true")
+    arguments = parser.parse_args()
+    sys.exit(main(arguments.repository, arguments.allow_shallow))
