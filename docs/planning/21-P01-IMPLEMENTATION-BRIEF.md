@@ -151,9 +151,9 @@ Only the owner can change repository settings. Settings were read on 2026-12-15,
 
 | Setting | Now | Wanted | When |
 | --- | --- | --- | --- |
-| Rules for `main` and `dev` | None | Step 1 below | **Before P01** |
-| Private vulnerability reporting | Off | On | **Before P01** |
-| Dependabot alerts and security updates | Off | On | **Before P01** |
+| Rules for `main` and `dev` | Step 1 active | Step 1 below | Done |
+| Private vulnerability reporting | On | On | Done |
+| Dependabot alerts and security updates | On | On | Done |
 | Secret scanning and push protection | On | Keep on | - |
 | Secret scanning for non-provider patterns, and validity checks | Off | On, if the account offers them | Before P10 |
 | Required check `gate` | No workflow exists | Step 2 below | During P01 |

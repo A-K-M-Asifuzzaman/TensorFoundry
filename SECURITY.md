@@ -8,7 +8,7 @@ TensorFoundry has no deployed service and no released software. This policy cove
 
 Do not open a public issue that contains exploit details or personal data.
 
-Use **Security → Report a vulnerability** on the GitHub repository. This needs GitHub private vulnerability reporting, which the owner must enable; it was disabled when this file was written (2026-12-15). If the button is missing, open a public issue that says only "security contact requested".
+Use **Security → Report a vulnerability** on the GitHub repository. Private reporting has been on since 2026-12-15. If the button is missing, open a public issue that says only "security contact requested".
 
 There is no bounty program and no guaranteed response time yet. Response targets will be set before the first public release.
 

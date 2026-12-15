@@ -2,7 +2,7 @@
 
 **Phase:** product research and engineering blueprint. **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini; first audit and final audit done. **Approver:** repository owner.
 
-**Technical verdict: ACCEPT**, by the [final independent audit](P00-R02-FINAL-AUDIT.md) of commit `0cb6d06`. **The owner approved the result** and three decision records, with conditions. P00 is formally complete when pull request #1 is merged into `dev`, which needs the repository settings listed below.
+**Technical verdict: ACCEPT**, by the [final independent audit](P00-R02-FINAL-AUDIT.md) of commit `0cb6d06`. **The owner approved the result** and three decision records, with conditions. The repository settings that the merge depended on are verified below. P00 is complete with the merge of pull request #1 into `dev`.
 
 ## Owner approval
 
@@ -21,15 +21,18 @@ No decision was given on the public name, the license, legal questions, ethics o
 
 ## Repository settings
 
-Read through the GitHub API on 2026-12-15, after the owner's approval. **The merge waits until every row says "met".**
+On 2026-12-15 the owner authorized these changes in writing. They were made through the GitHub API and then read back. Before that, all rows except the last were off.
 
-| Condition | State | Result |
+| Condition | State read back | Result |
 | --- | --- | --- |
-| Rules on `main` and `dev`: pull request required with 0 approvals, conversations resolved, force pushes and deletion blocked, nobody on the bypass list | No rule set and no branch protection | **Not met** |
-| Private vulnerability reporting | Off | **Not met** |
-| Dependabot alerts | Off | **Not met** |
-| Dependabot security updates | Off | **Not met** |
-| Secret scanning and push protection | On | Met |
+| Rule set "Protect main and dev" (ID 29597405) | Active; targets `main` and `dev` only; nobody can bypass it | Met |
+| Pull request required, 0 approvals, conversations resolved | On | Met |
+| Force pushes and deletion blocked | On | Met |
+| Private vulnerability reporting | On | Met |
+| Dependabot alerts and security updates | On | Met |
+| Secret scanning and push protection | On, unchanged | Met |
+
+A direct push of an empty commit to `dev` was refused with "Changes must be made through a pull request". The block on force pushes was confirmed from the active rule only, because no force push may be made in this project, not even as a test. No required status check is set yet; P01 adds it after the `gate` check exists.
 
 The sections from "First independent audit" down describe the first submission, commit `a42e075`, and are kept as they were written.
 
@@ -149,7 +152,7 @@ Nothing was measured. Every performance figure in the plan is a target.
 
 | Blocks | Item | Who |
 | --- | --- | --- |
-| P01 | Repository settings above, then the merge of pull request #1 | Owner |
+| P01 | Nothing after the merge of pull request #1 | - |
 | P05 | Named subject and Bangla reviewers | Owner |
 | P10 | Public name and hosting decision | Owner |
 | P11 | Legal answers on personal data | Owner, with qualified advice |
@@ -166,4 +169,4 @@ Revert the merge commit on `dev`. There is no deployment and no data.
 | --- | --- | --- | --- |
 | Independent reviewer, P00-R01 | Gemini | 2026-12-15 | Accept with conditions |
 | Independent reviewer, P00-R02 | Gemini | 2026-12-15 | Accept |
-| Owner | Repository owner | 2026-12-15 | Approved, with the merge conditions above |
+| Owner | Repository owner | 2026-12-15 | Approved; merge conditions met |
