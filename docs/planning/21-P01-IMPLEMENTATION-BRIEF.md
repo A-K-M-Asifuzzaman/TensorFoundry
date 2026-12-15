@@ -1,6 +1,6 @@
 # 21. P01 implementation brief: engineering foundation
 
-**Status:** may start only after P00 is accepted, ADR-0001, 0002 and 0004 are accepted by the owner, and the owner has done step 1 of [branch protection](#branch-protection). **Lead:** Claude. **Reviewer:** Gemini. **Branch:** `feature/p01-engineering-foundation`, from the `dev` commit that contains accepted P00.
+**Status:** built; waits for the independent audit and the owner's approval. Results are in the [P01 acceptance record](../phases/P01-ACCEPTANCE.md). This brief is kept as it was approved, except for this line and the settings table. **Lead:** Claude. **Reviewer:** Gemini. **Branch:** `feature/p01-engineering-foundation`, from the `dev` commit that contains accepted P00.
 
 ## Goal
 
@@ -151,12 +151,12 @@ Only the owner can change repository settings. Settings were read on 2026-12-15,
 
 | Setting | Now | Wanted | When |
 | --- | --- | --- | --- |
-| Rules for `main` and `dev` | Step 1 active | Step 1 below | Done |
+| Rules for `main` and `dev` | Steps 1 and 2 active | Step 3 below, when it applies | Later |
 | Private vulnerability reporting | On | On | Done |
 | Dependabot alerts and security updates | On | On | Done |
 | Secret scanning and push protection | On | Keep on | - |
 | Secret scanning for non-provider patterns, and validity checks | Off | On, if the account offers them | Before P10 |
-| Required check `gate` | No workflow exists | Step 2 below | During P01 |
+| Required check `gate` | On since 2026-12-15 | Step 2 below | Done |
 | Delete branches after merge | Off | Owner's choice | - |
 | ADR-0001, 0002 and 0004 | Accepted by the owner on 2026-12-15 | Done | - |
 
