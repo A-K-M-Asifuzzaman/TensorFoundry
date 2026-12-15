@@ -58,3 +58,5 @@ export class Rng {
     return this.u32() / 4294967296;
   }
 }
+
+export const planted: number = "text";
