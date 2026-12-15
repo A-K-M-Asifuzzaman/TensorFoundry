@@ -10,7 +10,7 @@ flowchart TB
     UI[Next.js pages and lesson shell]
     K[Kernel worker]
     UI <--> K
-    subgraph SB[Separate sandbox origin]
+    subgraph SB[Separate sandbox site]
       PY[Pyodide worker]
     end
     UI <-->|postMessage, checked origin| SB
@@ -75,6 +75,7 @@ Two package managers are enough: pnpm for TypeScript and uv for Python.
 | attempt | learner, item version, response, correct, hint level, time | Append-only |
 | experiment_run | learner, lab, kernel version, config, summary | Full traces are not stored |
 | mastery | learner, concept, probability, evidence count, model version | Can be rebuilt from attempts |
+| group_snapshot | cohort, view, created, suppressed result | Only source for group views |
 | consent_event | learner, document version, choice, time | Append-only |
 | instructor | provider subject ID, role | Managed identity |
 
@@ -86,6 +87,9 @@ Content, items and the concept graph are versioned files in the repository ([ADR
 - The server checks role and cohort on every request and ignores any role sent by the client.
 - Writes carry an idempotency key so that a retry on a weak connection does not create duplicates.
 - Errors use one shape with a stable code, a readable message and a request ID.
+
+- Requests are accepted from one application origin. Cookie, cross-site and code rules are in [16](16-SECURITY-AND-PRIVACY.md).
+- Group results for instructors are read from stored snapshots, never computed live from attempts ([14](14-INSTRUCTOR-DASHBOARD.md)).
 
 ## Offline and weak connections
 

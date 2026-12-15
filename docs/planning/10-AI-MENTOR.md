@@ -43,13 +43,15 @@ Before display, the server checks that:
 
 1. the reply matches the schema, and the level is not above the one allowed;
 2. each citation is one of the passages sent;
-3. each number in the text matches a supplied value or a cited passage;
-4. the text does not contain the stored answer;
+3. each number in the text matches a supplied value or a cited passage, after normalizing Bangla digits, percentages, fractions and rounding;
+4. the text does not contain any accepted form of the answer;
 5. there are no links or HTML.
 
 After one failed retry, the learner receives the next authored hint.
 
 Checks 2 and 3 show that a source exists, not that it supports the claim. Support is measured with human labels.
+
+Checks 3 and 4 need care in both directions. The answer 0.0917 can also appear as 9.17%, 10/109, ০.০৯১৭ or "about one in eleven", so each item stores its accepted forms. Harmless numbers must pass: a step number, a hint level, a list number, or a value from the question itself. A model can also describe the answer without writing it, which no pattern finds. The checks therefore reduce leaks, and only the human-rated test in [17](17-EVALUATION-PROTOCOL.md) measures what remains.
 
 ## Retrieval
 

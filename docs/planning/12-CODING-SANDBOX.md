@@ -15,14 +15,49 @@ Facts checked on 2026-12-15 in the [Pyodide documentation](https://pyodide.org/e
 
 | Layer | Control |
 | --- | --- |
-| Origin | The runner is served from its own origin with no cookies and no access to the application's storage |
-| Frame | An iframe with `sandbox="allow-scripts"`, plus `allow-same-origin` only if the runtime needs it on that separate origin |
+| Site | The runner has its own registrable domain, not a subdomain of the application. It serves static files only and sets no cookies |
+| Frame | A sandboxed iframe with no pop-ups, forms, downloads or top-level navigation |
 | Worker | Python runs in a dedicated worker, which can be terminated |
-| Network | Content Security Policy allows only the runner's own files, so learner code cannot call other sites |
-| Messages | The parent checks origin and schema; output is shown as text, never as HTML |
+| Network | Content Security Policy on the page **and on the worker script** allows only the runner's own files |
+| Messages | Sender, schema, size and rate are checked by the receiver; output is shown as text, never as HTML |
 | Data | The runner receives only the exercise and the learner's code, never an identity or token |
 
-This protects the platform and other learners from the code. It does not protect the learner from code they paste themselves beyond the normal browser sandbox, which is why network access is closed.
+### Why a separate site, not a subdomain
+
+`run.example.org` and `app.example.org` are different origins but the same *site*. Code on one can set cookies for the shared parent domain, and `SameSite` cookies treat both as one site. A separate registrable domain removes both problems. A host under a suffix on the [Public Suffix List](https://publicsuffix.org/), such as `pages.dev`, also counts as a separate site. The `__Host-` cookie prefix in [16](16-SECURITY-AND-PRIVACY.md) is a second barrier, not a replacement.
+
+### Policy for the page and for the worker
+
+A worker loaded from a URL [does not inherit the policy of the page that created it](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers). The header must be on the worker script's own response. A worker made from a blob URL does inherit it.
+
+| Response | Starting policy for P09 |
+| --- | --- |
+| Runner page | `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; frame-ancestors <application origin>` |
+| Worker script | `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'` |
+| Application | `frame-src <runner origin>`; the runner is in no other directive and not in the API's allowed origins |
+
+[`wasm-unsafe-eval`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src) allows WebAssembly without allowing `eval`. If Pyodide turns out to need `unsafe-eval`, P09 reports it and the reviewer decides; it is not added silently. `connect-src 'self'` stays open because packages load on demand, so learner code can request files from the runner's own site. That site therefore holds nothing private, accepts no writes and keeps no query strings in its logs.
+
+### Two frame designs to compare in P09
+
+| | A. Opaque origin: `sandbox="allow-scripts"` | B. Own origin: adds `allow-same-origin` |
+| --- | --- | --- |
+| Storage | None, so one run cannot leave anything for the next | Learner code can reach IndexedDB and the Cache API of the runner |
+| Worker | Must start from a blob URL; inherits the page policy | Normal worker URL; needs its own header |
+| Files | Need `Access-Control-Allow-Origin: *`, which is fine for public static files | No change |
+| Main risk | Runtime may not load | A run could poison cached runtime files for the next user of a shared computer |
+
+Prefer A if it works in all three engines. With B, Python files come from the HTTP cache only, are checked against known SHA-256 values, and storage is cleared on reset. The two flags are never combined on the application's own origin.
+
+### Messages
+
+- The application checks `event.source` against its iframe and `event.origin` against the runner (with design A the origin is the text `null`, so the source check and a private `MessageChannel` port carry the weight).
+- Learner Python can reach the worker's JavaScript objects and can send any message, including a false "all checks passed". Every message from the worker is untrusted input.
+- **Limits are enforced where messages arrive.** A limit inside the worker keeps honest programs tidy, but hostile code can step around it. The worker batches output and sends at most 10 messages a second. The runner page counts messages and bytes and terminates the worker above 50 messages or 256 KB in one second, or 100 KB of text in one run.
+
+### What this does not give
+
+This protects the platform and other learners from the code. It is not perfect isolation. A worker can still use a full processor core, use memory until the tab is closed by the system, and slow down the page. It can read ordinary browser facts such as the language and time zone. It also depends on the browser having no sandbox flaw. The design makes these failures cheap: nothing private is present, work in the lesson is saved outside the frame, and the stop button ends the worker.
 
 ## Limits
 
@@ -31,12 +66,27 @@ This protects the platform and other learners from the code. It does not protect
 | Wall time | 10 s per run, 30 s for marked exercises | Interrupt, then worker termination |
 | Start-up | 60 s on first load, with progress shown | Retry or skip |
 | Memory | 512 MB target | WebAssembly memory ceiling if the build allows it; otherwise terminate on failure. **Needs a P09 test** |
-| Output | 100 KB of text, 4 images | Truncated with a notice |
+| Output | 100 KB of text, 4 images | Truncated with a notice; counted again by the runner page |
 | Code size | 50 KB | Checked before the run |
 | Files | In memory, removed on reset | Not persisted |
-| Network | None | Content Security Policy |
+| Network | Runner's own static files only | Content Security Policy on page and worker |
+| Messages | 50 a second, 256 KB a second | Runner page terminates the worker |
 
-A polite stop writes to a `SharedArrayBuffer`, which needs cross-origin isolation headers. If a browser or host cannot provide them, the stop button terminates the worker and reloads Python. That is slower but always works. P09 must test both paths, in Safari as well.
+A polite stop writes to a `SharedArrayBuffer`, which needs cross-origin isolation headers. If a browser or host cannot provide them, the stop button terminates the worker and reloads Python. That is slower but needs no special header. **Termination is the default.** Isolation headers on the whole application could break the instructors' sign-in window, so if the polite stop is adopted, the headers apply to exercise pages only. P09 must test both paths, in Safari as well.
+
+## Phone test before P09 builds exercises
+
+Nobody has measured Pyodide on the learners' phones. P09 starts with this test on the reference phone and one iPhone, with the packages that EX-01 to EX-13 need.
+
+| Measure | Continue if | Otherwise |
+| --- | --- | --- |
+| Cold start on simulated slow 4G, 10 times | Median 60 s or less | Offer the download as a separate step with its size |
+| Warm start | Median 10 s or less | Keep Python loaded between exercises |
+| 20 exercise runs without a reload | No tab closed by the system in 10 tries | Exercises become computer-only, with a worked alternative on phones |
+| Peak memory | Recorded | - |
+| Largest single file | Under 25 MiB | Use object storage ([18](18-INFRASTRUCTURE-AND-COST.md)) |
+
+These limits are planning choices, set before any measurement. No lesson depends on an exercise, so a poor result does not block the pilot.
 
 ## Checks and integrity
 
@@ -92,4 +142,17 @@ A plain container is not accepted as the only boundary.
 
 ## Acceptance tests for P09
 
-Infinite loop, memory growth, huge output, network call, attempts to reach the parent page, forged messages, HTML in printed output, and 20 runs in a row without a page reload.
+Each test runs in three engines, with code written as a learner would submit it.
+
+| Attack | Expected result |
+| --- | --- |
+| Infinite loop; memory growth | Stopped by the time limit or by the browser; the lesson keeps its state |
+| One million printed lines; message flood from `js.postMessage` | Worker terminated by the runner page; the application stays responsive |
+| `fetch`, `WebSocket`, `importScripts` to another site; request sent from the worker, not only from the page | Blocked by the worker's own policy. The test first removes that header and confirms that the request then gets out, so that the test is known to work |
+| `js.eval`, nested worker | Blocked |
+| Reading the application's cookies, storage, page or API with the learner's session | Not reachable; the API refuses the runner's origin |
+| Setting a cookie for the application's domain | Not possible from the separate site |
+| Forged "passed" message; message from another window; wrong schema | Ignored, or accepted only as a formative result |
+| HTML and script in printed output | Shown as text |
+| Writing to storage, then starting a new exercise | Nothing remains |
+| 20 runs in a row without a page reload | Works |
