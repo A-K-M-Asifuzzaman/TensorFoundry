@@ -7,10 +7,12 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 ### Added
 - Repository governance: contribution, security and agent rules, pull request template, editor and ignore settings.
 - P00 planning set: product, research, curriculum, laboratory, architecture, security, evaluation, pilot and roadmap documents.
-- Architecture decision records 0001 to 0010, all with status Proposed.
+- Architecture decision records 0001 to 0010.
 - Planning scripts: a validator, 27 deliberate errors that it must reject, and regression tests for the published reference code.
 
 ### Changed
+- ADR-0001, ADR-0002 and ADR-0004 accepted by the owner. The other seven stay Proposed.
+- Final independent audit of P00 recorded: accepted, with conditions for P01, P02, P07, P09, P11 and P16.
 - Roadmap: P07 is required before the assessment engine and the pilot; P08 is required for the full pilot only; each lesson, laboratory and exercise has one owning phase.
 - The reduced pilot is 20 lessons and 15 laboratories, because Tracks 1 and 4 alone lacked two prerequisites.
 - Recommended pilot design: a randomized waiting list, with one group as the fallback. Not yet decided.

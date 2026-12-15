@@ -74,6 +74,19 @@ These small tests answer questions that could change the plan. Each has an owner
 | Do isolation headers break the instructors' sign-in? | P09, again in P11 | Yes: keep termination as the only stop |
 | Is PostgreSQL text search good enough for Bangla? | Before P14 | No: compare another tokenizer before adding a service |
 
+## Conditions from the final P00 audit
+
+The [final audit](../phases/P00-R02-FINAL-AUDIT.md) accepted P00 and left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+
+| Phase | Condition |
+| --- | --- |
+| P01, at the latest P02 | The planning validator fails if P03, P05 or P10 no longer comes before P17, and if an identifier has an unexpected form, such as three digits, in any planning document or ADR |
+| P07 | **PL-16, outliers.** A score above 30 is not proof of separation. On x=[0,1,2,3,4,100], y=[0,0,1,0,1,1] a finite answer exists, although scores reach 106. Report "probably separated except for ties" only if Newton's method ends without its *coefficients* settling, by a singular matrix or after 50 steps. Do not use a small gradient as the sign of convergence: on separated data the gradient also goes to zero |
+| P07 | **PL-22, fixture.** Fold accuracy is too coarse to find a wrong penalty: C = 1, 2 and 10 give the same five accuracies on seed 0. The fixture test also compares the F statistics within 1e-10, and the weights and probabilities of every fold within 1e-6. The text separates the standard error of a share, √(p(1−p)/M), from that of a mean over seeds |
+| P09 | The runner page terminates the worker after any single message above a fixed size, 64 KB as the starting value, in addition to the limits for each second. The abuse tests include one very large message |
+| P11 | Consent text says that an instructor can replace a recovery code. Each replacement is logged and shown to an administrator. A session that starts after a replacement cannot read earlier answers to secure tests |
+| P16 | The rule of 5 new or changed learners applies to **each published group separately**, not to the cohort as a whole. A total is held back if it would reveal a smaller change by subtraction. The adversarial test includes four learners from one year and one from another finishing on the same day |
+
 ## Ideas kept for later
 
 The first audit suggested these. They are recorded, not promised: addresses that open a laboratory with chosen settings (P04 or later, with the same validation as an import), a check in CI that the code shown beside a laboratory gives the same numbers as its kernel (P04), and a short structured form for diagnosing a failed run (P07). Asking for a prediction once for each hypothesis is now part of [document 07](07-LABORATORY-ENGINE.md#prediction-without-fatigue).
@@ -99,7 +112,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Exclusions:** Laboratories, design system, API, database, deployment.
 - **Expected artifacts:** Workspace, CI workflows, developer guide, P01 record.
 - **Functional acceptance:** A clean clone installs, checks, tests and builds with the documented commands on macOS and Linux.
-- **Numerical acceptance:** One random generator vector test runs in TypeScript and Python as proof of the cross-language path.
+- **Numerical acceptance:** The generator gives the digests of document 09 in Python, Node.js, Chromium, Firefox and WebKit.
 - **Security acceptance:** Actions pinned by commit; read-only default token; a synthetic secret, made at run time and never committed, is caught in history.
 - **Performance acceptance:** CI time and page size recorded as baselines.
 - **Documentation:** Setup guide, CHANGELOG, ADR changes.
@@ -195,7 +208,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Exclusions:** Uploaded datasets.
 - **Expected artifacts:** Laboratories, failure cases, dataset records with licenses.
 - **Functional acceptance:** A learner can diagnose each failure from evidence shown on the page.
-- **Numerical acceptance:** Document 09 checks pass; the noise experiment gives near-chance accuracy when done correctly.
+- **Numerical acceptance:** Document 09 checks and both P07 conditions from the final P00 audit pass; the noise experiment gives near-chance accuracy when done correctly.
 - **Security acceptance:** Bundled datasets contain no personal data.
 - **Performance acceptance:** The slowest run finishes in 10 s on the reference phone, or is precomputed and labelled.
 - **Documentation:** Data cards and failure case notes.
@@ -228,7 +241,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Expected artifacts:** Runner, exercises with private reference solutions, isolation report.
 - **Functional acceptance:** Run, stop, reset and checks work; the lesson continues if Python fails.
 - **Numerical acceptance:** Reference solutions pass, and common wrong solutions fail with the right message.
-- **Security acceptance:** Every escape and abuse test in document 12 passes.
+- **Security acceptance:** Every escape and abuse test in document 12 passes, including the single-message limit.
 - **Performance acceptance:** Download, start-up time and memory measured on the reference phone.
 - **Documentation:** Exercise author guide and threat notes.
 - **Rollback strategy:** Switch off the Arena without affecting lessons.
@@ -260,7 +273,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Expected artifacts:** Service, migrations, API contract, privacy notice, restore report.
 - **Functional acceptance:** A learner joins, works offline, syncs, exports and deletes.
 - **Numerical acceptance:** Stored attempts and summaries match the client exactly.
-- **Security acceptance:** Every refused request listed in document 16 is refused; cross-cohort and deletion tests pass.
+- **Security acceptance:** Every refused request listed in document 16 is refused; cross-cohort, deletion and code replacement tests pass.
 - **Performance acceptance:** API targets met with 100 simulated learners.
 - **Documentation:** Data register, runbook, incident contact.
 - **Rollback strategy:** Guest mode is unaffected; migrations can be reversed.
@@ -340,7 +353,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Expected artifacts:** Dashboard, data dictionary, instructor guide.
 - **Functional acceptance:** An instructor finds the main misconception in under two minutes.
 - **Numerical acceptance:** Every figure is recomputed from raw test data by a separate script.
-- **Security acceptance:** Cross-cohort and formula injection tests pass, and the adversarial privacy test in document 14 names nobody.
+- **Security acceptance:** Cross-cohort and formula injection tests pass, and the adversarial privacy test in document 14, with the rule applied to each published group, names nobody.
 - **Performance acceptance:** Views load within target for 10 cohorts of 60.
 - **Documentation:** Guide with correct reading of intervals.
 - **Rollback strategy:** Disable views; exports stay available to the administrator.

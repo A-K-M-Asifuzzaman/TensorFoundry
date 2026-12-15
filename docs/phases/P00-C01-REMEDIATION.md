@@ -1,6 +1,8 @@
 # P00-C01: audit remediation record
 
-**Purpose:** answer the first independent audit (P00-R01). **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Re-audit:** Gemini, not yet done. **Approval:** repository owner, not yet done.
+**Purpose:** answer the first independent audit (P00-R01). **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Re-audit:** Gemini, [accepted on 2026-12-15](P00-R02-FINAL-AUDIT.md). **Approval:** see the [acceptance record](P00-ACCEPTANCE.md#owner-approval).
+
+The rest of this record is kept as it was submitted for the re-audit.
 
 ## Result
 

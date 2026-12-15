@@ -147,7 +147,7 @@ Design tokens, laboratories, worker protocol, API, database, authentication, men
 
 ## Owner actions
 
-Only the owner can change repository settings. Nothing below has been done. State read on 2026-12-15:
+Only the owner can change repository settings. Settings were read on 2026-12-15, the last time just before P00 was closed. The [acceptance record](../phases/P00-ACCEPTANCE.md#repository-settings) holds the latest reading:
 
 | Setting | Now | Wanted | When |
 | --- | --- | --- | --- |
@@ -158,7 +158,7 @@ Only the owner can change repository settings. Nothing below has been done. Stat
 | Secret scanning for non-provider patterns, and validity checks | Off | On, if the account offers them | Before P10 |
 | Required check `gate` | No workflow exists | Step 2 below | During P01 |
 | Delete branches after merge | Off | Owner's choice | - |
-| ADR-0001, 0002 and 0004 | Proposed | Accepted or rejected in writing | **Before P01** |
+| ADR-0001, 0002 and 0004 | Accepted by the owner on 2026-12-15 | Done | - |
 
 ### Branch protection
 
@@ -180,7 +180,7 @@ After step 1, confirm: a direct push to `dev` is refused, a force push is refuse
 | 0002 TypeScript kernels | Learners must see each step in float64; all 30 pilot algorithms are small | A kernel that misses its time budget on the reference phone |
 | 0004 Deterministic experiments | Two languages agree on 50,000 values; snapshots now include generator state | A browser engine that gives other integers in P01 |
 
-They stay **Proposed** until the owner records a decision. An agent must not change the status.
+The owner accepted all three on 2026-12-15. The last column still applies: if one of those things happens, a new ADR is needed. An agent must not change a status without the owner's written decision.
 
 ## Rollback
 

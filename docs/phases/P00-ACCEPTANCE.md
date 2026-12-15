@@ -1,8 +1,37 @@
 # P00 acceptance record
 
-**Phase:** product research and engineering blueprint. **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini; first audit done, re-audit pending. **Approver:** repository owner, not yet done.
+**Phase:** product research and engineering blueprint. **Date:** 2026-12-15. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini; first audit and final audit done. **Approver:** repository owner.
 
-**P00 is not accepted.** This record shows the state at the first submission, commit `a42e075`. The first audit and the corrections that followed are in the next section and in the [P00-C01 remediation record](P00-C01-REMEDIATION.md).
+**Technical verdict: ACCEPT**, by the [final independent audit](P00-R02-FINAL-AUDIT.md) of commit `0cb6d06`. **The owner approved the result** and three decision records, with conditions. P00 is formally complete when pull request #1 is merged into `dev`, which needs the repository settings listed below.
+
+## Owner approval
+
+Given in writing by the repository owner on 2026-12-15, in the instruction that closes P00:
+
+| Subject | Decision |
+| --- | --- |
+| [ADR-0001](../adr/0001-local-first-static-web.md), local-first static web | Accepted |
+| [ADR-0002](../adr/0002-numerical-runtime.md), TypeScript numerical runtime | Accepted |
+| [ADR-0004](../adr/0004-deterministic-experiments.md), deterministic experiments | Accepted |
+| The other seven ADRs | Stay Proposed |
+| Merge of pull request #1 into `dev` | Approved, **only after the open governance conditions are verified** |
+| P01 | Approved, only after P00 is accepted and merged |
+
+No decision was given on the public name, the license, legal questions, ethics or reviewers. Those stay open for the phases in the table of remaining blockers.
+
+## Repository settings
+
+Read through the GitHub API on 2026-12-15, after the owner's approval. **The merge waits until every row says "met".**
+
+| Condition | State | Result |
+| --- | --- | --- |
+| Rules on `main` and `dev`: pull request required with 0 approvals, conversations resolved, force pushes and deletion blocked, nobody on the bypass list | No rule set and no branch protection | **Not met** |
+| Private vulnerability reporting | Off | **Not met** |
+| Dependabot alerts | Off | **Not met** |
+| Dependabot security updates | Off | **Not met** |
+| Secret scanning and push protection | On | Met |
+
+The sections from "First independent audit" down describe the first submission, commit `a42e075`, and are kept as they were written.
 
 ## First independent audit
 
@@ -12,7 +41,7 @@
 | Verdict | **ACCEPT WITH CONDITIONS** |
 | Findings | 17: 3 blockers, 7 major, 4 minor, 3 notes |
 | Published | [Comment on pull request #1](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/1#issuecomment-7739016101) |
-| Answer | [P00-C01](P00-C01-REMEDIATION.md), waiting for re-audit |
+| Answer | [P00-C01](P00-C01-REMEDIATION.md), accepted by the [final audit](P00-R02-FINAL-AUDIT.md) |
 
 Two statements below proved too strong. The validator's 19 passing checks missed eight kinds of error, and the published A\* search could return a path that was not the cheapest. The original text is kept so that the record stays honest.
 
@@ -120,7 +149,7 @@ Nothing was measured. Every performance figure in the plan is a target.
 
 | Blocks | Item | Who |
 | --- | --- | --- |
-| P01 | Re-audit and approval; branch protection; decisions on ADR-0001, 0002 and 0004 | Gemini, owner |
+| P01 | Repository settings above, then the merge of pull request #1 | Owner |
 | P05 | Named subject and Bangla reviewers | Owner |
 | P10 | Public name and hosting decision | Owner |
 | P11 | Legal answers on personal data | Owner, with qualified advice |
@@ -136,5 +165,5 @@ Revert the merge commit on `dev`. There is no deployment and no data.
 | Role | Name | Date | Decision |
 | --- | --- | --- | --- |
 | Independent reviewer, P00-R01 | Gemini | 2026-12-15 | Accept with conditions |
-| Independent reviewer, re-audit of P00-C01 | | | |
-| Owner | | | |
+| Independent reviewer, P00-R02 | Gemini | 2026-12-15 | Accept |
+| Owner | Repository owner | 2026-12-15 | Approved, with the merge conditions above |

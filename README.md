@@ -6,7 +6,7 @@ TensorFoundry is a greenfield, web-first interactive AI engineering education pr
 
 ## Project status
 
-**P00 — Product research and engineering specification, audited once and waiting for re-audit.** The application, experiments and learning outcomes have not yet been implemented or validated.
+**P00 — Product research and engineering specification, accepted by an independent technical audit.** P01, the engineering foundation, has not started. The application, experiments and learning outcomes have not yet been implemented or validated.
 
 ## Learning scope
 
