@@ -1,0 +1,14 @@
+{
+  "firstLoad": {
+    "files": 5,
+    "raw": 459299,
+    "gzip": 136767,
+    "brotli": 116329
+  },
+  "noModule": {
+    "files": 1,
+    "raw": 112594,
+    "gzip": 39520,
+    "brotli": 35158
+  }
+}
