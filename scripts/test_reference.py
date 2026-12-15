@@ -224,6 +224,18 @@ def test_document_09_matches_script() -> str:
     sections = re.split(r"^### (PL-\d\d): .*$", prose, flags=re.M)
     spec = dict(zip(sections[1::2], sections[2::2], strict=True))
     lines = [line.split(" | ", 1) for line in out.splitlines()]
+    # One published number is a rounding error, not a result: its digits differ between processors
+    # and BLAS builds (2.6e-11 on Apple silicon, 2.4e-11 on x86-64 Linux). It must stay below the
+    # tolerance that PL-24 states. Every other line must match character by character.
+    residue = re.compile(r"(gradient-check relative error=)(\S+)")
+    below = re.search(r"Gradient check below (1e-\d+)", spec["PL-24"])
+    assert below, "PL-24 no longer states its tolerance"
+    for i, (lab, t) in enumerate(lines):
+        if m := residue.search(t):
+            assert lab == "PL-24" and float(m[2]) < float(below[1]), f"{lab}: {t}"
+            published = residue.search(spec["PL-24"])
+            assert published, "PL-24 no longer publishes its gradient check"
+            lines[i][1] = t.replace(m[0], published[0].rstrip("."))
     missing = [f"{lab}: {t}" for lab, t in lines if t not in (prose if lab == "RNG" else spec[lab])]
     assert not missing, "\n".join(missing)
     assert {lab for lab, _ in lines} == {"RNG"} | {f"PL-{i:02d}" for i in range(1, 31)}

@@ -313,7 +313,7 @@ Python and Node.js produced these digests on 2026-12-15. An auditor's separate i
 - **Controls:** Dataset, layers (0 to 3), units (1 to 8), activation, learning rate, initialization, seed.
 - **Outputs:** Boundary, loss, weights, gradient norm per layer, outcome across seeds.
 - **Tolerance:** Gradient check below 1e-6; final loss within 1e-6 on the same browser build; success rate across seeds within 2 of 20 on other browsers.
-- **Reference:** 2-3-1 tanh network on XOR, default_rng(1): gradient-check relative error=2.6e-11. same network, seeds 0-19, 5000 full-batch steps, lr=0.5: 15 of 20 reach log loss < 0.05; seed 0 ends at 0.0011, seed 1 at 0.3472 (half of ln 2 is 0.3466). seed 1 continued to 50000 steps: log loss=0.346633, gradient norm=4.9e-05, so the loss is still creeping down a plateau.
+- **Reference:** 2-3-1 tanh network on XOR, default_rng(1): gradient-check relative error=2.6e-11 (rounding error on the machine of P00; other processors give other digits, and only the tolerance binds). same network, seeds 0-19, 5000 full-batch steps, lr=0.5: 15 of 20 reach log loss < 0.05; seed 0 ends at 0.0011, seed 1 at 0.3472 (half of ln 2 is 0.3466). seed 1 continued to 50000 steps: log loss=0.346633, gradient norm=4.9e-05, so the loss is still creeping down a plateau.
 - **Edge cases:** All-zero start keeps hidden units identical, dead ReLU units, the XOR plateau (see the failure case below), divergence.
 
 ### PL-25: Convolution and filters
