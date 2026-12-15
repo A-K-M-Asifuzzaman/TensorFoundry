@@ -33,16 +33,18 @@ One group with three tests. Target: 60 students, 20 from each year.
 | --- | --- | --- |
 | 0 | Information, consent, code, device survey | 15 min |
 | 1 | Pre-test, 20 items | 30 min |
-| 2 | Assigned track over 2 to 3 weeks | 4 to 6 h |
+| 2 | Shared core of nine lessons over 2 to 3 weeks | 4 to 6 h |
 | 3 | Post-test, usability scale, feedback | 45 min |
 | 4 | Retention test, 3 to 4 weeks later | 30 min |
 | 5 | Optional interview, 8 to 10 students | 30 min |
 
 Student times are planning estimates to be checked in a rehearsal.
 
-**Equivalent forms.** Forms A, B and C share one blueprint of concepts, item types and expected difficulty. Their order is rotated (ABC, BCA, CAB) so that differences in difficulty are spread across the three occasions. Students take the form set for their year's tracks, so scores are not compared across years. The mentor and hints are off.
+**Shared core.** Every participant studies the same nine lessons: L01, L04, L05, L06, L07, L20, L21, L23 and L27. Together they satisfy each other's prerequisites and fit the time available. The other 31 lessons are open to everyone as optional work and are assessed only with formative items.
 
-The 60 secure items cover shared core concepts and two year-specific blocks. If review shows that one blueprint cannot serve all three years fairly, limit the first pilot to one year group instead of weakening the test.
+**Equivalent forms.** Forms A, B and C test only the shared core. They follow one blueprint of concepts, item types and expected difficulty. Their order is rotated (ABC, BCA, CAB) so that differences in difficulty are spread across the three occasions. The mentor and hints are off.
+
+Third-year students may already know the core, which would leave little room to improve. The rehearsal must check for this. If it happens, limit the first pilot to years 1 and 2 instead of changing the test.
 
 ## Sample size
 
