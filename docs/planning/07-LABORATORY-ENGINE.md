@@ -43,11 +43,53 @@ State is plain serializable data. Configuration is validated against a schema be
 
 ## Stepping backwards
 
-The engine stores a snapshot every *k* steps and recomputes forward to the requested step. *k* grows so that a trace stays under 32 MB. This works for every deterministic kernel, so individual kernels need no undo logic.
+The engine stores a snapshot every *k* steps and recomputes forward to the requested step. *k* grows so that a trace stays under 32 MB. Individual kernels need no undo logic.
+
+Kernel state alone is not enough for an algorithm that uses random numbers: after a seek, the generator would continue from the wrong place and the run would change. Each snapshot therefore holds everything that decides the next step.
+
+```ts
+interface Snapshot<Config, State> {
+  snapshotSchema: "tf-snapshot/1";
+  kernel: { id: string; version: string };
+  config: Config;
+  seed: number;                                            // the seed the learner chose
+  step: number;
+  state: State;                                            // a deep copy, never a reference to live state
+  rngStates: Record<"data" | "init" | "shuffle", [number, number, number, number]>;  // four u32 for each stream
+}
+```
+
+A kernel may keep no other state: no module variables, closures, cached normal values or clocks. If a normal value is held back from a Box-Muller pair, it belongs in `State`.
+
+| Operation | Exact meaning |
+| --- | --- |
+| `seek(n)` | Restore the nearest snapshot at or before *n*, including every random stream, then step forward to *n*. Nothing is drawn twice and nothing is skipped |
+| Continue after a seek | Gives the same states as the first run, bit for bit on the same build |
+| `reset` | Build a new state from `config` and `seed`, as `init` does. The trace is cleared. The prediction stays |
+| Replay of an export | `init` from the record, then run. A snapshot is never exported or imported |
+| `pause` | Takes effect between two chunks; the last completed step is shown |
+| Cancel | Ends the run, keeps the completed steps and marks the run "stopped". No partial step is shown |
+| Version or schema mismatch | The snapshot is thrown away and the run is recomputed from `init` |
+
+**Required test for P02.** Run a stochastic kernel to step 100 and keep every state. Seek to 20, run to 100 again, and compare all states and stream states for bit equality. Repeat for 100 random seek targets, for a seek to 0, and for a seek that lands on a snapshot. The same test must fail when `rngStates` is left out. A small version of that check, without a worker, is in [scripts/test_reference.py](../../scripts/test_reference.py).
 
 ## Worker messages
 
-Requests: `init`, `step`, `run`, `pause`, `seek`, `dispose`. Responses: `state`, `progress`, `done`, `error`. Each message carries a run ID, and the shell ignores messages from old runs. Runs yield at least every 50 ms so that pause works. If a worker fails to respond to cancel within 500 ms, the shell terminates and restarts it.
+Requests: `init`, `step`, `run`, `pause`, `seek`, `dispose`. Responses: `state`, `progress`, `done`, `error`. Each message carries a run ID. If a worker fails to respond to cancel within 500 ms, the shell terminates and restarts it.
+
+| Concern | Rule |
+| --- | --- |
+| Chunks | A run is split into chunks of about 20 ms of work, measured with the clock by the worker host, not the kernel. After each chunk the host handles waiting messages. 20 ms is a design target until P02 measures it |
+| Drawing | The shell draws at most once per animation frame and uses only the newest state. Skipped frames are never queued. Every step stays available in the trace |
+| Progress messages | At most 30 a second, however fast the kernel runs |
+| Large arrays | Sent as transferred `Float64Array` buffers. The sender loses access after a transfer, so the host copies a buffer before sending it if the kernel or a snapshot still needs it |
+| Stale results | A message from an old run ID is ignored, and its buffers are released |
+
+P02 passes when a 5,000-step run causes no main-thread task over 50 ms and pause takes effect within 100 ms on the reference laptop. Phones are measured in P04.
+
+## Prediction without fatigue
+
+The prediction gate opens once for each *hypothesis*, not for each run. Changing a control that the question is about asks for a new prediction. Repeating a run, changing the seed or stepping does not. The learner may also switch to free exploration after one full cycle; those runs are marked as exploration and are not counted as predictions.
 
 ## Determinism
 

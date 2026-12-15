@@ -81,7 +81,7 @@ Starter entries below are **drafts that need review**.
 
 | English | Draft Bangla | Note |
 | --- | --- | --- |
-| gradient | গ্রেডিয়েন্ট (ঢাল) | Keep the transliteration; ঢাল helps intuition |
+| gradient | গ্রেডিয়েন্ট (সবচেয়ে দ্রুত বৃদ্ধির দিক ও হার) | Keep the transliteration. ঢাল (slope) is right for one variable only; with several, the gradient is a vector that points towards the steepest increase, so descent goes the opposite way |
 | learning rate | লার্নিং রেট (শেখার হার) | |
 | overfitting | ওভারফিটিং (অতি-অভিযোজন) | Check current academic use |
 | probability | সম্ভাবনা | Established term |

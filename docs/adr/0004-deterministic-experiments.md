@@ -13,10 +13,10 @@ Learners must replay and compare runs, and tests must compare browsers with Pyth
 | Own exp, log and sin everywhere | Could give bit-exact results across browsers | Slower and more code to prove |
 
 ## Decision
-Use xoshiro128** with separate streams for data, initialization and shuffling. Promise exact replay on the same browser build, and replay within a stated tolerance elsewhere.
+Use xoshiro128** with separate streams for data, initialization and shuffling. Every snapshot stores the state of every stream, so that seeking does not change a run. Promise exact replay on the same browser build, and replay within a stated tolerance elsewhere.
 
 ## Evidence
-During P00, Python and JavaScript (Node.js 25) produced the same first five integers for seeds 0 and 42. P02 must extend this to long sequences and to all supported browsers.
+During P00, Python and JavaScript (Node.js 25) produced the same first five integers for seeds 0 and 42. During P00-C01 both languages also matched on 10,000 values for five seeds; the digests are in [document 09](../planning/09-PILOT-LAB-SPECIFICATIONS.md). No browser engine has been tested. P01 does that.
 
 ## Revisit when
 Cross-browser differences change a lesson's conclusion. The first remedy is a better-conditioned example, and the second is a project version of the function involved.
