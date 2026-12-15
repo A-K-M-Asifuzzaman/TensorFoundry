@@ -1,6 +1,6 @@
 # Contributing
 
-TensorFoundry is in its planning phase (P00). There is no application to run yet. Useful contributions now are corrections to the [planning documents](docs/planning/00-PRODUCT-VISION.md): mathematical errors, weak evidence, missing edge cases and Bangla terminology.
+TensorFoundry is in its foundation phase (P01). There is no laboratory to try yet. To build and test the code, follow the [development guide](docs/development.md). Other useful contributions now are corrections to the [planning documents](docs/planning/00-PRODUCT-VISION.md): mathematical errors, weak evidence, missing edge cases and Bangla terminology.
 
 No license has been chosen yet. Until the owner approves one, the default is that all rights are reserved, so please open an issue before you prepare a substantial contribution.
 
@@ -33,6 +33,6 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `typ
 - Teaching content needs a subject reviewer who is not its author.
 - Do not copy text, questions, code or interface designs from other products. Record the source and license of any third-party dataset or figure.
 
-Before you open a pull request that changes a planning document, run `python3 scripts/validate_planning.py` and `python3 scripts/test_reference.py`.
+Before you open a pull request, run `pnpm check`, `pnpm test`, `pnpm test:e2e` and `pnpm build`. If you change only documents, `pnpm check` is enough. The required check `gate` must pass before a merge.
 
 Coding agents must also follow [AGENTS.md](AGENTS.md).

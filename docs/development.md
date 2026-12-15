@@ -1,0 +1,111 @@
+# Development guide
+
+For contributors who build, test or change the code. The rules for branches and pull requests are in [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Set up
+
+You need Git and the three tools below, at exactly these versions. Other versions are refused, so that a laptop and CI behave the same.
+
+| Tool | Version | Pinned in |
+| --- | --- | --- |
+| Node.js | 26.15.0 | `.node-version`; `package.json` accepts 26.15.0 or a later 26 |
+| pnpm | 12.29.0 | `packageManager` in `package.json`, with its hash |
+| uv | 0.13.15 | `pyproject.toml`; its checksum for CI is in `.github/actions/setup/action.yml` |
+| Python | 3.14.11 | `.python-version`; uv downloads it |
+
+Get [Node.js](https://nodejs.org/en/download) with any version manager that reads `.node-version`, then [pnpm](https://pnpm.io/installation) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then:
+
+```sh
+git clone https://github.com/A-K-M-Asifuzzaman/TensorFoundry.git
+cd TensorFoundry
+pnpm install --frozen-lockfile
+uv sync --locked
+pnpm browsers             # Chromium, Firefox and WebKit; on Linux add --with-deps
+```
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `pnpm check` | Format, lint and types for TypeScript and Python, and the checks of the planning documents |
+| `pnpm test` | Unit tests in Node.js and Python |
+| `pnpm test:e2e` | Generator tests in three browser engines; then builds the site and tests the page in them |
+| `pnpm build` | Static site in `apps/web/out`, a check of its file list, and the size report |
+| `pnpm format` | Corrects format and simple lint errors |
+| `pnpm check:deps` | Known vulnerabilities in the locked packages |
+| `pnpm check:secrets` | Scans the whole Git history for secrets |
+| `pnpm self-test` | Plants 28 faults in temporary copies and requires the right check to notice each one (about 1 minute) |
+| `pnpm --filter @tensorfoundry/web dev` | Development server |
+
+Next.js collects anonymous usage data unless told otherwise. CI turns it off. To do the same, set `NEXT_TELEMETRY_DISABLED=1`.
+
+## Structure and boundaries
+
+| Path | Holds | Rule |
+| --- | --- | --- |
+| `apps/web/` | The site. `site.ts` holds the working title, in one place | Static export only: no server actions, middleware or route handlers ([ADR-0001](adr/0001-local-first-static-web.md)) |
+| `packages/kernels/` | Numerical code in TypeScript. Today only the random generator | No DOM, no React, no network, no `Math.random()` ([ADR-0002](adr/0002-numerical-runtime.md), [ADR-0004](adr/0004-deterministic-experiments.md)) |
+| `reference/` | The same algorithms in Python, written separately | Never translated line by line from the kernel: a copied mistake would pass |
+| `scripts/` | Checks that CI and contributors run | Python standard library or Node.js only |
+| `.github/` | CI | Actions pinned by commit SHA |
+
+`reference/rng-vectors.json` holds the published test values. Both languages read it, and a test compares it with [document 09](planning/09-PILOT-LAB-SPECIFICATIONS.md#random-generator-test-vectors).
+
+## Tests
+
+- **Unit tests** are beside the code in `test/` (Vitest) or `reference/tests/` (pytest).
+- **Browser tests of kernels** use Vitest Browser Mode. It loads the module in real engines from its own server, so the site needs no test page.
+- **Page tests** use Playwright and axe on the exported files, served as a static host would. Automated accessibility checks find only part of the problems; a person must also check with a screen reader before release.
+- **A new page** fails `pnpm build` until its files are added to the list in `scripts/check_build.ts`. This is how a test page is kept out of the site.
+- **A new check** needs a fault in `scripts/self_test.py` that it must catch.
+
+## Continuous integration
+
+Every pull request, and every push to `dev` or `main`, runs eight jobs. `gate` then passes only if each one succeeded; a skipped or cancelled job fails it. The branch rules require `gate` and an up-to-date branch.
+
+| Job | Runs |
+| --- | --- |
+| `check` | `pnpm check`, and no tracked file may change |
+| `unit` | `pnpm test` |
+| `browser` | `pnpm test:e2e` |
+| `build` | `pnpm build`; keeps the site as an artifact for 7 days |
+| `secrets` | `scripts/secret_scan.py` on the full history |
+| `dependencies` | `pnpm check:deps` |
+| `codeql` | CodeQL for TypeScript, Python and the workflows; fails at high or critical severity |
+| `self-test` | `pnpm self-test` |
+
+If you add a job, add it to `needs` in `ci.yml` **and** to `JOBS` in `scripts/gate.py`. The gate fails if the two differ.
+
+## Security
+
+- Packages must be public for three days before they can be installed (`pnpm-workspace.yaml`, `pyproject.toml`). This gives time to notice a hijacked release. For an urgent security fix, make an exception for that one package in the same pull request and say why.
+- pnpm runs no install scripts of packages unless `pnpm-workspace.yaml` allows it. Nothing is allowed today.
+- CI has read-only permission, except that `codeql` may upload its findings. There are no repository secrets and no deployment.
+- Findings of gitleaks are redacted. If it reports a real secret, revoke the secret first; deleting the file does not help, because the history stays public. See [SECURITY.md](../SECURITY.md).
+- `uv audit` is marked experimental by uv. It is used because uv is pinned, because `pip-audit` would add a second tool with its own dependencies, and because the self-test proves that it finds a known vulnerable package.
+
+## Change a version
+
+| Change | Steps |
+| --- | --- |
+| Package | `pnpm add -E NAME@VERSION --filter PROJECT`, or `uv add --dev NAME==VERSION`; commit the lockfile |
+| Node.js or Python | Change the version file, and `engines` or `requires-python`. Python must stay on the line that [Pyodide](https://pyodide.org/en/stable/project/changelog.html) uses |
+| pnpm | `pnpm self-update VERSION`, which also writes the hash |
+| uv | `required-version` in `pyproject.toml` and the checksum in `.github/actions/setup/action.yml` |
+| Playwright | Both packages together: `playwright` in `packages/kernels` and `@playwright/test` in `apps/web` |
+| gitleaks | Version and checksums in `scripts/secret_scan.py`, from the checksums file of the release |
+| GitHub Action | The full commit SHA and the version comment |
+
+## Troubleshooting
+
+| Message | Cause and answer |
+| --- | --- |
+| `ERR_PNPM_UNSUPPORTED_ENGINE` | Another Node.js version is active. Run `node --version` |
+| `Required uv version` does not match | Install the pinned uv: `uv self update 0.13.15` |
+| `ERR_PNPM_OUTDATED_LOCKFILE`, or `The lockfile needs to be updated` | A manifest changed without its lockfile. Run `pnpm install` or `uv lock` and commit the result |
+| A package version is too new to install | The three-day delay. Wait, or choose the version before it |
+| `Executable doesn't exist`, from Playwright | Run `pnpm browsers` |
+| Port 4173 is in use | The page tests use it. Stop the other program |
+| `unexpected file: out/...` | A new page or public file. Add it to `scripts/check_build.ts` if it belongs in the site |
+| A test file does not appear in `git status` | A global ignore rule. This repository overrides one for `test/`; check with `git check-ignore -v FILE` |
+| `._name` files on an external macOS drive | Written by macOS and ignored by Git. They can be deleted |
