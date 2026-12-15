@@ -1,0 +1,30 @@
+{
+  "name": "tensorfoundry",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871",
+  "engines": {
+    "node": ">=26.15.0 <27",
+    "pnpm": "12.29.0"
+  },
+  "scripts": {
+    "check": "pnpm check:ts && pnpm check:py && pnpm check:docs",
+    "check:ts": "biome ci . && tsc && pnpm -r typecheck",
+    "check:py": "uv run --locked ruff format --check . && uv run --locked ruff check . && uv run --locked mypy",
+    "check:docs": "uv run --locked python scripts/validate_planning.py && uv run --locked python scripts/test_validate_planning.py && uv run --locked python scripts/test_reference.py",
+    "check:deps": "pnpm audit --audit-level high && uv audit --locked --preview-features audit-command",
+    "check:secrets": "uv run --locked python scripts/secret_scan.py",
+    "format": "biome check --write . && uv run --locked ruff format . && uv run --locked ruff check --fix .",
+    "test": "pnpm --filter @tensorfoundry/kernels test && uv run --locked pytest",
+    "test:e2e": "pnpm --filter @tensorfoundry/kernels test:browser && pnpm --filter @tensorfoundry/web test:e2e",
+    "browsers": "pnpm --filter @tensorfoundry/web exec playwright install chromium firefox webkit",
+    "build": "pnpm --filter @tensorfoundry/web build && node scripts/check_build.ts",
+    "self-test": "uv run --locked python scripts/self_test.py"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

@@ -6,7 +6,9 @@ TensorFoundry is a greenfield, web-first interactive AI engineering education pr
 
 ## Project status
 
-**P00 — Product research and engineering specification, accepted by an independent technical audit.** P01, the engineering foundation, has not started. The application, experiments and learning outcomes have not yet been implemented or validated.
+**P00, the research and specification, and P01, the engineering foundation, are accepted.** P02, the numerical runtime, is next.
+
+What exists today: one static status page, a seeded random generator in TypeScript and Python that gives the same numbers in three browser engines, and the checks that guard both. There are no laboratories, lessons, accounts or mentor yet, and no learning outcome has been measured.
 
 ## Learning scope
 
@@ -27,9 +29,11 @@ TensorFoundry is a greenfield, web-first interactive AI engineering education pr
 
 ## Development workflow
 
+To build and test the code, follow the [development guide](docs/development.md).
+
 `main` is the stable release branch and `dev` is the integration branch. Use scoped feature, fix or documentation branches and reviewed pull requests. Use Conventional Commits, keep secrets and local artifacts out of version control, and record evidence for each phase's acceptance gates.
 
-The architecture, dependencies and deployment strategy proposed in P00 become final only after independent review and the owner's approval. No license has been chosen. No production or educational effectiveness claims are made at this stage.
+The owner has accepted three [architecture decisions](docs/adr/README.md); the other seven are proposals. Nothing is deployed. No license has been chosen. No production or educational effectiveness claims are made at this stage.
 
 "TensorFoundry" is a working title. An unrelated company uses the same name, so the public name may change before release. See the [product vision](docs/planning/00-PRODUCT-VISION.md#brand).
 
@@ -43,6 +47,7 @@ The architecture, dependencies and deployment strategy proposed in P00 become fi
 | Engineering | [Architecture](docs/planning/06-SYSTEM-ARCHITECTURE.md), [decision records](docs/adr/README.md), [AI mentor](docs/planning/10-AI-MENTOR.md), [infrastructure and cost](docs/planning/18-INFRASTRUCTURE-AND-COST.md) |
 | Design | [Design system](docs/planning/13-DESIGN-SYSTEM.md), [instructor dashboard](docs/planning/14-INSTRUCTOR-DASHBOARD.md) |
 | Evidence and safety | [Security and privacy](docs/planning/16-SECURITY-AND-PRIVACY.md), [evaluation protocol](docs/planning/17-EVALUATION-PROTOCOL.md), [student pilot](docs/planning/15-STUDENT-PILOT.md) |
+| Development | [Development guide](docs/development.md), [P01 acceptance record](docs/phases/P01-ACCEPTANCE.md), [P01 audit](docs/phases/P01-R01-INDEPENDENT-AUDIT.md) |
 | Delivery | [Roadmap](docs/planning/19-IMPLEMENTATION-ROADMAP.md), [P00 audit guide](docs/planning/20-INDEPENDENT-GEMINI-AUDIT.md), [P01 brief](docs/planning/21-P01-IMPLEMENTATION-BRIEF.md), [P00 acceptance record](docs/phases/P00-ACCEPTANCE.md), [P00 audit remediation](docs/phases/P00-C01-REMEDIATION.md) |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [AGENTS.md](AGENTS.md) before contributing.

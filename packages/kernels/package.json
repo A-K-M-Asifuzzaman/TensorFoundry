@@ -1,0 +1,17 @@
+{
+  "name": "@tensorfoundry/kernels",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": "./src/rng.ts",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run --project node",
+    "test:browser": "vitest run --project browser"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "5.1.2",
+    "playwright": "1.66.0",
+    "vitest": "5.1.2"
+  }
+}
