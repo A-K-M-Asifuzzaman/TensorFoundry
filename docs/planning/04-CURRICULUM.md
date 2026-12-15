@@ -52,11 +52,13 @@ Areas are opened only when reviewers exist. A topic with no reviewer has no less
 | 5. Neural networks, vision and responsible evaluation | 3 | L29 to L35 | PL-21, PL-23 to PL-26 |
 | 6. Language models and retrieval | 3 | L36 to L40 | PL-27 to PL-30 |
 
+Tracks 1 to 4 are finished in phases P04 to P07, and Tracks 5 and 6 in P08 ([roadmap](19-IMPLEMENTATION-ROADMAP.md)). The smallest useful subset is the reduced pilot in [02](02-PRODUCT-REQUIREMENTS.md).
+
 Year labels are suggestions. Placement comes from prerequisites and the diagnostic.
 
 ### Lesson blueprint
 
-Concept IDs are defined in [05](05-KNOWLEDGE-GRAPH.md). Each lesson also uses the standard three formative items.
+Concept IDs are defined in [05](05-KNOWLEDGE-GRAPH.md), with the small ideas that L11, L22, L29 and L38 teach inside the lesson. Each lesson also uses the standard three formative items.
 
 #### Track 1: Mathematical foundations
 
@@ -77,7 +79,7 @@ Concept IDs are defined in [05](05-KNOWLEDGE-GRAPH.md). Each lesson also uses th
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | L09 Arrays and broadcasting | Predict result shapes and values | PY-01 | PL-07 | Shapes align from the left | Align shapes from the right edge | Mark valid shape pairs | Standardize each column of a table |
 | L10 Vectorized computation | Replace a loop with array operations | PY-02 | PL-07 | Vectorized code is right if it runs | Trigger a silent wrong broadcast | Find the silent shape bug | Compute all pairwise distances |
-| L11 Floating point | Choose a numerically stable form | PY-03 | PL-08 | Computers calculate exactly | Compare naive and stable results | Spot the overflow risk | Repair a softmax that returns NaN |
+| L11 Floating point | Choose a numerically stable form, using softmax as the example | PY-03 | PL-08 | Computers calculate exactly | Compare naive and stable results | Spot the overflow risk | Repair a softmax that returns NaN |
 | L12 Missing data | Choose and defend a treatment | DS-01 | PL-09 | Filling in the mean is harmless | Show the variance shrink | Identify when missingness carries information | Treat missing income in a survey |
 | L13 Exploring without fooling yourself | Check subgroups before concluding | DS-02 | PL-10 | A trend in the total holds in every group | Split the table by the third variable | Find the reversing variable | Review a claim about two departments |
 | L14 Encoding and scaling | Prepare features for a distance-based model | DS-03 | PL-18 | Units do not affect the model | Change income from taka to thousands | Choose an encoding for a nominal field | Prepare a mixed-type admissions table |
@@ -110,9 +112,9 @@ Concept IDs are defined in [05](05-KNOWLEDGE-GRAPH.md). Each lesson also uses th
 
 | Lesson | Objective | Concept | Lab | Target misconception | Corrective feedback | Diagnostic assessment | Transfer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| L29 Backpropagation | Compute gradients on a graph | DL-01 | PL-23 | Backpropagation updates the weights | Separate gradient from update | Fill in one missing local gradient | Add a new operation to the graph |
+| L29 Backpropagation | Use the one-variable chain rule to compute gradients on a graph | DL-01 | PL-23 | Backpropagation updates the weights | Separate gradient from update | Fill in one missing local gradient | Add a new operation to the graph |
 | L30 Multilayer networks | Explain why non-linearity matters | DL-02 | PL-24 | More linear layers add power | Collapse them into one matrix | Match boundary to network | Choose a network for rings of data |
-| L31 When training fails | Diagnose a bad start or local minimum | DL-03 | PL-24 | Training always finds the solution | Repeat with other seeds | Diagnose from curves and gradients | Debug a network with equal hidden units |
+| L31 When training fails | Diagnose a bad start, a plateau or a dead unit | DL-03 | PL-24 | Training always finds the solution | Repeat with other seeds | Diagnose from curves and gradients | Debug a network with equal hidden units |
 | L32 Optimizers | Compare SGD, momentum and Adam | DL-04 | PL-26 | Adam is always better | Scale the gradients by 1,000 | Match update traces to optimizers | Choose an optimizer and test it fairly |
 | L33 Convolution | Compute a filter response by hand | CV-01 | PL-25 | Filters look for whole objects | Move the edge by one pixel | Compute one output cell | Design a filter for horizontal lines |
 | L34 Inside a small CNN | Track shapes and receptive fields | CV-02 | PL-25 | Pooling keeps exact position | Shift the input and compare | Find the shape error | Size a network for 64-pixel images |
@@ -124,7 +126,7 @@ Concept IDs are defined in [05](05-KNOWLEDGE-GRAPH.md). Each lesson also uses th
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | L36 Tokenization | Build merges and predict token counts | NL-01 | PL-27 | One token is one word | Tokenize the same sentence in Bangla | Predict the next merge | Compare the cost of two languages |
 | L37 Attention | Compute attention weights by hand | TR-01 | PL-28 | Attention weights explain the model's reasons | Change values, keep the weights | Compute one row | Add a causal mask |
-| L38 Generation | Predict the effect of sampling settings | LM-01 | PL-29 | Temperature adds knowledge or creativity | Show the ranking stay the same | Match settings to distributions | Choose settings for a factual task |
+| L38 Generation | Predict the effect of sampling settings and read entropy as spread | LM-01 | PL-29 | Temperature adds knowledge or creativity | Show the ranking stay the same | Match settings to distributions | Choose settings for a factual task |
 | L39 Retrieval | Score and evaluate a ranking | RG-01 | PL-30 | Sharing more words always means relevance | Repeat a term, lengthen a document | Compute recall at k | Build a test set for course notes |
 | L40 Grounded answers | Separate retrieval, support and correctness | RG-02 | PL-30 | A citation proves the claim | Cite a passage that does not support it | Label claims as supported or not | Audit five generated answers |
 
