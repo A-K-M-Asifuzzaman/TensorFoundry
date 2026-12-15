@@ -10,16 +10,44 @@ No calendar dates are given. Agents can produce code faster than people can chec
 flowchart LR
   P01 --> P02 & P03
   P02 & P03 --> P04 --> P05 --> P06 --> P07 --> P08
-  P05 --> P09
+  P06 --> P09
   P06 & P09 --> P10 --> P11 --> P12 --> P13
-  P05 --> P12
+  P05 & P07 & P09 --> P12
+  P11 --> P13
+  P08 ==>|full pilot only| P12
   P05 & P11 --> P14
   P07 & P08 --> P15
   P11 & P12 & P13 --> P16
-  P10 & P11 & P12 & P13 & P16 --> P17 --> P18 --> P19
-  P14 -.optional.-> P17
-  P15 -.optional.-> P17
+  P07 & P10 & P11 & P12 & P13 & P16 --> P17 --> P18 --> P19
+  P08 ==>|full pilot only| P17
+  P14 -.->|optional| P17
+  P15 -.->|optional| P17
 ```
+
+| Arrow | Meaning |
+| --- | --- |
+| Thin | Always required |
+| Thick, "full pilot only" | Required for all six tracks; skipped only if the owner approves the reduced pilot |
+| Dotted, "optional" | The pilot can run without it |
+
+The "Dependencies" line of each phase uses the same three groups, separated by semicolons. The [planning validator](../../scripts/validate_planning.py) fails if the diagram and the text differ, if a dependency is missing or circular, or if a phase that builds a pilot lesson does not come before P17 and P18.
+
+## What each phase finishes
+
+A lesson is finished only when its laboratory works and its text is reviewed. Each item has exactly one owner.
+
+| Phase | Lessons | Laboratories | Exercises |
+| --- | --- | --- | --- |
+| P04 | L05 | PL-04 | - |
+| P06 | L01 to L04, L06 to L14 | PL-01 to PL-03, PL-05 to PL-10, PL-18 | - |
+| P07 | L15 to L28 | PL-11 to PL-17, PL-19 to PL-22 | - |
+| P08 | L29 to L40 | PL-23 to PL-30 | - |
+| P09 | - | - | EX-01 to EX-13 |
+| P12 | - | - | EX-14 to EX-30 |
+
+**Why P07 is required.** Four of the nine lessons in the [pilot core](15-STUDENT-PILOT.md) (L20, L21, L23 and L27) are built in P07. Without it there is nothing to test in P12 and no complete core for P18.
+
+**Why P08 is not always required.** The core uses no lesson from P08. The reduced pilot in [document 02](02-PRODUCT-REQUIREMENTS.md) stops after P07 and leaves out Tracks 5 and 6. Choosing it is an owner decision, recorded in the phase record.
 
 ## Start these human tasks now
 
@@ -37,7 +65,7 @@ flowchart LR
 | Gate | Question | If the answer is no |
 | --- | --- | --- |
 | After P04 | Does one lesson truly work, look right and stay in budget? | Fix the engine before making more laboratories |
-| After P06 | Can reviewers keep up? | Cut to Tracks 1 and 4 |
+| After P06 | Can reviewers keep up? | Switch to the reduced pilot in document 02, which skips P08 |
 | After P10 | Do guests finish lessons? | Improve lessons before building accounts |
 | After P14 | Does the mentor pass? | Run the pilot without it |
 | After P17 | Are all pilot conditions met? | Do not recruit |
@@ -113,9 +141,9 @@ flowchart LR
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
 - **Dependencies:** P04
 - **Objective:** Reviewed content that is validated like code.
-- **Scope:** Lesson and item schemas, concept graph loader, glossary, review records, language switch, beginner and advanced modes; L01 to L04 as first content.
+- **Scope:** Lesson and item schemas, concept graph loader, glossary, review records, language switch, beginner and advanced modes; the text and items of L01 to L04 as first content (their laboratories follow in P06).
 - **Exclusions:** Secure items, CMS.
-- **Expected artifacts:** Schemas, authoring guide, four reviewed lessons, approved glossary starter.
+- **Expected artifacts:** Schemas, authoring guide, four reviewed lesson texts, approved glossary starter.
 - **Functional acceptance:** Invalid or unreviewed content cannot be published.
 - **Numerical acceptance:** The graph has no cycles; worked numbers are recomputed by scripts.
 - **Security acceptance:** Raw HTML and unsafe links in content are rejected.
@@ -175,9 +203,9 @@ flowchart LR
 ### P09: Python Engineering Arena
 
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
-- **Dependencies:** P05; may run beside P07 and P08
+- **Dependencies:** P06; may run beside P07 and P08
 - **Objective:** Safe Python exercises in the browser.
-- **Scope:** Sandbox origin, Pyodide worker, limits, editor, named checks, 30 exercises.
+- **Scope:** Sandbox origin, Pyodide worker, limits, editor, named checks, exercises EX-01 to EX-13 for the lessons finished by P06.
 - **Exclusions:** Server execution, grading.
 - **Expected artifacts:** Runner, exercises with private reference solutions, isolation report.
 - **Functional acceptance:** Run, stop, reset and checks work; the lesson continues if Python fails.
@@ -191,9 +219,9 @@ flowchart LR
 ### P10: Guest public alpha
 
 - **Primary agent:** Gemini. **Independent reviewer:** Claude.
-- **Dependencies:** P06, P09; owner's decisions on name, license and hosting
+- **Dependencies:** P06, P09; needs the owner's decisions on name, license and hosting
 - **Objective:** Publish the reviewed laboratories to visitors without accounts.
-- **Scope:** Public pages, guest navigation, offline use, status and feedback links, deployment, full accessibility and browser audit.
+- **Scope:** Lessons L01 to L14 with EX-01 to EX-13; later lessons join the live site one by one after review. Public pages, guest navigation, offline use, status and feedback links, deployment, full accessibility and browser audit.
 - **Exclusions:** Accounts, analytics on individuals, mentor.
 - **Expected artifacts:** Live site, audit reports, release notes.
 - **Functional acceptance:** A first-time visitor completes a lesson from a shared link.
@@ -223,9 +251,9 @@ flowchart LR
 ### P12: Assessment engine and item bank
 
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
-- **Dependencies:** P05, P11
-- **Objective:** 200 reviewed items and secure test delivery.
-- **Scope:** Formative items, review items, three parallel forms, timing, autosave, form rotation, accommodations.
+- **Dependencies:** P05, P07, P09, P11; full pilot only: P08
+- **Objective:** 200 reviewed items, the remaining exercises and secure test delivery.
+- **Scope:** Formative items, review items, exercises EX-14 to EX-30 (those for lessons in the approved scope), three parallel forms, timing, autosave, form rotation, accommodations.
 - **Exclusions:** Proctoring, automated essay grading.
 - **Expected artifacts:** Item bank, form blueprint, balance report.
 - **Functional acceptance:** An interrupted test resumes without loss.
@@ -303,7 +331,7 @@ flowchart LR
 ### P17: Hardening and pilot readiness
 
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
-- **Dependencies:** P10 to P13, P16; P14 and P15 are optional
+- **Dependencies:** P07, P10, P11, P12, P13, P16; full pilot only: P08; optional: P14, P15
 - **Objective:** Evidence that the system is ready for real students.
 - **Scope:** Load, recovery, security review, accessibility audit, rehearsal, support plan.
 - **Exclusions:** New features.
@@ -361,7 +389,7 @@ flowchart LR
 | Demonstration video | P19 | Real product, no staged results |
 | Student feedback | After P18 | Only with written permission |
 
-Three article subjects already have evidence in document 09: one random generator that gives identical integers in two languages, the XOR network that fails from 5 of 20 starts, and the model that scores 93% on random labels.
+Three article subjects already have evidence in document 09: one random generator that gives identical integers in two languages, the XOR network that gets stuck from 5 of 20 starts, and the model that scores 93% on random labels.
 
 ## Main risks
 

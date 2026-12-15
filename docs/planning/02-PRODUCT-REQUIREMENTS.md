@@ -24,7 +24,7 @@
 | FR-06 | An experiment can be exported to a file and replayed | M | P04 |
 | FR-07 | Beginner and advanced modes change guidance and exposed controls, never the computed result | M | P05 |
 | FR-08 | English for all lessons; reviewed Bangla for Tracks 1 and 2; a bilingual glossary for all | M | P05 |
-| FR-09 | Python exercises run in the learner's browser with visible checks and a stop button | M | P09 |
+| FR-09 | Python exercises run in the learner's browser with visible checks and a stop button | M | P09, then P12 for EX-14 to EX-30 |
 | FR-10 | Each lesson ends with a transfer task and a misconception-linked item | M | P12 |
 | FR-11 | Instructors create cohorts and issue one-time pseudonymous join codes | M | P11 |
 | FR-12 | The learner can view, export and delete their own records | M | P11 |
@@ -66,7 +66,9 @@ The numbers in QR-02 to QR-04 are design budgets. P04 measures them on real devi
 
 ## Pilot scope targets
 
-Six tracks, 40 reviewed lessons, 30 laboratories, 200 reviewed assessment items and 30 coding exercises. **If review capacity runs short, reduce the count and keep the review.** The minimum useful pilot is Tracks 1 and 4: 17 lessons and the 14 laboratories they use.
+Six tracks, 40 reviewed lessons, 30 laboratories, 200 reviewed assessment items and 30 coding exercises. **If review capacity runs short, reduce the count and keep the review.**
+
+**Reduced pilot:** Tracks 1 and 4 plus L09, L10 and L14: 20 lessons and 15 laboratories. The three extra lessons are there because nearest neighbours (L24) and k-means (L26) need feature scaling (L14), which needs array skills (L09, L10). The reduced pilot still needs phase P07, because P07 builds Track 4 and four of the nine lessons in the pilot core. It leaves out P08.
 
 ## Open decisions for the owner
 
