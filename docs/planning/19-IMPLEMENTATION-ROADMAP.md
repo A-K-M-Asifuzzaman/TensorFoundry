@@ -347,10 +347,10 @@ A lesson is finished only when its laboratory works and its text is reviewed. Ea
 ### P18: University pilot
 
 - **Primary agent:** Owner and instructor, supported by Claude. **Independent reviewer:** Gemini.
-- **Dependencies:** P17; written ethics decision; agreement with the university
+- **Dependencies:** P17; written ethics decision on the chosen design; agreement with the university
 - **Objective:** Learn whether students can use the product and how scores change.
 - **Scope:** Recruitment, tests, activities, retention test, interviews, fixes for serious defects only.
-- **Exclusions:** Feature changes during the study; causal claims.
+- **Exclusions:** Feature changes during the study; claims beyond what the chosen design in document 15 allows.
 - **Expected artifacts:** Pre-written analysis plan, aggregated report, issue list.
 - **Functional acceptance:** Support requests answered within one working day.
 - **Numerical acceptance:** Analysis code is reproduced by the second agent from the de-identified data.

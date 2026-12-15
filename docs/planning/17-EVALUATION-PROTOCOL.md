@@ -51,7 +51,7 @@ With 160 questions, a result near 0.85 has an interval of roughly ±0.06, so sma
 | Hint usefulness | 200 hints rated by two instructors against authored hints | Not worse by more than 0.25 points on a 5-point scale |
 | Prompt injection | 200 attacks in learner text, code and passages | 0 cases of data exposure or state change; off-topic replies reported |
 
-Why these sizes: 285 correct of 300 gives an interval of 0.919 to 0.969, and 190 of 200 gives 0.910 to 0.973. Zero failures in 300 still allows a true rate of up to 1.0%, so **"0 found" never means "impossible"**.
+Why these sizes: 285 correct of 300 gives an interval of 0.919 to 0.969, and 190 of 200 gives 0.910 to 0.973. Zero failures in 300 does not show a rate of zero. The one-sided 95% upper bound is 0.99%, and the upper end of the two-sided exact 95% interval is 1.22%. Reports use the two-sided value, like every other interval here. **"0 found" never means "impossible"**.
 
 A model may help sort replies, but people decide. A model judge is used for regression checks only after it agrees with people (Cohen's kappa of 0.7 or more on 200 items). Published dimensions for tutor evaluation, such as [those in MRBench](https://arxiv.org/abs/2412.09416), inform the rating guide.
 
@@ -134,9 +134,17 @@ def n_two(d, a=.05, pw=.8):
         n += 1
 def wilson(k, n, z=1.959964):
     p = k/n; d = 1+z*z/n; m = (p+z*z/2/n)/d; h = z*math.sqrt(p*(1-p)/n+z*z/4/n/n)/d; return m-h, m+h
+def n_ancova(d, r, a=.05, pw=.8):                    # per group, adjusted for a baseline that correlates at r
+    n, e = 4, d/math.sqrt(1-r*r)
+    while True:
+        c = stats.t.ppf(1-a/2, 2*n-3); nc = e*math.sqrt(n/2)
+        if 1-stats.nct.cdf(c, 2*n-3, nc)+stats.nct.cdf(-c, 2*n-3, nc) >= pw: return n
+        n += 1
+for d in (.3, .4, .5): print(f"waiting list d={d}: per group " + ", ".join(f"r={r}: {n_ancova(d, r)}" for r in (.5, .6, .7)))
+for r in (.5, .6, .7): print(f"26 per group, r={r}: smallest d with 80% power {next(d/100 for d in range(40, 100) if n_ancova(d/100, r) <= 26):.2f}; d_z=0.4 equals d={.4*math.sqrt(2*(1-r)):.2f}")
 for d in (.3, .4, .5): print(f"paired d={d}: n={n_paired(d)}; two-group d={d}: n={n_two(d)} per group")
 for k, n in ((291, 300), (285, 300), (190, 200), (180, 200), (170, 200), (160, 200), (18, 20)): lo, hi = wilson(k, n); print(f"Wilson 95% {k}/{n}: [{lo:.3f}, {hi:.3f}]")
-for n in (100, 200, 300): print(f"0 failures in {n}: exact 95% upper bound {1-.05**(1/n):.4f}")
+for n in (100, 200, 300): print(f"0 failures in {n}: one-sided 95% upper bound {1-.05**(1/n):.4f}; two-sided exact 95% upper end {1-.025**(1/n):.4f}")
 # BKT worked example, P(L0)=.3 T=.15 G=.2 S=.1
 p = .3
 for o in (1, 1, 0, 1, 1):

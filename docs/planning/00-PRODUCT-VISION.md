@@ -45,7 +45,7 @@ These are targets, not results.
 | --- | --- | --- | --- |
 | Is the computation right? | Laboratories passing their reference checks | 30 of 30 | [17](17-EVALUATION-PROTOCOL.md) |
 | Can students use it? | Median System Usability Scale score in the pilot | 70 or more | [15](15-STUDENT-PILOT.md) |
-| Do scores change? | Pre/post difference with a 95% interval | Interval excludes 0 | [15](15-STUDENT-PILOT.md) |
+| Do scores change? | Difference between the early and the waiting group, or before and after if there is no waiting group, with a 95% interval | Interval excludes 0 | [15](15-STUDENT-PILOT.md) |
 | Does it last? | Score on a third equivalent form 3 to 4 weeks later | Reported, no target | [15](15-STUDENT-PILOT.md) |
 | Can everyone operate it? | WCAG 2.2 AA failures in pilot paths | 0 open | [13](13-DESIGN-SYSTEM.md) |
 

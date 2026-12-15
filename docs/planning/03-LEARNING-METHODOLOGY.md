@@ -90,4 +90,4 @@ Starter entries below are **drafts that need review**.
 
 ## How we will know the method works
 
-The pilot can show whether learners finish the cycle, where they stop, and how scores change. It cannot show that the method is better than ordinary teaching, because it has no comparison group. See [15](15-STUDENT-PILOT.md).
+The pilot can show whether learners finish the cycle, where they stop, and how scores change. It cannot show that the method is better than other teaching: at most it compares students who have started with students who are still waiting. See [15](15-STUDENT-PILOT.md).
