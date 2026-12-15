@@ -75,7 +75,7 @@ def arrows(text: str) -> set[tuple[str, str, str]]:
     """(from, to, kind) for every arrow in the first Mermaid diagram. Kind is the arrow's label."""
     out: set[tuple[str, str, str]] = set()
     for line in find(r"```mermaid\n(.*?)```", text, re.S).group(1).splitlines():
-        parts = re.split(r"\s*(?:-->|==>|-\.->)(?:\|([^|]*)\|)?\s*", line.strip())
+        parts = re.split(r"\s*(?:--|==|-\.-)>(?:\|([^|]*)\|)?\s*", line.strip())
         for i in range(0, len(parts) - 2, 2):
             out |= {
                 (a.strip(), b.strip(), parts[i + 1] or "required")

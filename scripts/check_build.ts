@@ -54,7 +54,7 @@ for (const f of EXPECTED) if (!files.includes(f)) problems.push(`missing file: o
 const modern = new Set<string>();
 const legacy = new Set<string>();
 for (const [tag] of readFileSync(join(OUT, "index.html"), "utf8").matchAll(
-  /<(?:script|link)\b[^>]*>/g,
+  /<(?:script|link)\b[^>]*>/gi,
 )) {
   const address = /\b(?:src|href)="([^"]+\.js)"/.exec(tag)?.[1];
   if (!address) continue;
