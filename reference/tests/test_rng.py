@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tf_reference.rng import MOD, Rng, State, advance
+from tf_reference.rng import MOD, Rng, State, advance, splitmix32, streams
 
 ROOT = Path(__file__).parents[2]
 VECTORS: dict[str, Any] = json.loads((ROOT / "reference/rng-vectors.json").read_text())
@@ -79,3 +79,26 @@ def test_generators_are_independent() -> None:
     first, other = Rng(1), Rng(2)
     mixed = [first.u32(), other.u32(), first.u32()]
     assert [mixed[0], mixed[2]] == expected
+
+
+def test_restored_generator_goes_on_identically() -> None:
+    rng = Rng(42)
+    for _ in range(100):
+        rng.u32()
+    copy = Rng.from_state(rng.state)
+    assert [copy.u32() for _ in range(1000)] == [rng.u32() for _ in range(1000)]
+
+
+@pytest.mark.parametrize("state", [(0, 0, 0, 0), (1, 2, 3), (1, 2, 3, MOD), (1, 2, 3, -1)])
+def test_invalid_state(state: State) -> None:
+    with pytest.raises(ValueError, match="state"):
+        Rng.from_state(state)
+
+
+def test_streams() -> None:
+    made = streams(42)
+    assert made["data"].state == Rng(42).state  # the published sequence
+    words = splitmix32(42)
+    assert [w for rng in made.values() for w in rng.state] == [next(words) for _ in range(12)]
+    drawn = {name: tuple(rng.u32() for _ in range(1000)) for name, rng in made.items()}
+    assert len(set(drawn.values())) == 3
