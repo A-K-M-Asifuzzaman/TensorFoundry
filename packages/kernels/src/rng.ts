@@ -59,4 +59,6 @@ export class Rng {
   }
 }
 
-export const planted: number = "text";
+export function planted() {
+  debugger;
+}
