@@ -4,7 +4,9 @@ The functions are read out of the documents, so the tests run the code that read
 
     uv run --locked python scripts/test_reference.py    # standard library and Node.js
 
-With --full it also reruns the reference script, which needs NumPy, SciPy and scikit-learn.
+With --full it also reruns the reference script, which needs the packages of the `science` group:
+
+    pnpm test:reference
 """
 
 import ast
@@ -38,6 +40,10 @@ nodes = [
 ref: dict[str, Any] = {"heapq": heapq, "math": math}
 exec(compile(ast.Module(nodes, []), "doc09", "exec"), ref)  # noqa: S102 - our own document
 astar, Rng = ref["astar"], ref["Rng"]
+
+
+class Skip(Exception):
+    """Raised by a test that did not run. It is counted and never reported as passed."""
 
 
 def astar_before(E: Edges, h: Estimates) -> int | None:
@@ -210,7 +216,7 @@ def test_replay_needs_generator_state() -> str:
 
 def test_document_09_matches_script() -> str:
     if "--full" not in sys.argv:
-        return "SKIPPED, use --full"
+        raise Skip("needs --full")
     out = subprocess.run(
         [sys.executable, "-"], input=SOURCE, capture_output=True, text=True, check=True
     ).stdout
@@ -227,7 +233,7 @@ def test_document_09_matches_script() -> str:
 def test_second_methods() -> str:
     """Values added in P00-C01, recomputed by another route than the reference script uses."""
     if "--full" not in sys.argv:
-        return "SKIPPED, use --full"
+        raise Skip("needs --full")
     import numpy as np
     from scipy import optimize, special
 
@@ -326,12 +332,17 @@ def test_second_methods() -> str:
 
 
 if __name__ == "__main__":
-    failed = 0
+    passed = skipped = failed = 0
     for name, test in [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]:
         try:
             print(f"PASS  {name}: {test()}")
+            passed += 1
+        except Skip as e:
+            skipped += 1
+            print(f"SKIP  {name}: {e}")
         except Exception as e:
             failed += 1
             print(f"FAIL  {name}: {type(e).__name__}: {e}")
-    print(f"\n{failed} failed")
-    sys.exit(bool(failed))
+    print(f"\n{passed} passed, {failed} failed, {skipped} skipped")
+    # The full run exists to leave nothing out.
+    sys.exit(bool(failed or ("--full" in sys.argv and skipped)))

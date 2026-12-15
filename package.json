@@ -17,6 +17,7 @@
     "check:secrets": "uv run --locked python scripts/secret_scan.py",
     "format": "biome check --write . && uv run --locked ruff format . && uv run --locked ruff check --fix .",
     "test": "pnpm --filter @tensorfoundry/kernels test && uv run --locked pytest",
+    "test:reference": "uv run --locked --group science python scripts/test_reference.py --full",
     "test:e2e": "pnpm --filter @tensorfoundry/kernels test:browser && pnpm --filter @tensorfoundry/web test:e2e",
     "browsers": "pnpm --filter @tensorfoundry/web exec playwright install chromium firefox webkit",
     "build": "pnpm --filter @tensorfoundry/web build && node scripts/check_build.ts",
