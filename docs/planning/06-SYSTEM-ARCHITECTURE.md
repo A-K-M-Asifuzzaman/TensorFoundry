@@ -37,7 +37,7 @@ Nothing is built before the stage that needs it.
 
 | Technology | Decision | Reason | Record |
 | --- | --- | --- | --- |
-| Astro and TypeScript, with React for interactive parts | Use, static output only. Selected by the owner; replaces Next.js when P02-M01 is accepted | Reading pages need no JavaScript, laboratory pages about half as much | [ADR-0011](../adr/0011-astro-static-site.md), proposed; [ADR-0001](../adr/0001-local-first-static-web.md) until then |
+| Astro and TypeScript, with React for interactive parts | Use, static output only. Replaced Next.js in P02-M01 | Reading pages need no JavaScript, laboratory pages about half as much | [ADR-0011](../adr/0011-astro-static-site.md) |
 | Web Workers | Use | Keeps controls responsive during computation | [ADR-0002](../adr/0002-numerical-runtime.md) |
 | Own TypeScript kernels | Use | Labs need inspectable float64 steps, not tensor throughput | [ADR-0002](../adr/0002-numerical-runtime.md) |
 | TensorFlow.js | Do not use | Last release found is 4.22.0, October 2024; hides the steps we teach | [ADR-0002](../adr/0002-numerical-runtime.md) |

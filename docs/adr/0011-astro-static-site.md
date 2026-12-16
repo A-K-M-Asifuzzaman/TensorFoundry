@@ -1,6 +1,6 @@
 # ADR-0011: Astro with React islands for the static learning platform
 
-**Status:** Proposed, 2026-12-16, for acceptance with the migration. The owner selected Astro with React on 2026-12-16 ([P02 record](../phases/P02-ACCEPTANCE.md#acceptance-by-the-owner)). This record supersedes [ADR-0001](0001-local-first-static-web.md) only when the owner accepts phase P02-M01. Until then ADR-0001 is in force.
+**Status:** Accepted, 2026-12-16, by the repository owner, after the [independent audit](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md). Proposed 2026-12-16. Approval: [P02-M01 record](../phases/P02-M01-ACCEPTANCE.md#acceptance-by-the-owner). Supersedes [ADR-0001](0001-local-first-static-web.md).
 
 ## Context
 ADR-0001 chose Next.js with static export. It names the reasons to look again: the plain page of P01 needing more than 120 KB of JavaScript was one, and it needed 136,767 bytes with gzip to show one heading, one sentence and one link. The audit P01-R01 therefore asked for a comparison with a working laboratory before P03.
