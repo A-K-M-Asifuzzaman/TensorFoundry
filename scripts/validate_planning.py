@@ -399,7 +399,11 @@ def git(*args: str) -> str:
 files = sorted(
     {f for f in git("ls-files", "-co", "--exclude-standard").splitlines() if (ROOT / f).is_file()}
 )
-text = {f: (ROOT / f).read_text(encoding="utf-8", errors="ignore") for f in files}
+text = {
+    f: raw.decode("utf-8", errors="ignore")
+    for f in files
+    if b"\x00" not in (raw := (ROOT / f).read_bytes())
+}
 prose = {
     f: re.sub(r"^```.*?^```", "", t, flags=re.S | re.M)
     for f, t in text.items()

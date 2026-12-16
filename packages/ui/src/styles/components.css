@@ -556,6 +556,10 @@
   font-family: var(--tf-font-mono);
   font-size: 13px;
   font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--tf-panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 
 .tf-chart-legend {
@@ -593,6 +597,20 @@
 .tf-term-link[data-highlighted="true"] {
   background-color: var(--tf-computed-surface);
   border-color: var(--tf-computed);
+}
+
+.tf-code .tf-term-link {
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 1px dotted var(--tf-computed);
+  border-radius: 2px;
+}
+
+.tf-code .tf-term-link:hover,
+.tf-code .tf-term-link:focus-visible,
+.tf-code .tf-term-link[data-highlighted="true"] {
+  background-color: var(--tf-computed-surface);
+  border-bottom-style: solid;
 }
 
 .tf-chart-linked[data-highlighted="true"] {

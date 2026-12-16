@@ -6,6 +6,9 @@ export default defineConfig({
   outDir: "./out",
   trailingSlash: "always",
   integrations: [react()],
+  // Class-based syntax highlighting lives in @tensorfoundry/ui (resolves M01-F02 under CSP).
+  markdown: { syntaxHighlight: false },
+  security: { csp: true },
   vite: {
     // Astro renders the pages in this environment while it builds. By default Vite looks for each
     // package from here upwards. One that it finds in a folder above the repository is not bundled,

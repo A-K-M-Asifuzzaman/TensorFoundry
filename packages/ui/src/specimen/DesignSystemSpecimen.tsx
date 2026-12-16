@@ -90,7 +90,7 @@ export function DesignSystemSpecimen({
           <button
             type="button"
             className="tf-btn tf-btn--touch"
-            aria-label={t.themeToggleAria}
+            aria-pressed={theme === "dark"}
             onClick={toggleTheme}
           >
             {theme === "light" ? t.themeDark : t.themeLight}
@@ -99,6 +99,7 @@ export function DesignSystemSpecimen({
             className="tf-btn tf-btn--touch"
             href={switchLanguageHref}
             hrefLang={t.switchLanguageHrefSuffix}
+            lang={t.switchLanguageHrefSuffix}
           >
             {t.switchLanguageLabel}
           </a>

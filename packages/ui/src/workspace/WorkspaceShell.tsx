@@ -202,7 +202,7 @@ export function WorkspaceShell({
           <button
             type="button"
             className="tf-btn tf-btn--touch"
-            aria-label={t.themeToggleAria}
+            aria-pressed={theme === "dark"}
             onClick={toggleTheme}
           >
             {theme === "light" ? t.themeDark : t.themeLight}
@@ -211,6 +211,7 @@ export function WorkspaceShell({
             className="tf-btn tf-btn--touch"
             href={switchLanguageHref}
             hrefLang={t.switchLanguageHrefSuffix}
+            lang={t.switchLanguageHrefSuffix}
           >
             {t.switchLanguageLabel}
           </a>
@@ -228,11 +229,14 @@ export function WorkspaceShell({
           <div className="tf-workspace__visual">{visual}</div>
           <div className="tf-workspace__right-scroll">
             <div className="tf-workspace__controls">{controls}</div>
+            <aside
+              className="tf-workspace__guidance tf-workspace__guidance--inline"
+              aria-label={t.guidance}
+            >
+              {guidance}
+            </aside>
           </div>
         </div>
-        <aside className="tf-workspace__guidance" aria-label={t.guidance}>
-          {guidance}
-        </aside>
       </main>
 
       {drawerOpen ? (
