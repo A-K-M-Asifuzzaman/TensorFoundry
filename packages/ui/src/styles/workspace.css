@@ -497,6 +497,8 @@
     padding: 2px 6px;
     font-size: var(--tf-text-chart);
     min-height: 28px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .tf-workspace--lab .tf-workspace__heading {
