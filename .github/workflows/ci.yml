@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NEXT_TELEMETRY_DISABLED: "1"
+  ASTRO_TELEMETRY_DISABLED: "1"
 
 jobs:
   check:
@@ -59,6 +59,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # The image lists a Microsoft package source that no browser needs. When that server refuses,
+      # apt stops and no browser is installed (runs 49723244883 and 49730806304).
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
       - run: pnpm browsers --with-deps
       - run: pnpm test:e2e
 
@@ -126,6 +129,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* # as in the job `browser`
       - run: pnpm browsers --with-deps
       - run: pnpm self-test
 

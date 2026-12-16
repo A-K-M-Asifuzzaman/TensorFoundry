@@ -89,8 +89,9 @@ def start_repository(folder: Path) -> None:
     commit(folder, "start")
 
 
-# name, file, text to replace ("" appends to the file or creates it), new text, command, expected
-CASES: list[tuple[str, str, str, str, str, list[str]]] = [
+# name, file, text to replace ("" appends to the file or creates it), new text (None deletes the
+# file), command, expected
+CASES: list[tuple[str, str, str, str | None, str, list[str]]] = [
     (
         "failing TypeScript test",
         KERNEL_TEST,
@@ -310,11 +311,53 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
     ),
     (
         "test page in the production site",
-        "apps/web/app/rng-test/page.tsx",
+        "apps/web/src/pages/rng-test.astro",
         "",
-        "export default function Page() {\n  return <p>planted</p>;\n}\n",
+        "<p>planted</p>\n",
         "pnpm build",
-        ["unexpected file: out/rng-test.html"],
+        ["unexpected file: out/rng-test/index.html"],
+    ),
+    (
+        "test laboratory and its worker in the production site",
+        "apps/web/src/pages/404.astro",
+        'import Page from "../layouts/Page.astro";\n---\n\n',
+        'import Page from "../layouts/Page.astro";\n'
+        'import { LabIsland } from "../../test/island/src/lab";\n---\n\n'
+        "<LabIsland client:load />\n",
+        "pnpm build",
+        ["unexpected file: out/_astro/lab.worker-", "out/404.html loads a script"],
+    ),
+    (
+        "script on the status page",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        "<h1>{SITE_NAME}</h1>\n  <script>document.title;</script>",
+        "pnpm build",
+        ["out/index.html loads a script, and it needs none"],
+    ),
+    (
+        "file from another site on the status page",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        '<h1>{SITE_NAME}</h1>\n  <img src="https://example.com/a.png" alt="" />',
+        "pnpm build",
+        ["out/index.html loads from another site: https://example.com/a.png"],
+    ),
+    (
+        "page for unknown addresses removed",
+        "apps/web/src/pages/404.astro",
+        "",
+        None,
+        "pnpm build",
+        ["missing file: out/404.html"],
+    ),
+    (
+        "type error in an Astro page",
+        "apps/web/src/pages/index.astro",
+        "<Page title={SITE_NAME}>",
+        "<Page title={1}>",
+        "pnpm check",
+        ["index.astro", "'number' is not assignable to type 'string'"],
     ),
     (
         "test file in the production site",
@@ -326,9 +369,9 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
     ),
     (
         "page with an accessibility violation",
-        "apps/web/app/page.tsx",
+        "apps/web/src/pages/index.astro",
         "<h1>{SITE_NAME}</h1>",
-        '<h1>{SITE_NAME}</h1>\n      <img src="data:," />',
+        '<h1>{SITE_NAME}</h1>\n  <img src="data:," />',
         PAGES,
         ["image-alt"],
     ),
@@ -367,7 +410,7 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
             ("function from text", '[].constructor.constructor("1");', "can build code from text"),
             ("network", 'fetch("/");', 'global "fetch"'),
             ("React", 'import { useState } from "react";', 'import of "react"'),
-            ("Next.js, exported again", 'export * from "next/link";', 'import of "next/link"'),
+            ("Astro, exported again", 'export * from "astro/config";', 'import of "astro/config"'),
             ("import from another folder", 'import "../test/rng.test";', "import from outside"),
             ("import at run time", 'import("./rng");', "dynamic import"),
             ("switched-off check", "// @ts-ignore", "a check is switched off"),
@@ -456,10 +499,53 @@ def repository_cases(copy: Path) -> None:
         if before.count(old) != 1 and old:
             sys.exit(f"{name}: the text to replace is not in {file} exactly once")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(before.replace(old, new) if old else before + new, encoding="utf-8")
+        if new is None:
+            path.unlink()
+        else:
+            path.write_text(before.replace(old, new) if old else before + new, encoding="utf-8")
         expect(name, command, copy, texts)
         sh("git checkout -q -- .", copy)
         sh("git clean -fdq", copy)
+
+
+def foreign_package_cases(copy: Path) -> None:
+    """Packages in a folder above the repository must not get into the build (audit, P02-F05)."""
+    config = copy / "apps/web/astro.config.ts"
+    above = copy.parent / "node_modules"
+
+    def plant(names: set[str]) -> None:
+        for name in names:
+            (above / name).mkdir(parents=True)
+            (above / name / "package.json").write_text('{"version": "0.0.1", "main": "index.js"}')
+            (above / name / "index.js").write_text(f"throw new Error('foreign package {name}');\n")
+
+    def without_the_setting(name: str, new: str, texts: list[str]) -> None:
+        old = "noExternal: true"
+        text = config.read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            sys.exit(f"{name}: the text to replace is not in {config.name} exactly once")
+        config.write_text(text.replace(old, new), encoding="utf-8")
+        expect(name, "pnpm build", copy, texts)
+        sh("git checkout -q -- .", copy)
+
+    plant({"cookie"})
+    expect("foreign package cookie above", "pnpm build", copy, ["0 problems"], fails=False)
+    without_the_setting("the same without the correction", "noExternal: []", ["parseCookie"])
+    shutil.rmtree(above)
+
+    # Any package of the build could be the next one, so every installed name is planted.
+    installed = (copy / "node_modules/.pnpm").glob("*/node_modules/*/package.json")
+    scoped = (copy / "node_modules/.pnpm").glob("*/node_modules/@*/*/package.json")
+    names = {p.parent.name for p in installed}
+    names |= {f"{p.parent.parent.name}/{p.parent.name}" for p in scoped}
+    plant(names)
+    many = f"{len(names)} foreign packages above"
+    expect(many, "pnpm build", copy, ["0 problems"], fails=False)
+    only = 'noExternal: ["cookie"]'
+    without_the_setting(
+        "the same, corrected for cookie alone", only, ["does not provide an export"]
+    )
+    shutil.rmtree(above)
 
 
 def dependency_cases(copy: Path) -> None:
@@ -578,6 +664,7 @@ if __name__ == "__main__":
         copy.mkdir()
         copy_repository(copy)
         repository_cases(copy)
+        foreign_package_cases(copy)
         dependency_cases(copy)
     print(f"\n{problems} problems, {time.monotonic() - begin:.0f} s")
     sys.exit(bool(problems))

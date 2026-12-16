@@ -1,0 +1,9 @@
+---
+import Page from "../../../../src/layouts/Page.astro";
+import { LabIsland } from "../lab";
+---
+
+<Page title="Test page">
+  <h1>Test page: a React island with a worker</h1>
+  <LabIsland client:load />
+</Page>
