@@ -11,6 +11,7 @@ import sys
 JOBS = {
     "check",
     "unit",
+    "reference",
     "browser",
     "build",
     "secrets",

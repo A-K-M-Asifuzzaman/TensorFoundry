@@ -1,0 +1,122 @@
+import type { Behaviour, Surface } from "@tensorfoundry/kernels";
+import type { ErrorCode, Status } from "@tensorfoundry/runtime";
+
+/** Every text of the laboratory. Another language supplies the same shape. */
+export const ENGLISH = {
+  title: "Gradient descent",
+  settings: "Experiment",
+  surface: "Surface",
+  surfaces: {
+    quadratic: "Quadratic",
+    valley: "Narrow valley",
+    saddle: "Saddle",
+    "two-minima": "Two minima",
+  } satisfies Record<Surface, string>,
+  x0: "Start x",
+  y0: "Start y",
+  lr: "Learning rate",
+  steps: "Steps",
+  seed: "Seed",
+  range: (min: number, max: number) => `${min} to ${max}`,
+  invalid: (min: number, max: number) => `Enter a number from ${min} to ${max}.`,
+  rule: "Update rule",
+
+  prediction: "Prediction",
+  ask: "What will these steps show?",
+  behaviours: {
+    shrinks: "The steps get smaller, without swinging",
+    "oscillates-shrinks": "It swings from side to side, and the steps get smaller",
+    cycles: "It keeps swinging by the same amount",
+    grows: "The steps get larger",
+    stationary: "It does not move",
+    undecided: "None of these is clear from these steps",
+  } satisfies Record<Behaviour, string>,
+  confidence: "Confidence, from 1 (a guess) to 5 (certain)",
+  record: "Record prediction",
+  recorded: (value: string, confidence: number) => `Recorded: ${value}. Confidence ${confidence}.`,
+  predictFirst: "Record a prediction to run this experiment.",
+  explore: "Explore without predictions",
+  exploreLocked: "Available after one predicted run.",
+  exploring: "Exploration: this run does not count as a prediction.",
+
+  controls: "Run",
+  run: "Run",
+  resume: "Resume",
+  pause: "Pause",
+  step: "Next step",
+  reset: "Reset",
+  cancel: "Cancel",
+  seek: "Step shown",
+  status: {
+    idle: "Not started",
+    initializing: "Starting",
+    ready: "Ready",
+    paused: "Paused",
+    running: "Running",
+    pausing: "Pausing",
+    seeking: "Going to a step",
+    cancelling: "Cancelling",
+    completed: "Completed",
+    stopped: "Stopped",
+    limited: "Stopped at a limit",
+    failed: "Stopped by an error",
+    interrupted: "Interrupted",
+    disposed: "Closed",
+  } satisfies Record<Status, string>,
+  errors: {
+    "not-finite": "The next value is too large for a float64. The last finite step is shown.",
+    "step-limit": "The limit of steps was reached. The result is partial.",
+    "time-limit": "The limit of computing time was reached. The result is partial.",
+    "worker-start": "The computation could not be started in this browser.",
+    "worker-lost":
+      "The computation did not answer and was replaced. The values in the charts and the table stay, but you cannot go back to another step, because the history of the run is lost. Press Reset to start again.",
+  } as Partial<Record<ErrorCode, string>>,
+  otherError: "The computation failed.",
+
+  result: "Result",
+  path: "Path",
+  loss: "Loss by step",
+  outside: (n: number) => `${n} steps lie outside the picture.`,
+  atStep: (step: number, of: number) => `Step ${step} of ${of} computed`,
+  metrics: {
+    x: "x",
+    y: "y",
+    loss: "Loss",
+    gx: "Slope in x",
+    gy: "Slope in y",
+    gradient: "Length of the gradient",
+    update: "Length of the last move",
+    step: "Step",
+    firstLoss: "Loss at the start",
+    behaviour: "Behaviour",
+    near: "Near",
+    hidden: "Hidden part",
+  } as Record<string, string>,
+  undefined: "not defined",
+  table: "Values of every step",
+  start: (loss: string, gradient: string) =>
+    `At the start the loss is ${loss} and the gradient has length ${gradient}.`,
+  summary: (step: number, from: string, loss: string, gradient: string, behaviour: string) =>
+    `In ${step} steps the loss went from ${from} to ${loss}. The gradient now has length ${gradient}. ${behaviour}.`,
+  near: {
+    minimum: "The last point is within 0.1 of a minimum.",
+    saddle: "The last point is within 0.1 of a saddle point, which is not a minimum.",
+  } as Record<string, string>,
+  hidden:
+    "The steps became small, but one part of the movement does not shrink with this learning rate. Try more steps.",
+  compare: (right: boolean) => (right ? "Your prediction agrees." : "Your prediction differs."),
+  computed: (id: string, version: string) =>
+    `Computed in this browser by ${id}, version ${version}.`,
+
+  files: "Files",
+  exportFile: "Export this experiment",
+  importFile: "Import an experiment (JSON, up to 1 MB)",
+  importFailed: (field: string) => `The file was not imported. Invalid: ${field}.`,
+  readOnly: (reason: string) => `The file can only be read: ${reason}.`,
+  imported: "Imported values. They are not verified until you run the experiment here.",
+  importedHidden: "Record your own prediction to see the imported values.",
+  confirmed: "The run in this browser gives the imported result.",
+  notConfirmed: "The run in this browser gives another result than the file.",
+};
+
+export type LabText = typeof ENGLISH;

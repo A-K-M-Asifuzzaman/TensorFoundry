@@ -11,6 +11,12 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.7",
 ]
+# Independent references for the published values. Only `pnpm test:reference` installs them.
+science = [
+    "numpy==2.5.5",
+    "scikit-learn==1.10.0",
+    "scipy==1.18.1",
+]
 
 [tool.uv]
 package = false
@@ -29,8 +35,10 @@ files = ["reference", "scripts"]
 mypy_path = "reference"
 
 [[tool.mypy.overrides]]
-# Used only by `scripts/test_reference.py --full`, which is run by hand.
-module = ["numpy", "scipy"]
+# Only `pnpm test:reference` installs these. Skipping them keeps the result of mypy the same whether
+# or not they are installed.
+module = ["numpy", "numpy.*", "scipy", "scipy.*", "sklearn", "sklearn.*"]
+follow_imports = "skip"
 ignore_missing_imports = true
 
 [tool.ruff]

@@ -3,12 +3,18 @@
 Python integers have no size limit, so every step is reduced modulo 2**32 in plain arithmetic.
 The state is a tuple that is replaced, not four fields that are changed in place. A slip made in
 one implementation is therefore unlikely to be repeated in the other.
+
+NOT FOR SECURITY. Anyone who sees a few values can compute all later ones. Never use this for
+passwords, recovery codes, session IDs, join codes, tokens or any other secret. Use the module
+`secrets` for those.
 """
 
 from collections.abc import Iterator
-from itertools import islice
+from itertools import batched, islice
+from typing import Self
 
 MOD = 2**32
+STREAMS = ("data", "init", "shuffle")
 
 type State = tuple[int, int, int, int]
 
@@ -50,3 +56,26 @@ class Rng:
     def uniform(self) -> float:
         """Return the next value divided by 2**32: at least 0 and always below 1."""
         return self.u32() / MOD
+
+    @classmethod
+    def from_state(cls, state: State) -> Self:
+        if len(state) != 4 or not all(type(w) is int and 0 <= w < MOD for w in state):
+            raise ValueError("a state is four whole numbers from 0 to 4294967295")
+        if not any(state):
+            raise ValueError("a state cannot be all zeros")
+        rng = cls(0)
+        rng._state = state
+        return rng
+
+    @property
+    def state(self) -> State:
+        return self._state
+
+
+def streams(seed: int) -> dict[str, Rng]:
+    """The independent streams of one experiment, each started by four outputs of splitmix32."""
+    words = batched(islice(splitmix32(seed), 4 * len(STREAMS)), 4, strict=True)
+    return {
+        name: Rng.from_state((a, b, c, d))
+        for name, (a, b, c, d) in zip(STREAMS, words, strict=True)
+    }

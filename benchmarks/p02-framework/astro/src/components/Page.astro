@@ -1,0 +1,22 @@
+---
+import "@benchmark/shared/style.css";
+import { Lesson } from "@benchmark/shared";
+import { LabIsland, LanguageToggle } from "./client";
+
+const { index } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Benchmark</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <Lesson index={index}>
+      <LanguageToggle client:load slot="toggle" />
+      <LabIsland client:load index={index} slot="lab" />
+    </Lesson>
+  </body>
+</html>

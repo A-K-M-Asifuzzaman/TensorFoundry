@@ -5,6 +5,7 @@ const address = "http://127.0.0.1:4173";
 export default defineConfig({
   testDir: "test",
   forbidOnly: true,
+  reporter: [["list"], ["../../scripts/skip_policy.ts"]],
   use: { baseURL: address },
   projects: [
     { name: "chromium", use: devices["Desktop Chrome"] },
