@@ -1,4 +1,23 @@
-/* Self-hosted SIL OFL 1.1 Bengali font subsets (loaded ONLY on Bangla pages and bilingual type specimens). */
+/* Self-hosted SIL OFL 1.1 Bengali font subsets + metric-adjusted fallbacks (F28).
+ * Loaded ONLY on Bangla pages and bilingual type specimens. */
+
+@font-face {
+  font-family: "Anek Bangla Fallback";
+  src: local("Kohinoor Bangla"), local("Bangla Sangam MN"), local("Noto Sans Bengali");
+  ascent-override: 98%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+  size-adjust: 100%;
+}
+
+@font-face {
+  font-family: "Noto Serif Bengali Fallback";
+  src: local("Bangla MN"), local("Kohinoor Bangla"), local("Noto Serif Bengali");
+  ascent-override: 102%;
+  descent-override: 34%;
+  line-gap-override: 0%;
+  size-adjust: 100%;
+}
 
 @font-face {
   font-family: "Anek Bangla";

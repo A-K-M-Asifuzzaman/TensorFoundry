@@ -2,8 +2,11 @@
  * Deterministic scientific number formatting, Bangla numeral localization,
  * nice axis tick computation, and gap-safe plotting helpers.
  *
- * Guarantee (P03 numerical acceptance): undefined, null, NaN and ±Infinity are
- * NEVER formatted or plotted as zero.
+ * Guarantees (P03 numerical acceptance & F20):
+ * - undefined, null, NaN and ±Infinity are NEVER formatted or plotted as zero.
+ * - Narrow ranges (e.g. 100000..100400) and tiny ranges (e.g. 0..5e-13) format distinct ticks.
+ * - Extreme magnitudes (±1e308) and large series (200,000+ points) never overflow or crash.
+ * - Logarithmic axes are NOT implemented in P03 (deferred to a future phase when required).
  */
 
 export type Locale = "en" | "bn";
@@ -27,6 +30,9 @@ export interface FormatNumberOptions {
 
 const MINUS_SIGN = "−"; // U+2212 typographic minus
 const MISSING_MARK = "—"; // U+2014 em dash for undefined/non-finite
+
+/** Maximum points plotted directly in SVG before uniform stride decimation keeps the DOM responsive. */
+export const MAX_PLOT_POINTS = 5000;
 
 /**
  * Formats a numeric value deterministically without relying on platform Intl quirks.
@@ -56,32 +62,49 @@ export function formatNumber(
     body = abs.toExponential(Math.min(digits, 6)).replace("e-", `e${MINUS_SIGN}`);
   } else {
     body = abs.toFixed(digits);
-    // Strip trailing fractional zeros when default precision is used and not fixed-width table?
-    // Keeping exact fixed decimals keeps tabular columns aligned cleanly.
   }
 
   const formatted = `${sign}${body}`;
   return options.asciiDigits ? formatted : toLocaleDigits(formatted, locale);
 }
 
-/** Compact formatting for chart axis tick labels (trims redundant trailing zeros). */
-export function formatTick(value: number, locale: Locale = "en"): string {
+/**
+ * Formats a chart axis tick label using step-aware precision so narrow ranges
+ * (e.g. 100000..100400 with step 100) and tiny ranges (0..5e-13) never repeat identical labels.
+ */
+export function formatTick(value: number, locale: Locale = "en", step?: number): string {
   if (!Number.isFinite(value)) return MISSING_MARK;
-  const normalized = Math.abs(value) < 1e-12 ? 0 : value;
+  const zeroCutoff = step && Number.isFinite(step) && step > 0 ? step * 1e-9 : 1e-300;
+  const normalized = Math.abs(value) < zeroCutoff ? 0 : value;
   const abs = Math.abs(normalized);
   const sign = normalized < 0 ? MINUS_SIGN : "";
+
+  if (abs === 0) return toLocaleDigits("0", locale);
+
+  // Use scientific notation for very large (>= 1e7) or very small (< 1e-3) magnitudes,
+  // preserving enough significant digits to distinguish adjacent ticks separated by `step`.
+  const needsSci = abs >= 1e7 || abs < 1e-3;
   let body: string;
-  if (abs === 0) {
-    body = "0";
-  } else if (abs >= 1e5 || abs < 1e-3) {
+  if (needsSci) {
+    let sigDigits = 2;
+    if (step && Number.isFinite(step) && step > 0) {
+      const magRatio = Math.floor(Math.log10(abs)) - Math.floor(Math.log10(step));
+      sigDigits = Math.max(1, Math.min(8, magRatio + 1));
+    }
     body = abs
-      .toExponential(2)
+      .toExponential(sigDigits)
       .replace(/\.?0+e/, "e")
       .replace("e+", "e")
       .replace("e-", `e${MINUS_SIGN}`);
   } else {
-    body = abs.toFixed(6).replace(/\.?0+$/, "");
+    let decimals = 4;
+    if (step && Number.isFinite(step) && step > 0) {
+      decimals = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step) + 1e-9)));
+    }
+    body = abs.toFixed(decimals);
+    if (decimals > 0) body = body.replace(/\.?0+$/, "");
   }
+
   return toLocaleDigits(`${sign}${body}`, locale);
 }
 
@@ -94,19 +117,22 @@ export interface AxisScale {
 
 function niceStep(rawStep: number): number {
   const exponent = Math.floor(Math.log10(rawStep));
-  const fraction = rawStep / 10 ** exponent;
+  const scale = 10 ** exponent;
+  if (!Number.isFinite(scale) || scale === 0) return rawStep;
+  const fraction = rawStep / scale;
   let niceFraction: number;
   if (fraction <= 1) niceFraction = 1;
   else if (fraction <= 2) niceFraction = 2;
   else if (fraction <= 2.5) niceFraction = 2.5;
   else if (fraction <= 5) niceFraction = 5;
   else niceFraction = 10;
-  return niceFraction * 10 ** exponent;
+  const result = niceFraction * scale;
+  return Number.isFinite(result) && result > 0 ? result : rawStep;
 }
 
 /**
  * Computes deterministic, evenly spaced "nice" axis ticks covering [domainMin, domainMax].
- * Rejects non-finite bounds rather than inventing a zero domain.
+ * Safely handles constant domains, tiny ranges, and extreme magnitudes (±1e308) without overflow.
  */
 export function computeAxisTicks(
   domainMin: number,
@@ -120,26 +146,46 @@ export function computeAxisTicks(
 
   if (lo === hi) {
     const pad = lo === 0 ? 1 : Math.abs(lo) * 0.25;
+    if (!Number.isFinite(pad) || !Number.isFinite(hi + pad) || !Number.isFinite(lo - pad)) {
+      return { min: lo, max: hi, step: 1, ticks: [lo] };
+    }
     lo -= pad;
     hi += pad;
   }
 
-  const rawStep = (hi - lo) / (count - 1);
+  // Compute span safely even when hi - lo would overflow float64 (e.g. -1e308 to +1e308)
+  const halfSpan = hi / 2 - lo / 2;
+  if (!Number.isFinite(halfSpan) || halfSpan <= 0) {
+    return { min: lo, max: hi, step: 1, ticks: [lo, 0, hi] };
+  }
+  const rawStep = (halfSpan / (count - 1)) * 2;
+  if (!Number.isFinite(rawStep) || rawStep <= 0) {
+    return { min: lo, max: hi, step: 1, ticks: [lo, hi] };
+  }
+
   const step = niceStep(rawStep);
-  const niceMin = Math.floor(lo / step + 1e-10) * step;
-  const niceMax = Math.ceil(hi / step - 1e-10) * step;
+  const rawMin = Math.floor(lo / step + 1e-10) * step;
+  const rawMax = Math.ceil(hi / step - 1e-10) * step;
+  const niceMin = Number.isFinite(rawMin) ? rawMin : lo;
+  const niceMax = Number.isFinite(rawMax) ? rawMax : hi;
+
+  const spanSteps = Math.round((niceMax / 2 - niceMin / 2) / (step / 2));
+  const totalSteps = Number.isFinite(spanSteps) && spanSteps > 0 ? Math.min(24, spanSteps) : 1;
 
   const ticks: number[] = [];
-  const totalSteps = Math.min(50, Math.round((niceMax - niceMin) / step));
   for (let i = 0; i <= totalSteps; i++) {
-    const raw = niceMin + i * step;
+    const raw = i === totalSteps ? niceMax : niceMin + i * step;
+    if (!Number.isFinite(raw)) continue;
     const clean = Math.abs(raw) < step * 1e-9 ? 0 : Number(raw.toPrecision(12));
-    ticks.push(clean);
+    if (ticks.length === 0 || ticks[ticks.length - 1] !== clean) {
+      ticks.push(clean);
+    }
   }
-  const actualMax = ticks[ticks.length - 1] ?? niceMax;
+  if (ticks.length === 0) return { min: lo, max: hi, step: 1, ticks: [lo, hi] };
+
   return {
     min: ticks[0] ?? niceMin,
-    max: actualMax,
+    max: ticks[ticks.length - 1] ?? niceMax,
     step,
     ticks,
   };
@@ -156,15 +202,34 @@ export interface PlottablePoint {
   readonly y: number;
 }
 
+/** Loop-based min/max over finite coordinates; never overflows the call stack on large series. */
+export function finiteExtent(values: readonly number[]): readonly [number, number] | null {
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v !== undefined && Number.isFinite(v)) {
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
 /**
  * Splits a series into contiguous finite segments so undefined/null/NaN/±Infinity values
  * create explicit visual gaps instead of ever being coerced or drawn as zero.
+ * Safely decimates series larger than `maxPoints` using a stride loop (never spreading arrays).
  */
-export function splitFiniteSegments(points: readonly DataPoint[]): PlottablePoint[][] {
+export function splitFiniteSegments(
+  points: readonly DataPoint[],
+  maxPoints = MAX_PLOT_POINTS,
+): PlottablePoint[][] {
   const segments: PlottablePoint[][] = [];
   let current: PlottablePoint[] = [];
+  const stride = points.length > maxPoints ? Math.ceil(points.length / maxPoints) : 1;
 
-  for (let index = 0; index < points.length; index++) {
+  for (let index = 0; index < points.length; index += stride) {
     const pt = points[index];
     if (
       pt !== undefined &&
@@ -176,6 +241,21 @@ export function splitFiniteSegments(points: readonly DataPoint[]): PlottablePoin
     } else if (current.length > 0) {
       segments.push(current);
       current = [];
+    }
+  }
+  // Ensure the final point is included when striding
+  if (stride > 1 && points.length > 1) {
+    const lastIdx = points.length - 1;
+    if (lastIdx % stride !== 0) {
+      const last = points[lastIdx];
+      if (
+        last !== undefined &&
+        Number.isFinite(last.x) &&
+        typeof last.y === "number" &&
+        Number.isFinite(last.y)
+      ) {
+        current.push({ index: lastIdx, x: last.x, y: last.y });
+      }
     }
   }
   if (current.length > 0) segments.push(current);

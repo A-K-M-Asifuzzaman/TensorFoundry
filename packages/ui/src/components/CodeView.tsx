@@ -9,13 +9,16 @@ export interface CodeViewProps {
   readonly activeLine?: number;
   readonly termLinks?: readonly TermLinkRule[];
   readonly activeTermId?: string | null;
-  readonly onTermSelect?: (termId: string | null) => void;
+  readonly pinnedTermId?: string | null;
+  readonly onTermHover?: (termId: string | null) => void;
+  readonly onTermPin?: (termId: string) => void;
+  readonly onTermClear?: () => void;
   readonly locale?: Locale;
 }
 
 /**
  * Read-only CSP-safe highlighted code view (no inline style attributes; resolves M01-F02).
- * Focus or hover on a linked term highlights matching equation terms and chart marks.
+ * Focus or hover previews linked terms across equation, code, and chart; click/Enter pins.
  */
 export function CodeView({
   title,
@@ -24,7 +27,10 @@ export function CodeView({
   activeLine,
   termLinks = [],
   activeTermId = null,
-  onTermSelect,
+  pinnedTermId = null,
+  onTermHover,
+  onTermPin,
+  onTermClear,
   locale = "en",
 }: CodeViewProps) {
   const t = STRINGS[locale];
@@ -57,6 +63,7 @@ export function CodeView({
                       if (tok.termId) {
                         const tid = tok.termId;
                         const highlighted = activeTermId === tid;
+                        const pinned = pinnedTermId === tid;
                         return (
                           <button
                             key={tokKey}
@@ -64,12 +71,15 @@ export function CodeView({
                             className={`tf-term-link ${cls ?? ""}`}
                             data-term-id={tid}
                             data-highlighted={highlighted ? "true" : "false"}
-                            aria-pressed={highlighted}
-                            onMouseEnter={() => onTermSelect?.(tid)}
-                            onMouseLeave={() => onTermSelect?.(null)}
-                            onFocus={() => onTermSelect?.(tid)}
-                            onBlur={() => onTermSelect?.(null)}
-                            onClick={() => onTermSelect?.(highlighted ? null : tid)}
+                            aria-pressed={pinned}
+                            onMouseEnter={() => onTermHover?.(tid)}
+                            onMouseLeave={() => onTermHover?.(null)}
+                            onFocus={() => onTermHover?.(tid)}
+                            onBlur={() => onTermHover?.(null)}
+                            onClick={() => (onTermPin ? onTermPin(tid) : onTermHover?.(tid))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") onTermClear?.();
+                            }}
                           >
                             {tok.text}
                           </button>

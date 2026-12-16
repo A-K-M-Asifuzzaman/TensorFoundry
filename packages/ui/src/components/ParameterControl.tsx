@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { type Locale, toLocaleDigits } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
 
@@ -42,6 +42,16 @@ export function ParameterControl({
 
   const [draft, setDraft] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const prevValueRef = useRef<number>(value);
+
+  // Clear stale draft and validation error whenever the controlled value changes externally (F18).
+  useEffect(() => {
+    if (!Object.is(prevValueRef.current, value)) {
+      prevValueRef.current = value;
+      setDraft(null);
+      setLocalError(null);
+    }
+  }, [value]);
 
   const errorMessage = forcedInvalidMessage ?? localError;
   const isInvalid = Boolean(errorMessage);
@@ -65,6 +75,7 @@ export function ParameterControl({
       return;
     }
     setLocalError(null);
+    prevValueRef.current = parsed;
     onChange(parsed);
   };
 
@@ -73,6 +84,7 @@ export function ParameterControl({
     if (Number.isFinite(parsed)) {
       setDraft(null);
       setLocalError(null);
+      prevValueRef.current = parsed;
       onChange(parsed);
     }
   };
@@ -80,6 +92,7 @@ export function ParameterControl({
   const handleReset = () => {
     setDraft(null);
     setLocalError(null);
+    prevValueRef.current = defaultValue;
     onChange(defaultValue);
   };
 
@@ -110,7 +123,7 @@ export function ParameterControl({
           id={sliderId}
           type="range"
           className="tf-param__slider"
-          aria-label={`${label} slider`}
+          aria-label={`${label} ${t.sliderSuffix}`}
           min={min}
           max={max}
           step={step}
@@ -144,7 +157,7 @@ export function ParameterControl({
           disabled={disabled || (value === defaultValue && !isInvalid)}
           onClick={handleReset}
         >
-          {t.resetDefault}
+          {t.resetParameter}
         </button>
       </div>
       {isInvalid && errorMessage ? (

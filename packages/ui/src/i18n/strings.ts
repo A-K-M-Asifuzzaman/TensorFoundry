@@ -3,18 +3,20 @@ import type { Locale } from "../format/numbers.ts";
 export interface UiStrings {
   readonly skipToMain: string;
   readonly workingNameNote: string;
+  readonly devSpecimenBadge: string;
   readonly navStatus: string;
   readonly navSpecimen: string;
   readonly navWorkspace: string;
   readonly switchLanguageLabel: string;
   readonly switchLanguageHrefSuffix: string;
+  readonly themeGroupLabel: string;
   readonly themeLight: string;
   readonly themeDark: string;
-  readonly themeToggleAria: string;
   readonly provenanceComputed: string;
   readonly provenancePrecomputed: string;
   readonly provenanceIllustrative: string;
   readonly predictionEyebrow: string;
+  readonly predictionInputMode: string;
   readonly predictionChoose: string;
   readonly predictionDraw: string;
   readonly predictionType: string;
@@ -24,13 +26,15 @@ export interface UiStrings {
   readonly predictionEdit: string;
   readonly predictionRecordedPrefix: string;
   readonly predictionDrawHelp: string;
-  readonly resetDefault: string;
+  readonly sliderSuffix: string;
+  readonly resetParameter: string;
+  readonly resetExperiment: string;
+  readonly runControlsLabel: string;
   readonly run: string;
   readonly pause: string;
   readonly stop: string;
   readonly step: string;
   readonly back: string;
-  readonly reset: string;
   readonly seed: string;
   readonly stepOf: (step: number, total: number) => string;
   readonly computingNotice: string;
@@ -38,7 +42,7 @@ export interface UiStrings {
   readonly viewChart: string;
   readonly viewTable: string;
   readonly exportCsv: string;
-  readonly exportSvg: string;
+  readonly chartLegend: string;
   readonly stateTree: string;
   readonly stateTable: string;
   readonly copyJson: string;
@@ -62,51 +66,59 @@ export interface UiStrings {
   readonly greyscaleToggle: string;
   readonly legendPrediction: string;
   readonly legendResult: string;
-  readonly legendMaxDiff: string;
+  readonly legendMaxDiffAtDrawn: string;
   readonly continueWithoutPython: string;
+  readonly pathStatusExampleDone: string;
+  readonly pathStatusCurrent: string;
+  readonly pathStatusUpcoming: string;
 }
 
 export const STRINGS: Record<Locale, UiStrings> = {
   en: {
     skipToMain: "Skip to main content",
     workingNameNote: "Temporary working name",
+    devSpecimenBadge: "Development specimen",
     navStatus: "Status",
     navSpecimen: "Design system",
     navWorkspace: "Workspace specimen",
     switchLanguageLabel: "বাংলা",
     switchLanguageHrefSuffix: "bn",
-    themeLight: "Light theme",
-    themeDark: "Dark theme",
-    themeToggleAria: "Switch colour theme",
+    themeGroupLabel: "Colour theme",
+    themeLight: "Light",
+    themeDark: "Dark",
     provenanceComputed: "Computed",
     provenancePrecomputed: "Precomputed",
     provenanceIllustrative: "Illustrative",
     predictionEyebrow: "Prediction ink",
+    predictionInputMode: "Prediction input mode",
     predictionChoose: "Choose",
     predictionDraw: "Draw",
     predictionType: "Type",
     predictionConfidence: "Confidence (1 guess to 5 certain)",
     predictionDontKnow: "I don't know yet",
-    predictionSubmit: "Compare with my prediction",
+    predictionSubmit: "Save prediction",
     predictionEdit: "Edit prediction",
-    predictionRecordedPrefix: "Prediction recorded:",
+    predictionRecordedPrefix: "Prediction saved:",
     predictionDrawHelp:
-      "Drag on the grid or adjust the numeric point inputs below to sketch your predicted loss curve.",
-    resetDefault: "Reset",
+      "Click or drag on the plot area, or enter values in the step fields below (leave a field blank to omit that step).",
+    sliderSuffix: "slider",
+    resetParameter: "Reset parameter",
+    resetExperiment: "Reset experiment",
+    runControlsLabel: "Run controls",
     run: "Run",
     pause: "Pause",
     stop: "Stop",
     step: "Next step",
     back: "Back",
-    reset: "Reset",
     seed: "Seed",
     stepOf: (step, total) => `Step ${step} / ${total}`,
     computingNotice: "Computing steps…",
-    limitReachedNotice: "Step limit reached. Reset or adjust parameters to run again.",
+    limitReachedNotice:
+      "Planned steps completed. Reset the experiment or change a parameter to run again.",
     viewChart: "Chart view",
     viewTable: "Table view",
     exportCsv: "Export CSV",
-    exportSvg: "Export SVG",
+    chartLegend: "Chart legend",
     stateTree: "Tree",
     stateTable: "Table",
     copyJson: "Copy JSON",
@@ -124,55 +136,62 @@ export const STRINGS: Record<Locale, UiStrings> = {
     conceptPath: "Concept path",
     guidance: "Guidance",
     openConceptPath: "Concept path",
-    closeConceptPath: "Close",
-    toggleConceptPath: "Toggle concept path",
-    toggleGuidance: "Toggle guidance",
-    greyscaleToggle: "Greyscale check",
-    legendPrediction: "Your prediction (ochre, dashed)",
+    closeConceptPath: "Close concept path",
+    toggleConceptPath: "Concept path",
+    toggleGuidance: "Guidance",
+    greyscaleToggle: "Greyscale",
+    legendPrediction: "Your drawn prediction (ochre, dashed)",
     legendResult: "Trajectory (blue, solid)",
-    legendMaxDiff: "Largest difference",
+    legendMaxDiffAtDrawn: "Largest difference at drawn steps",
     continueWithoutPython: "Continue without Python",
+    pathStatusExampleDone: "Illustrative prior lesson",
+    pathStatusCurrent: "Current specimen",
+    pathStatusUpcoming: "Illustrative next lesson",
   },
   bn: {
     skipToMain: "মূল অংশে যান",
     workingNameNote: "অস্থায়ী কাজের নাম",
+    devSpecimenBadge: "উন্নয়নকালীন নমুনা",
     navStatus: "অবস্থা",
     navSpecimen: "ডিজাইন সিস্টেম",
     navWorkspace: "ওয়ার্কস্পেস নমুনা",
     switchLanguageLabel: "English",
     switchLanguageHrefSuffix: "en",
-    themeLight: "আলোক থিম",
-    themeDark: "অন্ধকার থিম",
-    themeToggleAria: "রঙের থিম পরিবর্তন করুন",
+    themeGroupLabel: "রঙের থিম",
+    themeLight: "আলোক",
+    themeDark: "অন্ধকার",
     provenanceComputed: "হিসাবকৃত",
     provenancePrecomputed: "পূর্ব-হিসাবকৃত",
     provenanceIllustrative: "চিত্রিত উদাহরণ",
     predictionEyebrow: "অনুমানের কালি",
+    predictionInputMode: "অনুমানের ধরন",
     predictionChoose: "বেছে নিন",
     predictionDraw: "আঁকুন",
     predictionType: "লিখুন",
     predictionConfidence: "আত্মবিশ্বাস (১ অনুমান থেকে ৫ নিশ্চিত)",
     predictionDontKnow: "এখনো নিশ্চিত নই",
-    predictionSubmit: "আমার অনুমানের সাথে তুলনা করুন",
+    predictionSubmit: "অনুমান সংরক্ষণ করুন",
     predictionEdit: "অনুমান বদলান",
     predictionRecordedPrefix: "অনুমান সংরক্ষিত:",
     predictionDrawHelp:
-      "গ্রিডে টেনে আঁকুন অথবা নিচের সংখ্যা-ঘর ব্যবহার করে আপনার অনুমিত ক্ষতির রেখা নির্ধারণ করুন।",
-    resetDefault: "পূর্বাবস্থা",
+      "গ্রাফের ভেতরে ক্লিক বা টেনে আঁকুন, অথবা নিচের সংখ্যা-ঘর ব্যবহার করুন (কোনো ধাপ বাদ দিতে ঘর খালি রাখুন)।",
+    sliderSuffix: "স্লাইডার",
+    resetParameter: "প্যারামিটার পূর্বাবস্থায় নিন",
+    resetExperiment: "পরীক্ষা পুনরায় শুরু",
+    runControlsLabel: "নিয়ন্ত্রণ বার",
     run: "চালান",
     pause: "থামান",
     stop: "বন্ধ করুন",
     step: "পরবর্তী ধাপ",
     back: "আগের ধাপ",
-    reset: "পুনরায় শুরু",
     seed: "বীজ",
     stepOf: (step, total) => `ধাপ ${step} / ${total}`,
     computingNotice: "ধাপ হিসাব চলছে…",
-    limitReachedNotice: "ধাপের সীমা পূর্ণ হয়েছে। আবার চালাতে পুনরায় শুরু করুন।",
+    limitReachedNotice: "নির্ধারিত ধাপ সম্পন্ন হয়েছে। আবার চালাতে পরীক্ষা পুনরায় শুরু করুন।",
     viewChart: "চার্ট দৃশ্য",
     viewTable: "সারণি দৃশ্য",
     exportCsv: "CSV রপ্তানি",
-    exportSvg: "SVG রপ্তানি",
+    chartLegend: "চার্ট পরিচিতি",
     stateTree: "তালিকা",
     stateTable: "সারণি",
     copyJson: "JSON কপি",
@@ -190,13 +209,16 @@ export const STRINGS: Record<Locale, UiStrings> = {
     conceptPath: "ধারণার ধাপক্রম",
     guidance: "নির্দেশনা",
     openConceptPath: "ধারণার ধাপক্রম",
-    closeConceptPath: "বন্ধ করুন",
-    toggleConceptPath: "ধাপক্রম দেখান বা লুকান",
-    toggleGuidance: "নির্দেশনা দেখান বা লুকান",
-    greyscaleToggle: "সাদা-কালো যাচাই",
-    legendPrediction: "আপনার অনুমান (গেরুয়া, ড্যাশ রেখা)",
+    closeConceptPath: "ধাপক্রম বন্ধ করুন",
+    toggleConceptPath: "ধাপক্রম",
+    toggleGuidance: "নির্দেশনা",
+    greyscaleToggle: "সাদা-কালো",
+    legendPrediction: "আপনার আঁকা অনুমান (গেরুয়া, ড্যাশ রেখা)",
     legendResult: "গতিপথ (নীল, অখণ্ড রেখা)",
-    legendMaxDiff: "সর্বোচ্চ পার্থক্য",
+    legendMaxDiffAtDrawn: "আঁকা ধাপগুলোতে সর্বোচ্চ পার্থক্য",
     continueWithoutPython: "পাইথন ছাড়াই এগিয়ে যান",
+    pathStatusExampleDone: "চিত্রিত পূর্ববর্তী পাঠ",
+    pathStatusCurrent: "বর্তমান নমুনা",
+    pathStatusUpcoming: "চিত্রিত পরবর্তী পাঠ",
   },
 };

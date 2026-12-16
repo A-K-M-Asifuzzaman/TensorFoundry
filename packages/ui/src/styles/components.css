@@ -1,4 +1,4 @@
-/* Component styles — zero inline style attributes, strict spacing/radius/layer tokens */
+/* Component styles — zero inline style attributes, rule-separated instrument surfaces (F32) */
 
 /* ── Controls & Buttons ─────────────────────────────────────────────── */
 .tf-btn {
@@ -8,7 +8,7 @@
   gap: var(--tf-space-2);
   min-height: 36px;
   min-width: 36px;
-  padding: var(--tf-space-2) var(--tf-space-3);
+  padding: var(--tf-space-1) var(--tf-space-3);
   border: 1px solid var(--tf-rule);
   border-radius: var(--tf-radius-control);
   background-color: var(--tf-panel);
@@ -20,6 +20,14 @@
   cursor: pointer;
   text-decoration: none;
   transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
+}
+
+.tf-btn--compact {
+  min-height: 32px;
+  min-width: 32px;
+  padding: var(--tf-space-1) var(--tf-space-2);
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
 }
 
 .tf-btn--touch {
@@ -69,9 +77,23 @@
 }
 
 .tf-fieldset-reset {
+  position: relative;
   margin: 0;
   padding: 0;
   border: 0;
+  min-width: 0;
+}
+
+/* Segmented control group for quiet header & preset actions (F29, F32) */
+.tf-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-1);
+}
+
+.tf-segmented__btn {
+  min-height: 32px;
 }
 
 .tf-disabled-reason {
@@ -115,16 +137,19 @@
   color: var(--tf-prediction);
 }
 
-/* ── Prediction Gate ────────────────────────────────────────────────── */
+/* ── Prediction Gate (rule-separated instrument panel, ochre leading bar) ── */
 .tf-gate {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--tf-space-4);
+  gap: var(--tf-space-3);
   padding: var(--tf-space-4);
   background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
+  border-top: 1px solid var(--tf-rule-subtle);
+  border-bottom: 1px solid var(--tf-rule);
   border-inline-start: 3px solid var(--tf-prediction);
   border-radius: var(--tf-radius-surface);
+  min-width: 0;
 }
 
 .tf-gate__header {
@@ -136,6 +161,7 @@
 }
 
 .tf-gate__eyebrow {
+  display: block;
   font-size: var(--tf-text-chart);
   line-height: var(--tf-leading-chart);
   font-weight: 600;
@@ -145,16 +171,18 @@
 .tf-gate__modes {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--tf-space-2);
+  gap: var(--tf-space-1);
 }
 
 .tf-radio-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--tf-space-2);
   margin: 0;
   padding: 0;
   border: 0;
+  min-width: 0;
 }
 
 .tf-radio-item {
@@ -181,7 +209,8 @@
   font-weight: 600;
 }
 
-.tf-radio-item input[type="radio"] {
+.tf-radio-item input[type="radio"],
+.tf-radio-item input[type="checkbox"] {
   margin-top: 3px;
   width: 18px;
   height: 18px;
@@ -192,7 +221,8 @@
 .tf-draw-pad {
   display: flex;
   flex-direction: column;
-  gap: var(--tf-space-3);
+  gap: var(--tf-space-2);
+  min-width: 0;
 }
 
 .tf-draw-svg {
@@ -208,7 +238,7 @@
 
 .tf-draw-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
   gap: var(--tf-space-2);
 }
 
@@ -217,11 +247,13 @@
   flex-direction: column;
   gap: var(--tf-space-1);
   font-size: var(--tf-text-chart);
+  min-width: 0;
 }
 
 .tf-input,
 .tf-select {
   min-height: 36px;
+  max-width: 100%;
   padding: var(--tf-space-1) var(--tf-space-2);
   border: 1px solid var(--tf-rule);
   border-radius: var(--tf-radius-control);
@@ -285,17 +317,20 @@
 
 /* ── Parameter Control ──────────────────────────────────────────────── */
 .tf-param {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--tf-space-2);
-  padding: var(--tf-space-3);
-  background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
-  border-radius: var(--tf-radius-surface);
+  padding: var(--tf-space-3) 0;
+  border-top: 1px solid var(--tf-rule-subtle);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  min-width: 0;
 }
 
 .tf-param[data-invalid="true"] {
   border-color: var(--tf-error);
+  padding: var(--tf-space-3);
+  background-color: var(--tf-error-surface);
 }
 
 .tf-param[data-disabled="true"] {
@@ -328,8 +363,8 @@
 }
 
 .tf-param__slider {
-  flex: 1 1 120px;
-  min-width: 100px;
+  flex: 1 1 110px;
+  min-width: 80px;
   min-height: 28px;
   accent-color: var(--tf-computed);
 }
@@ -341,7 +376,7 @@
 }
 
 .tf-param__number {
-  width: 96px;
+  width: 88px;
 }
 
 .tf-param__unit {
@@ -360,17 +395,27 @@
   font-weight: 600;
 }
 
+.tf-preset-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-3) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
 /* ── Run Bar ────────────────────────────────────────────────────────── */
 .tf-runbar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--tf-space-2);
-  padding: var(--tf-space-3);
+  padding: var(--tf-space-3) var(--tf-space-4);
   background-color: var(--tf-panel);
-  border-top: 1px solid var(--tf-rule);
   border-bottom: 1px solid var(--tf-rule);
+  min-width: 0;
 }
 
 .tf-runbar__controls {
@@ -395,7 +440,7 @@
 }
 
 .tf-runbar__seed-input {
-  width: 88px;
+  width: 80px;
 }
 
 .tf-runbar__step {
@@ -434,13 +479,15 @@
   border: 1px solid var(--tf-prediction);
 }
 
-/* ── Chart Frame & SVG Instrument ───────────────────────────────────── */
+/* ── Chart Frame & Pixel-True SVG Instrument (F10) ──────────────────── */
 .tf-chart-frame {
+  position: relative;
   display: flex;
   flex-direction: column;
   background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
+  border-bottom: 1px solid var(--tf-rule);
   border-radius: var(--tf-radius-surface);
+  min-width: 0;
 }
 
 .tf-chart-frame__header {
@@ -458,16 +505,32 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--tf-space-2);
+  min-width: 0;
 }
 
 .tf-chart-frame__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--tf-space-2);
+  gap: var(--tf-space-1);
+}
+
+.tf-chart-frame__prediction-note {
+  margin: 0;
+  padding: var(--tf-space-2) var(--tf-space-4);
+  background-color: var(--tf-prediction-surface);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
 }
 
 .tf-chart-frame__body {
   padding: var(--tf-space-3) var(--tf-space-4);
+  min-width: 0;
+}
+
+.tf-chart-frame__plot {
+  width: 100%;
+  min-width: 0;
 }
 
 .tf-chart-frame__summary {
@@ -479,10 +542,10 @@
   color: var(--tf-ink-muted);
 }
 
+/* Pixel-true SVG: width and height match viewBox 1:1 so 13px text stays 13 CSS px everywhere (F10). */
 .tf-chart-svg {
   display: block;
-  width: 100%;
-  height: auto;
+  max-width: 100%;
   overflow: visible;
 }
 
@@ -515,7 +578,6 @@
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: d var(--tf-motion-step) var(--tf-ease-standard);
 }
 
 .tf-line-prediction {
@@ -545,6 +607,13 @@
   stroke-width: 2;
 }
 
+.tf-step-link-eta,
+.tf-step-link-grad {
+  stroke: var(--tf-rule);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+
 .tf-diff-bracket {
   fill: none;
   stroke: var(--tf-ink);
@@ -567,7 +636,7 @@
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--tf-space-4);
+  gap: var(--tf-space-3);
   margin: var(--tf-space-2) 0 0;
   font-size: var(--tf-text-chart);
   line-height: var(--tf-leading-chart);
@@ -580,14 +649,15 @@
   color: var(--tf-ink);
 }
 
-/* Linked highlight across MathML, Code, and Chart */
+/* Linked highlight across MathML, Code, and Chart (F14) */
 .tf-term-link {
-  padding: 1px 4px;
+  padding: 2px 6px;
   border-radius: var(--tf-radius-control);
-  border: 1px solid transparent;
+  border: 1px solid var(--tf-rule-subtle);
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: var(--tf-text-chart);
   cursor: pointer;
   transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
 }
@@ -604,6 +674,8 @@
   border: 0;
   border-bottom: 1px dotted var(--tf-computed);
   border-radius: 2px;
+  font-family: var(--tf-font-mono);
+  font-size: inherit;
 }
 
 .tf-code .tf-term-link:hover,
@@ -614,13 +686,14 @@
 }
 
 .tf-chart-linked[data-highlighted="true"] {
+  stroke: var(--tf-computed);
   stroke-width: 3.5;
-  filter: none;
 }
 
 /* ── Tables (Chart Table View, State Inspector, Comparison) ─────────── */
 .tf-table-scroll {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -656,12 +729,14 @@
   border-inline-start: 3px solid var(--tf-prediction);
 }
 
-/* ── State Inspector ────────────────────────────────────────────────── */
+/* ── State Inspector (rule-separated, no redundant outer box) ───────── */
 .tf-inspector {
+  position: relative;
   display: flex;
   flex-direction: column;
   background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  min-width: 0;
 }
 
 .tf-inspector__header {
@@ -670,14 +745,14 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--tf-space-2);
-  padding: var(--tf-space-2) var(--tf-space-3);
+  padding: var(--tf-space-2) var(--tf-space-4);
   border-bottom: 1px solid var(--tf-rule-subtle);
 }
 
 .tf-inspector__tree {
   list-style: none;
   margin: 0;
-  padding: var(--tf-space-2) var(--tf-space-3);
+  padding: var(--tf-space-2) var(--tf-space-4);
   font-family: var(--tf-font-mono);
   font-size: var(--tf-text-chart);
   line-height: 1.6;
@@ -705,12 +780,15 @@
   font-weight: 600;
 }
 
-/* ── Code View (CSP-safe class highlighting) ────────────────────────── */
+/* ── Code View (CSP-safe class highlighting, explicit JetBrains Mono — F12) ── */
 .tf-code {
+  position: relative;
   display: flex;
   flex-direction: column;
   background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
+  border-top: 1px solid var(--tf-rule-subtle);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  min-width: 0;
 }
 
 .tf-code__header {
@@ -726,11 +804,14 @@
 }
 
 .tf-code__scroll {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   padding: var(--tf-space-2) 0;
 }
 
-.tf-code__pre {
+.tf-code__pre,
+.tf-code__pre code {
   margin: 0;
   font-family: var(--tf-font-mono);
   font-size: 0.875rem;
@@ -789,22 +870,30 @@
 
 /* ── MathML Formula ─────────────────────────────────────────────────── */
 .tf-math {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--tf-space-2);
   padding: var(--tf-space-3);
   background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
+  border-top: 1px solid var(--tf-rule-subtle);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  min-width: 0;
 }
 
 .tf-math__scroll {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   padding: var(--tf-space-1) 0;
 }
 
 .tf-math__expr {
+  font-family: var(--tf-font-math);
   font-size: 1.125rem;
   line-height: 1.6;
+  width: max-content;
+  min-width: 100%;
 }
 
 .tf-math__footer {
@@ -816,6 +905,12 @@
   border-top: 1px solid var(--tf-rule-subtle);
   padding-top: var(--tf-space-2);
   font-size: var(--tf-text-chart);
+}
+
+.tf-math__latex {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 140px;
 }
 
 .tf-math-term {
@@ -831,12 +926,15 @@
 
 /* ── Hint Ladder ────────────────────────────────────────────────────── */
 .tf-hints {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--tf-space-3);
   padding: var(--tf-space-3);
   background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
+  border-top: 1px solid var(--tf-rule-subtle);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  min-width: 0;
 }
 
 .tf-hints__header {
@@ -875,12 +973,15 @@
 
 /* ── Comparison Table ───────────────────────────────────────────────── */
 .tf-compare {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--tf-space-2);
   background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
+  border-top: 1px solid var(--tf-rule-subtle);
+  border-bottom: 1px solid var(--tf-rule-subtle);
   padding: var(--tf-space-3);
+  min-width: 0;
 }
 
 .tf-compare__toggle {
@@ -889,16 +990,19 @@
 
 /* ── Notice & Platform States ───────────────────────────────────────── */
 .tf-notice {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--tf-space-3);
   padding: var(--tf-space-3) var(--tf-space-4);
-  border: 1px solid var(--tf-rule);
-  border-inline-start-width: 4px;
+  border-top: 1px solid var(--tf-rule-subtle);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  border-inline-start: 4px solid var(--tf-rule);
   border-radius: var(--tf-radius-surface);
   background-color: var(--tf-panel);
+  min-width: 0;
 }
 
 .tf-notice--info {
@@ -931,6 +1035,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--tf-space-1);
+  min-width: 0;
 }
 
 .tf-notice__title {
@@ -961,23 +1066,37 @@
   gap: var(--tf-space-2);
 }
 
-/* ── Floating Menu / Dialog (ONLY elements permitted a shadow) ──────── */
-.tf-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--tf-z-dialog);
-  background-color: rgba(16, 23, 29, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--tf-space-4);
+/* ── Native Modal Drawer Dialog (ONLY floating layer with shadow — F08) ── */
+.tf-drawer-dialog {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-inline-end: 1px solid var(--tf-rule);
+  background-color: var(--tf-panel);
+  color: var(--tf-ink);
+  width: min(300px, 85vw);
+  max-width: 85vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  box-shadow: var(--tf-shadow-floating);
 }
 
-.tf-dialog {
-  width: min(480px, 100%);
-  padding: var(--tf-space-5);
-  background-color: var(--tf-panel);
-  border: 1px solid var(--tf-rule);
-  border-radius: var(--tf-radius-control);
-  box-shadow: var(--tf-shadow-floating);
+.tf-drawer-dialog::backdrop {
+  background-color: rgba(16, 23, 29, 0.5);
+}
+
+.tf-drawer-dialog__inner {
+  padding: var(--tf-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+}
+
+.tf-drawer-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+  padding-bottom: var(--tf-space-2);
+  border-bottom: 1px solid var(--tf-rule-subtle);
 }

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Locale } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
 import type { ThemeName } from "../tokens/tokens.ts";
@@ -6,7 +6,7 @@ import type { ThemeName } from "../tokens/tokens.ts";
 export interface ConceptStep {
   readonly id: string;
   readonly label: string;
-  readonly status: "done" | "current" | "next";
+  readonly status: "example-prior" | "current" | "example-next";
 }
 
 export interface WorkspaceShellProps {
@@ -18,6 +18,8 @@ export interface WorkspaceShellProps {
   readonly statusHref: string;
   readonly conceptSteps: readonly ConceptStep[];
   readonly visual: ReactNode;
+  readonly runBar: ReactNode;
+  readonly prediction: ReactNode;
   readonly controls: ReactNode;
   readonly guidance: ReactNode;
 }
@@ -58,34 +60,65 @@ function writePrefs(patch: Partial<StoredPrefs>): void {
   }
 }
 
-export function useTheme(): readonly [ThemeName, () => void] {
-  const [theme, setTheme] = useState<ThemeName>("light");
+export function useTheme(): readonly [ThemeName, (next: ThemeName) => void] {
+  const [theme, setThemeState] = useState<ThemeName>("light");
 
   useEffect(() => {
     const prefs = readPrefs();
     const initial: ThemeName =
       prefs.theme ??
       (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    setTheme(initial);
+    setThemeState(initial);
     document.documentElement.dataset.theme = initial;
   }, []);
 
-  const toggle = () => {
-    setTheme((prev) => {
-      const next: ThemeName = prev === "light" ? "dark" : "light";
-      document.documentElement.dataset.theme = next;
-      writePrefs({ theme: next });
-      return next;
-    });
+  const setTheme = (next: ThemeName) => {
+    setThemeState(next);
+    document.documentElement.dataset.theme = next;
+    writePrefs({ theme: next });
   };
 
-  return [theme, toggle] as const;
+  return [theme, setTheme] as const;
+}
+
+/** Explicit two-option segmented theme switcher so label and aria-pressed never contradict (F29). */
+export function ThemeSwitcher({
+  locale,
+  theme,
+  onSelect,
+}: {
+  readonly locale: Locale;
+  readonly theme: ThemeName;
+  readonly onSelect: (next: ThemeName) => void;
+}) {
+  const t = STRINGS[locale];
+  return (
+    <fieldset className="tf-segmented tf-fieldset-reset">
+      <legend className="tf-sr-only">{t.themeGroupLabel}</legend>
+      <button
+        type="button"
+        className={`tf-btn tf-btn--compact tf-segmented__btn ${theme === "light" ? "tf-btn--selected" : ""}`}
+        aria-pressed={theme === "light"}
+        onClick={() => onSelect("light")}
+      >
+        {t.themeLight}
+      </button>
+      <button
+        type="button"
+        className={`tf-btn tf-btn--compact tf-segmented__btn ${theme === "dark" ? "tf-btn--selected" : ""}`}
+        aria-pressed={theme === "dark"}
+        onClick={() => onSelect("dark")}
+      >
+        {t.themeDark}
+      </button>
+    </fieldset>
+  );
 }
 
 const STATUS_MARK: Record<ConceptStep["status"], string> = {
-  done: "✓",
+  "example-prior": "·",
   current: "▸",
-  next: "○",
+  "example-next": "○",
 };
 
 export function WorkspaceShell({
@@ -97,14 +130,20 @@ export function WorkspaceShell({
   statusHref,
   conceptSteps,
   visual,
+  runBar,
+  prediction,
   controls,
   guidance,
 }: WorkspaceShellProps) {
   const t = STRINGS[locale];
-  const [theme, toggleTheme] = useTheme();
+  const [theme, setTheme] = useTheme();
   const [pathCollapsed, setPathCollapsed] = useState(false);
   const [guidanceCollapsed, setGuidanceCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const prefs = readPrefs();
@@ -112,13 +151,17 @@ export function WorkspaceShell({
     if (prefs.guidanceCollapsed !== undefined) setGuidanceCollapsed(prefs.guidanceCollapsed);
   }, []);
 
+  // Native <dialog>.showModal() traps focus, blocks covered page, handles Escape, and restores focus (F08)
   useEffect(() => {
-    if (!drawerOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrawerOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const dlg = dialogRef.current;
+    if (!dlg) return;
+    if (drawerOpen) {
+      if (!dlg.open) dlg.showModal();
+      closeBtnRef.current?.focus();
+    } else if (dlg.open) {
+      dlg.close();
+      triggerRef.current?.focus();
+    }
   }, [drawerOpen]);
 
   const togglePath = () => {
@@ -137,9 +180,19 @@ export function WorkspaceShell({
     });
   };
 
-  const pathNav = (
+  const statusText = (s: ConceptStep["status"]) =>
+    s === "example-prior"
+      ? t.pathStatusExampleDone
+      : s === "current"
+        ? t.pathStatusCurrent
+        : t.pathStatusUpcoming;
+
+  const renderPathNav = (showHeading: boolean) => (
     <nav aria-label={t.conceptPath}>
-      <h2 className="tf-subheading">{t.conceptPath}</h2>
+      <div className="tf-path-header">
+        {showHeading ? <h2 className="tf-subheading">{t.conceptPath}</h2> : null}
+        <span className="tf-badge tf-badge--illustrative">{t.provenanceIllustrative}</span>
+      </div>
       <ol className="tf-path-list">
         {conceptSteps.map((step) => (
           <li
@@ -149,7 +202,10 @@ export function WorkspaceShell({
             aria-current={step.status === "current" ? "step" : undefined}
           >
             <span aria-hidden="true">{STATUS_MARK[step.status]}</span>
-            <span>{step.label}</span>
+            <span>
+              {step.label}
+              <span className="tf-sr-only"> ({statusText(step.status)})</span>
+            </span>
           </li>
         ))}
       </ol>
@@ -157,16 +213,18 @@ export function WorkspaceShell({
   );
 
   return (
-    <div className="tf-workspace">
+    <div className="tf-workspace tf-workspace--lab">
       <a className="tf-skip-link" href="#workspace-main">
         {t.skipToMain}
       </a>
       <header className="tf-workspace__bar">
         <div className="tf-workspace__title-row">
           <button
+            ref={triggerRef}
             type="button"
-            className="tf-btn tf-btn--touch tf-workspace__drawer-trigger"
+            className="tf-btn tf-btn--compact tf-workspace__drawer-trigger"
             aria-expanded={drawerOpen}
+            aria-controls="concept-path-dialog"
             onClick={() => setDrawerOpen(true)}
           >
             {t.openConceptPath}
@@ -177,38 +235,37 @@ export function WorkspaceShell({
           <span className="tf-muted" aria-hidden="true">
             /
           </span>
-          <h1 className="tf-title">{title}</h1>
+          <h1 className="tf-workspace__heading">{title}</h1>
+          <span className="tf-badge tf-badge--precomputed">{t.devSpecimenBadge}</span>
         </div>
         <div className="tf-topbar__nav">
-          <button
-            type="button"
-            className="tf-btn tf-workspace__collapse-path"
-            aria-pressed={pathCollapsed}
-            onClick={togglePath}
-          >
-            {t.toggleConceptPath}
-          </button>
-          <button
-            type="button"
-            className="tf-btn tf-workspace__collapse-guidance"
-            aria-pressed={guidanceCollapsed}
-            onClick={toggleGuidance}
-          >
-            {t.toggleGuidance}
-          </button>
-          <a className="tf-btn" href={designSystemHref}>
+          <fieldset className="tf-segmented tf-fieldset-reset tf-workspace__panel-toggles">
+            <legend className="tf-sr-only">
+              {locale === "bn" ? "প্যানেল দেখান বা লুকান" : "Toggle side panels"}
+            </legend>
+            <button
+              type="button"
+              className={`tf-btn tf-btn--compact tf-segmented__btn ${!pathCollapsed ? "tf-btn--selected" : ""}`}
+              aria-pressed={!pathCollapsed}
+              onClick={togglePath}
+            >
+              {t.toggleConceptPath}
+            </button>
+            <button
+              type="button"
+              className={`tf-btn tf-btn--compact tf-segmented__btn ${!guidanceCollapsed ? "tf-btn--selected" : ""}`}
+              aria-pressed={!guidanceCollapsed}
+              onClick={toggleGuidance}
+            >
+              {t.toggleGuidance}
+            </button>
+          </fieldset>
+          <a className="tf-btn tf-btn--compact" href={designSystemHref}>
             {t.navSpecimen}
           </a>
-          <button
-            type="button"
-            className="tf-btn tf-btn--touch"
-            aria-pressed={theme === "dark"}
-            onClick={toggleTheme}
-          >
-            {theme === "light" ? t.themeDark : t.themeLight}
-          </button>
+          <ThemeSwitcher locale={locale} theme={theme} onSelect={setTheme} />
           <a
-            className="tf-btn tf-btn--touch"
+            className="tf-btn tf-btn--compact"
             href={switchLanguageHref}
             hrefLang={t.switchLanguageHrefSuffix}
             lang={t.switchLanguageHrefSuffix}
@@ -224,40 +281,49 @@ export function WorkspaceShell({
         data-path-collapsed={pathCollapsed ? "true" : "false"}
         data-guidance-collapsed={guidanceCollapsed ? "true" : "false"}
       >
-        <aside className="tf-workspace__path">{pathNav}</aside>
-        <div className="tf-workspace__center">
-          <div className="tf-workspace__visual">{visual}</div>
-          <div className="tf-workspace__right-scroll">
-            <div className="tf-workspace__controls">{controls}</div>
-            <aside
-              className="tf-workspace__guidance tf-workspace__guidance--inline"
-              aria-label={t.guidance}
-            >
-              {guidance}
-            </aside>
-          </div>
+        <aside className="tf-workspace__path">{renderPathNav(true)}</aside>
+        <div className="tf-workspace__visual">{visual}</div>
+        <div className="tf-workspace__runbar-slot">{runBar}</div>
+        <div className="tf-workspace__right-scroll">
+          <div className="tf-workspace__prediction-slot">{prediction}</div>
+          <div className="tf-workspace__controls">{controls}</div>
+          <aside className="tf-workspace__guidance" aria-label={t.guidance}>
+            {guidance}
+          </aside>
         </div>
       </main>
 
-      {drawerOpen ? (
-        <>
-          <div
-            className="tf-drawer-backdrop"
-            aria-hidden="true"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <div className="tf-drawer" role="dialog" aria-modal="true" aria-label={t.conceptPath}>
+      <dialog
+        id="concept-path-dialog"
+        ref={dialogRef}
+        className="tf-drawer-dialog"
+        aria-label={t.conceptPath}
+        onCancel={(e) => {
+          e.preventDefault();
+          setDrawerOpen(false);
+        }}
+        onClick={(e) => {
+          if (e.target === dialogRef.current) setDrawerOpen(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setDrawerOpen(false);
+        }}
+      >
+        <div className="tf-drawer-dialog__inner">
+          <div className="tf-drawer-dialog__head">
+            <h2 className="tf-subheading">{t.conceptPath}</h2>
             <button
+              ref={closeBtnRef}
               type="button"
               className="tf-btn tf-btn--touch"
               onClick={() => setDrawerOpen(false)}
             >
               {t.closeConceptPath}
             </button>
-            {pathNav}
           </div>
-        </>
-      ) : null}
+          {renderPathNav(false)}
+        </div>
+      </dialog>
     </div>
   );
 }

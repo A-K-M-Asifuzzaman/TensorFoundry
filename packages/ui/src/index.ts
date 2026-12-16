@@ -6,9 +6,11 @@ export {
   tokenizeCode,
 } from "./code/highlight.ts";
 export {
+  buildChartCsv,
   ChartFrame,
   type ChartFrameProps,
   type ChartTableRow,
+  joinSeriesByStep,
   type ProvenanceKind,
 } from "./components/ChartFrame.tsx";
 export { CodeView, type CodeViewProps } from "./components/CodeView.tsx";
@@ -34,6 +36,7 @@ export {
   type PredictionGateProps,
   type PredictionMode,
   type PredictionSubmission,
+  pointerToDrawPoint,
 } from "./components/PredictionGate.tsx";
 export { RunBar, type RunBarProps, type RunStatus } from "./components/RunBar.tsx";
 export {
@@ -46,9 +49,11 @@ export {
   computeAxisTicks,
   type DataPoint,
   type FormatNumberOptions,
+  finiteExtent,
   formatNumber,
   formatTick,
   type Locale,
+  MAX_PLOT_POINTS,
   type PlottablePoint,
   splitFiniteSegments,
   toLocaleDigits,
@@ -58,8 +63,10 @@ export {
   type FormulaTermItem,
   LinkedMathTerm,
   type LinkedMathTermProps,
+  type LinkedTermController,
   MathFormula,
   type MathFormulaProps,
+  useLinkedTerm,
 } from "./math/MathFormula.tsx";
 export {
   DesignSystemSpecimen,
@@ -68,6 +75,9 @@ export {
 export {
   GradientDescentSpecimen,
   type GradientDescentSpecimenProps,
+  ILLUSTRATIVE_GD_PRESETS,
+  type IllustrativeStep,
+  type PresetKey,
 } from "./specimen/GradientDescentSpecimen.tsx";
 export {
   auditAllThemesContrast,
@@ -94,6 +104,7 @@ export {
 } from "./tokens/tokens.ts";
 export {
   type ConceptStep,
+  ThemeSwitcher,
   useTheme,
   WorkspaceShell,
   type WorkspaceShellProps,

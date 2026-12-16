@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { type Locale, toLocaleDigits } from "../format/numbers.ts";
+import { useEffect, useId, useRef, useState } from "react";
+import { type DataPoint, type Locale, toLocaleDigits } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
 
 export type PredictionMode = "choose" | "draw" | "type";
@@ -12,7 +12,8 @@ export interface PredictionChoice {
 export interface PredictionSubmission {
   readonly mode: PredictionMode;
   readonly choiceId?: string;
-  readonly drawnPoints?: readonly number[];
+  /** Genuine learner-authored drawn coordinates only (step -> value). */
+  readonly drawnSeries?: readonly DataPoint[];
   readonly typedValue?: string;
   readonly confidence: number;
   readonly unknown: boolean;
@@ -25,19 +26,55 @@ export interface PredictionGateProps {
   readonly allowedModes?: readonly PredictionMode[];
   readonly initialMode?: PredictionMode;
   readonly choices?: readonly PredictionChoice[];
-  /** Default 5-point curve values in [0, maxDrawY] for draw mode. */
-  readonly initialDrawPoints?: readonly number[];
+  /** Default point values for draw mode; null means omitted/missing. */
+  readonly initialDrawPoints?: readonly (number | null)[];
   readonly drawMaxY?: number;
-  readonly drawStepLabels?: readonly string[];
+  readonly drawSteps?: readonly number[];
   readonly typeLabel?: string;
   readonly typePlaceholder?: string;
+  /** Controlled submitted prediction (arriving from parent state or import — F18). */
   readonly submitted?: PredictionSubmission | null;
+  /** Optional hypothesis identifier; when it changes and submitted is null, clears stale draft. */
+  readonly hypothesisKey?: string;
   readonly onSubmit: (submission: PredictionSubmission) => void;
   readonly onEdit?: () => void;
 }
 
-const DEFAULT_DRAW_POINTS = [10, 6, 3.5, 2, 1.2];
-const DEFAULT_DRAW_LABELS = ["0", "5", "10", "15", "20"];
+const DEFAULT_DRAW_POINTS: readonly (number | null)[] = [10, 6, 3.5, 2, 1.2];
+const DEFAULT_DRAW_STEPS: readonly number[] = [0, 5, 10, 15, 20];
+
+// SVG geometry constants for exact plot-area pointer conversion (F15)
+const DRAW_VB_W = 400;
+const DRAW_VB_H = 170;
+const DRAW_PAD_X = 38;
+const DRAW_PAD_R = 18;
+const DRAW_PAD_TOP = 16;
+const DRAW_PAD_BOT = 32;
+const DRAW_PLOT_W = DRAW_VB_W - DRAW_PAD_X - DRAW_PAD_R;
+const DRAW_PLOT_H = DRAW_VB_H - DRAW_PAD_TOP - DRAW_PAD_BOT;
+
+/** Converts a pointer position relative to the SVG bounding box into (pointIndex, dataY) using the exact inner plot area (F15). */
+export function pointerToDrawPoint(
+  clientX: number,
+  clientY: number,
+  rect: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  },
+  pointCount: number,
+  drawMaxY: number,
+): { readonly index: number; readonly value: number } {
+  const vbX = rect.width > 0 ? ((clientX - rect.left) / rect.width) * DRAW_VB_W : DRAW_PAD_X;
+  const vbY = rect.height > 0 ? ((clientY - rect.top) / rect.height) * DRAW_VB_H : DRAW_PAD_TOP;
+  const relX = Math.max(0, Math.min(1, (vbX - DRAW_PAD_X) / DRAW_PLOT_W));
+  const relY = Math.max(0, Math.min(1, (vbY - DRAW_PAD_TOP) / DRAW_PLOT_H));
+  const index = pointCount <= 1 ? 0 : Math.min(pointCount - 1, Math.round(relX * (pointCount - 1)));
+  const rawY = (1 - relY) * drawMaxY;
+  const value = Math.max(0, Math.min(drawMaxY, Math.round(rawY * 2) / 2));
+  return { index, value };
+}
 
 export function PredictionGate({
   locale = "en",
@@ -47,10 +84,11 @@ export function PredictionGate({
   choices = [],
   initialDrawPoints = DEFAULT_DRAW_POINTS,
   drawMaxY = 14,
-  drawStepLabels = DEFAULT_DRAW_LABELS,
+  drawSteps = DEFAULT_DRAW_STEPS,
   typeLabel,
   typePlaceholder,
   submitted = null,
+  hypothesisKey,
   onSubmit,
   onEdit,
 }: PredictionGateProps) {
@@ -58,18 +96,58 @@ export function PredictionGate({
   const baseId = useId();
   const [mode, setMode] = useState<PredictionMode>(initialMode ?? allowedModes[0] ?? "choose");
   const [choiceId, setChoiceId] = useState<string>("");
-  const [drawnPoints, setDrawnPoints] = useState<number[]>([...initialDrawPoints]);
+  const [drawnPoints, setDrawnPoints] = useState<Array<number | null>>([...initialDrawPoints]);
   const [typedValue, setTypedValue] = useState<string>("");
   const [confidence, setConfidence] = useState<number>(3);
   const [unknown, setUnknown] = useState<boolean>(false);
   const [editing, setEditing] = useState<boolean>(submitted === null);
   const [error, setError] = useState<string | null>(null);
 
+  const editBtnRef = useRef<HTMLButtonElement>(null);
+  const formHeadingRef = useRef<HTMLHeadingElement>(null);
+  const prevSubmittedRef = useRef<PredictionSubmission | null>(submitted);
+  const prevEditingRef = useRef<boolean>(editing);
+
+  // Sync controlled `submitted` prop (F18): arriving external prediction shows as recorded;
+  // resetting submitted to null opens the gate cleanly.
+  useEffect(() => {
+    const prev = prevSubmittedRef.current;
+    prevSubmittedRef.current = submitted;
+    if (submitted !== null && prev === null) {
+      setEditing(false);
+    } else if (submitted === null && prev !== null) {
+      setEditing(true);
+    }
+  }, [submitted]);
+
+  // Reset draft selections when the hypothesis itself changes and has no stored prediction
+  useEffect(() => {
+    if (hypothesisKey !== undefined && submitted === null) {
+      setChoiceId("");
+      setTypedValue("");
+      setUnknown(false);
+      setError(null);
+      setEditing(true);
+    }
+  }, [hypothesisKey, submitted]);
+
+  // Preserve keyboard focus across Save <-> Edit state transitions (F08)
+  useEffect(() => {
+    const wasEditing = prevEditingRef.current;
+    prevEditingRef.current = editing;
+    if (wasEditing && !editing && submitted !== null) {
+      editBtnRef.current?.focus();
+    } else if (!wasEditing && editing) {
+      formHeadingRef.current?.focus();
+    }
+  }, [editing, submitted]);
+
   const isLockedSubmitted = submitted !== null && !editing;
 
-  const updatePoint = (idx: number, rawY: number) => {
-    const clamped = Math.max(0, Math.min(drawMaxY, Math.round(rawY * 10) / 10));
-    setDrawnPoints((prev) => prev.map((v, i) => (i === idx ? clamped : v)));
+  const updatePoint = (idx: number, next: number | null) => {
+    const cleaned =
+      next === null ? null : Math.max(0, Math.min(drawMaxY, Math.round(next * 10) / 10));
+    setDrawnPoints((prev) => prev.map((v, i) => (i === idx ? cleaned : v)));
     setUnknown(false);
     setError(null);
   };
@@ -78,17 +156,24 @@ export function PredictionGate({
     if (e.buttons !== 1 && e.type !== "pointerdown") return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    const idx = Math.min(drawnPoints.length - 1, Math.round(relX * (drawnPoints.length - 1)));
-    const valY = (1 - relY) * drawMaxY;
-    updatePoint(idx, valY);
+    const { index, value } = pointerToDrawPoint(
+      e.clientX,
+      e.clientY,
+      rect,
+      drawnPoints.length,
+      drawMaxY,
+    );
+    updatePoint(index, value);
   };
+
+  const definedDrawPoints: Array<{ readonly x: number; readonly y: number }> = drawnPoints
+    .map((v, i) => ({ x: drawSteps[i] ?? i * 5, y: v }))
+    .filter((p): p is { x: number; y: number } => typeof p.y === "number" && Number.isFinite(p.y));
 
   const canSubmit =
     unknown ||
     (mode === "choose" && choiceId !== "") ||
-    (mode === "draw" && drawnPoints.length > 0) ||
+    (mode === "draw" && definedDrawPoints.length > 0) ||
     (mode === "type" && typedValue.trim().length > 0);
 
   const handleSubmit = () => {
@@ -96,7 +181,7 @@ export function PredictionGate({
       setError(
         locale === "bn"
           ? "চালানোর আগে একটি অনুমান দিন অথবা 'এখনো নিশ্চিত নই' নির্বাচন করুন।"
-          : "Choose, draw, or type a prediction — or select 'I don't know yet'.",
+          : "Choose, draw at least one point, or type a prediction — or select 'I don't know yet'.",
       );
       return;
     }
@@ -107,7 +192,12 @@ export function PredictionGate({
     } else if (mode === "choose") {
       summary = choices.find((c) => c.id === choiceId)?.label ?? choiceId;
     } else if (mode === "draw") {
-      summary = drawnPoints.map((v) => toLocaleDigits(v.toFixed(1), locale)).join(" → ");
+      summary = definedDrawPoints
+        .map(
+          (p) =>
+            `${toLocaleDigits(String(p.x), locale)}: ${toLocaleDigits(p.y.toFixed(1), locale)}`,
+        )
+        .join(" · ");
     } else {
       summary = typedValue.trim();
     }
@@ -118,7 +208,7 @@ export function PredictionGate({
       unknown,
       summary,
       ...(mode === "choose" && !unknown ? { choiceId } : {}),
-      ...(mode === "draw" && !unknown ? { drawnPoints: [...drawnPoints] } : {}),
+      ...(mode === "draw" && !unknown ? { drawnSeries: definedDrawPoints } : {}),
       ...(mode === "type" && !unknown ? { typedValue: typedValue.trim() } : {}),
     };
 
@@ -126,35 +216,41 @@ export function PredictionGate({
     onSubmit(basePayload);
   };
 
-  // SVG geometry for draw canvas (400 x 160)
-  const padX = 28;
-  const padY = 16;
-  const plotW = 344;
-  const plotH = 120;
   const toSvgX = (i: number) =>
-    padX + (drawnPoints.length <= 1 ? 0 : (i / (drawnPoints.length - 1)) * plotW);
-  const toSvgY = (v: number) => padY + (1 - Math.max(0, Math.min(drawMaxY, v)) / drawMaxY) * plotH;
-  const pathD = drawnPoints
-    .map((v, i) => `${i === 0 ? "M" : "L"} ${toSvgX(i).toFixed(1)} ${toSvgY(v).toFixed(1)}`)
-    .join(" ");
+    DRAW_PAD_X + (drawnPoints.length <= 1 ? 0 : (i / (drawnPoints.length - 1)) * DRAW_PLOT_W);
+  const toSvgY = (v: number) =>
+    DRAW_PAD_TOP + (1 - Math.max(0, Math.min(drawMaxY, v)) / drawMaxY) * DRAW_PLOT_H;
+
+  // Build path skipping null (omitted) drawn points cleanly
+  const drawnSegments: Array<Array<{ i: number; v: number }>> = [];
+  let curSeg: Array<{ i: number; v: number }> = [];
+  drawnPoints.forEach((v, i) => {
+    if (v !== null && Number.isFinite(v)) {
+      curSeg.push({ i, v });
+    } else if (curSeg.length > 0) {
+      drawnSegments.push(curSeg);
+      curSeg = [];
+    }
+  });
+  if (curSeg.length > 0) drawnSegments.push(curSeg);
 
   return (
     <section className="tf-gate" aria-labelledby={`${baseId}-heading`}>
       <div className="tf-gate__header">
         <div>
           <span className="tf-gate__eyebrow">{t.predictionEyebrow}</span>
-          <h3 className="tf-subheading" id={`${baseId}-heading`}>
+          <h3 className="tf-subheading" id={`${baseId}-heading`} ref={formHeadingRef} tabIndex={-1}>
             {prompt}
           </h3>
         </div>
         {allowedModes.length > 1 && !isLockedSubmitted ? (
           <fieldset className="tf-gate__modes tf-fieldset-reset">
-            <legend className="tf-sr-only">Prediction input mode</legend>
+            <legend className="tf-sr-only">{t.predictionInputMode}</legend>
             {allowedModes.map((m) => (
               <button
                 key={m}
                 type="button"
-                className={`tf-btn ${mode === m ? "tf-btn--selected" : ""}`}
+                className={`tf-btn tf-btn--compact ${mode === m ? "tf-btn--selected" : ""}`}
                 aria-pressed={mode === m}
                 onClick={() => {
                   setMode(m);
@@ -182,6 +278,7 @@ export function PredictionGate({
             </span>
           </div>
           <button
+            ref={editBtnRef}
             type="button"
             className="tf-btn"
             onClick={() => {
@@ -228,53 +325,96 @@ export function PredictionGate({
               <p className="tf-muted">{t.predictionDrawHelp}</p>
               <svg
                 className="tf-draw-svg"
-                viewBox="0 0 400 160"
+                viewBox={`0 0 ${DRAW_VB_W} ${DRAW_VB_H}`}
                 role="img"
                 aria-label={t.predictionDrawHelp}
                 onPointerDown={handleSvgPointer}
                 onPointerMove={handleSvgPointer}
               >
                 {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-                  const y = padY + frac * plotH;
+                  const y = DRAW_PAD_TOP + frac * DRAW_PLOT_H;
+                  const val = Math.round((1 - frac) * drawMaxY);
                   return (
-                    <line
-                      key={frac}
-                      className="tf-chart-grid"
-                      x1={padX}
-                      x2={padX + plotW}
-                      y1={y}
-                      y2={y}
-                    />
+                    <g key={frac}>
+                      <line
+                        className="tf-chart-grid"
+                        x1={DRAW_PAD_X}
+                        x2={DRAW_PAD_X + DRAW_PLOT_W}
+                        y1={y}
+                        y2={y}
+                      />
+                      <text
+                        className="tf-chart-label"
+                        x={DRAW_PAD_X - 6}
+                        y={y + 4}
+                        textAnchor="end"
+                      >
+                        {toLocaleDigits(String(val), locale)}
+                      </text>
+                    </g>
                   );
                 })}
-                <line className="tf-chart-axis" x1={padX} x2={padX} y1={padY} y2={padY + plotH} />
                 <line
                   className="tf-chart-axis"
-                  x1={padX}
-                  x2={padX + plotW}
-                  y1={padY + plotH}
-                  y2={padY + plotH}
+                  x1={DRAW_PAD_X}
+                  x2={DRAW_PAD_X}
+                  y1={DRAW_PAD_TOP}
+                  y2={DRAW_PAD_TOP + DRAW_PLOT_H}
                 />
-                <path className="tf-line-prediction" d={pathD} />
-                {drawnPoints.map((v, i) => (
-                  <g key={drawStepLabels[i] ?? i}>
-                    <circle className="tf-mark-prediction" cx={toSvgX(i)} cy={toSvgY(v)} r={5} />
-                    <text className="tf-chart-label" x={toSvgX(i)} y={152} textAnchor="middle">
-                      {toLocaleDigits(drawStepLabels[i] ?? String(i), locale)}
-                    </text>
-                  </g>
-                ))}
+                <line
+                  className="tf-chart-axis"
+                  x1={DRAW_PAD_X}
+                  x2={DRAW_PAD_X + DRAW_PLOT_W}
+                  y1={DRAW_PAD_TOP + DRAW_PLOT_H}
+                  y2={DRAW_PAD_TOP + DRAW_PLOT_H}
+                />
+                {drawnSegments.map((seg) => {
+                  const d = seg
+                    .map(
+                      (pt, idx) =>
+                        `${idx === 0 ? "M" : "L"} ${toSvgX(pt.i).toFixed(1)} ${toSvgY(pt.v).toFixed(1)}`,
+                    )
+                    .join(" ");
+                  return (
+                    <path key={`draw-seg-${seg[0]?.i ?? 0}`} className="tf-line-prediction" d={d} />
+                  );
+                })}
+                {drawnPoints.map((v, i) => {
+                  const stepNum = drawSteps[i] ?? i * 5;
+                  return (
+                    <g key={`step-${stepNum}`}>
+                      {v !== null ? (
+                        <rect
+                          className="tf-mark-prediction"
+                          x={toSvgX(i) - 4}
+                          y={toSvgY(v) - 4}
+                          width={8}
+                          height={8}
+                          transform={`rotate(45 ${toSvgX(i).toFixed(1)} ${toSvgY(v).toFixed(1)})`}
+                        />
+                      ) : null}
+                      <text
+                        className="tf-chart-label"
+                        x={toSvgX(i)}
+                        y={DRAW_VB_H - 10}
+                        textAnchor="middle"
+                      >
+                        {toLocaleDigits(String(stepNum), locale)}
+                      </text>
+                    </g>
+                  );
+                })}
               </svg>
               <div className="tf-draw-controls">
                 {drawnPoints.map((v, i) => {
-                  const ptId = `${baseId}-pt-${i}`;
-                  const stepLbl = drawStepLabels[i] ?? String(i);
+                  const stepNum = drawSteps[i] ?? i * 5;
+                  const ptId = `${baseId}-pt-${stepNum}`;
                   return (
                     <label key={ptId} className="tf-draw-point-field" htmlFor={ptId}>
                       <span>
                         {locale === "bn"
-                          ? `ধাপ ${toLocaleDigits(stepLbl, locale)}`
-                          : `Step ${stepLbl}`}
+                          ? `ধাপ ${toLocaleDigits(String(stepNum), locale)}`
+                          : `Step ${stepNum}`}
                       </span>
                       <input
                         id={ptId}
@@ -283,9 +423,15 @@ export function PredictionGate({
                         min={0}
                         max={drawMaxY}
                         step={0.5}
-                        value={v}
+                        placeholder="—"
+                        value={v === null ? "" : String(v)}
                         onChange={(e) => {
-                          const parsed = Number(e.target.value);
+                          const raw = e.target.value.trim();
+                          if (raw === "") {
+                            updatePoint(i, null);
+                            return;
+                          }
+                          const parsed = Number(raw);
                           if (Number.isFinite(parsed)) updatePoint(i, parsed);
                         }}
                       />
@@ -300,9 +446,7 @@ export function PredictionGate({
             <div className="tf-draw-point-field">
               <label htmlFor={`${baseId}-type`} className="tf-param__label">
                 {typeLabel ??
-                  (locale === "bn"
-                    ? "আপনার অনুমিত মান বা ব্যাখ্যা লিখুন"
-                    : "Type your predicted value or outcome")}
+                  (locale === "bn" ? "আপনার অনুমিত ফলাফল বা ব্যাখ্যা লিখুন" : "Type your predicted outcome")}
               </label>
               <input
                 id={`${baseId}-type`}
@@ -312,8 +456,8 @@ export function PredictionGate({
                 placeholder={
                   typePlaceholder ??
                   (locale === "bn"
-                    ? "যেমন: ধাপ ২০-এ ক্ষতি ১-এর নিচে নামবে"
-                    : "e.g. Loss drops below 1.0 by step 20")
+                    ? "যেমন: ক্ষতি দ্রুত বাড়বে অথবা স্থিরভাবে কমবে"
+                    : "e.g. Loss drops steadily or grows above 1000")
                 }
                 onChange={(e) => {
                   setTypedValue(e.target.value);

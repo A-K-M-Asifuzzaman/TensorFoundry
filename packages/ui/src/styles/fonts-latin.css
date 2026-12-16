@@ -1,4 +1,31 @@
-/* Self-hosted SIL OFL 1.1 Latin & Monospace font subsets (loaded on both EN and BN pages). */
+/* Self-hosted SIL OFL 1.1 Latin & Monospace font subsets + metric-adjusted fallbacks (F28). */
+
+@font-face {
+  font-family: "Anek Latin Fallback";
+  src: local("Helvetica Neue"), local("Arial");
+  ascent-override: 96%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+  size-adjust: 97%;
+}
+
+@font-face {
+  font-family: "Noto Serif Fallback";
+  src: local("Georgia"), local("Times New Roman");
+  ascent-override: 102%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+  size-adjust: 103%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Menlo"), local("Consolas"), local("Courier New");
+  ascent-override: 98%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+  size-adjust: 99%;
+}
 
 @font-face {
   font-family: "Anek Latin";

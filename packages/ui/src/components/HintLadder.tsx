@@ -8,6 +8,9 @@ export interface HintLadderProps {
   readonly fullSolution: string;
   readonly locale?: Locale;
   readonly initialRevealed?: number;
+  /** Prevents answer leakage before the learner runs their first predicted experiment (F04). */
+  readonly allowSolution?: boolean;
+  readonly solutionLockedReason?: string;
 }
 
 export function HintLadder({
@@ -16,6 +19,8 @@ export function HintLadder({
   fullSolution,
   locale = "en",
   initialRevealed = 0,
+  allowSolution = true,
+  solutionLockedReason,
 }: HintLadderProps) {
   const t = STRINGS[locale];
   const [revealed, setRevealed] = useState(Math.max(0, Math.min(hints.length, initialRevealed)));
@@ -30,7 +35,7 @@ export function HintLadder({
         </span>
       </div>
 
-      {revealed > 0 || showSolution ? (
+      {revealed > 0 || (allowSolution && showSolution) ? (
         <ol className="tf-hints__list">
           {hints.slice(0, revealed).map((hint, idx) => (
             <li key={hint} className="tf-hints__item">
@@ -42,7 +47,7 @@ export function HintLadder({
               {hint}
             </li>
           ))}
-          {showSolution ? (
+          {allowSolution && showSolution ? (
             <li className="tf-hints__item tf-hints__item--solution">
               <strong>{t.solutionLabel}: </strong>
               {fullSolution}
@@ -54,27 +59,29 @@ export function HintLadder({
       <div className="tf-hints__actions">
         <button
           type="button"
-          className="tf-btn"
+          className="tf-btn tf-btn--compact"
           disabled={revealed >= hints.length}
           onClick={() => setRevealed((r) => Math.min(hints.length, r + 1))}
         >
           {t.showNextHint}
         </button>
-        <button
-          type="button"
-          className="tf-btn"
-          disabled={showSolution}
-          onClick={() => {
-            setRevealed(hints.length);
-            setShowSolution(true);
-          }}
-        >
-          {t.showFullSolution}
-        </button>
+        {allowSolution ? (
+          <button
+            type="button"
+            className="tf-btn tf-btn--compact"
+            disabled={showSolution}
+            onClick={() => {
+              setRevealed(hints.length);
+              setShowSolution(true);
+            }}
+          >
+            {t.showFullSolution}
+          </button>
+        ) : null}
         {revealed > 0 || showSolution ? (
           <button
             type="button"
-            className="tf-btn"
+            className="tf-btn tf-btn--compact"
             onClick={() => {
               setRevealed(0);
               setShowSolution(false);
@@ -84,6 +91,9 @@ export function HintLadder({
           </button>
         ) : null}
       </div>
+      {!allowSolution && solutionLockedReason ? (
+        <p className="tf-disabled-reason">{solutionLockedReason}</p>
+      ) : null}
     </section>
   );
 }

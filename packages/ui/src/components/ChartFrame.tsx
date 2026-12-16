@@ -1,7 +1,8 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   computeAxisTicks,
   type DataPoint,
+  finiteExtent,
   formatNumber,
   formatTick,
   type Locale,
@@ -15,7 +16,6 @@ export interface ChartTableRow {
   readonly step: number;
   readonly prediction: number | null | undefined;
   readonly result: number | null | undefined;
-  readonly extraLabel?: string;
 }
 
 export interface ChartFrameProps {
@@ -27,24 +27,80 @@ export interface ChartFrameProps {
   readonly xLabel: string;
   readonly yLabel: string;
   readonly resultSeries: readonly DataPoint[];
+  /** Genuine learner-authored numeric/drawn prediction points only (never invented from text/choices). */
   readonly predictionSeries?: readonly DataPoint[];
+  /** Textual/choice prediction note displayed calmly beside the chart without inventing numbers. */
+  readonly predictionTextNote?: string;
+  /** Explicit planned X domain (e.g. [0, 20]) so step axes start at 0 before the first run. */
+  readonly xDomain?: readonly [number, number];
+  /** Optional Y domain floor/ceiling hint. */
+  readonly yDomain?: readonly [number, number];
   /** Current step highlighted with a prominent marker. */
   readonly activeIndex?: number;
-  /** Optional linked term highlighting (`loss`, `step`, etc.). */
+  /** Optional linked term highlighting (`loss`, `state`, `eta`, `grad`). */
   readonly activeTermId?: string | null;
   readonly onTermSelect?: (termId: string | null) => void;
   readonly greyscale?: boolean;
-  readonly tableRows?: readonly ChartTableRow[];
   readonly extraActions?: ReactNode;
 }
 
-function buildCsv(rows: readonly ChartTableRow[]): string {
-  const header = "step,prediction,result";
-  const lines = rows.map(
-    (r) =>
-      `${r.step},${r.prediction === null || r.prediction === undefined || !Number.isFinite(r.prediction) ? "" : r.prediction},${r.result === null || r.result === undefined || !Number.isFinite(r.result) ? "" : r.result}`,
+/**
+ * Joins resultSeries and predictionSeries strictly by exact step key (never by array index — F02).
+ * Future predicted steps remain visible with `result: undefined`; unpredicted steps keep
+ * `prediction: undefined`.
+ */
+export function joinSeriesByStep(
+  resultSeries: readonly DataPoint[],
+  predictionSeries: readonly DataPoint[],
+): ChartTableRow[] {
+  const resByStep = new Map<number, number | null | undefined>();
+  const predByStep = new Map<number, number | null | undefined>();
+  const steps = new Set<number>();
+
+  for (let i = 0; i < resultSeries.length; i++) {
+    const pt = resultSeries[i];
+    if (pt !== undefined && Number.isFinite(pt.x)) {
+      resByStep.set(pt.x, pt.y);
+      steps.add(pt.x);
+    }
+  }
+  for (let i = 0; i < predictionSeries.length; i++) {
+    const pt = predictionSeries[i];
+    if (pt !== undefined && Number.isFinite(pt.x)) {
+      predByStep.set(pt.x, pt.y);
+      steps.add(pt.x);
+    }
+  }
+
+  return [...steps]
+    .sort((a, b) => a - b)
+    .map((step) => ({
+      step,
+      prediction: predByStep.get(step),
+      result: resByStep.get(step),
+    }));
+}
+
+/** Builds a truthful CSV export with provenance metadata and empty cells for missing values (F02/F03). */
+export function buildChartCsv(
+  rows: readonly ChartTableRow[],
+  options: {
+    readonly provenance: ProvenanceKind;
+    readonly title: string;
+    readonly includePrediction: boolean;
+  },
+): string {
+  const safeTitle = options.title.replace(/[\r\n]+/g, " ");
+  const meta = [`# provenance: ${options.provenance}`, `# title: ${safeTitle}`];
+  const header = options.includePrediction ? "step,prediction,result" : "step,result";
+  const fmtCell = (v: number | null | undefined) =>
+    v === null || v === undefined || !Number.isFinite(v) ? "" : String(v);
+  const lines = rows.map((r) =>
+    options.includePrediction
+      ? `${r.step},${fmtCell(r.prediction)},${fmtCell(r.result)}`
+      : `${r.step},${fmtCell(r.result)}`,
   );
-  return [header, ...lines].join("\n");
+  return [...meta, header, ...lines].join("\n");
 }
 
 function triggerDownload(filename: string, content: string, mime: string): void {
@@ -67,15 +123,43 @@ export function ChartFrame({
   yLabel,
   resultSeries,
   predictionSeries = [],
+  predictionTextNote,
+  xDomain,
+  yDomain,
   activeIndex,
   activeTermId,
   onTermSelect,
   greyscale = false,
-  tableRows,
   extraActions,
 }: ChartFrameProps) {
   const t = STRINGS[locale];
   const [view, setView] = useState<"chart" | "table">("chart");
+  const plotWrapRef = useRef<HTMLDivElement>(null);
+  // Pixel-true SVG dimensions so tick labels ALWAYS render at exact 13 CSS px (F10).
+  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 560, height: 280 });
+
+  useEffect(() => {
+    if (view !== "chart") return;
+    const el = plotWrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.max(280, Math.round(rect.width));
+      const isLandscapeShort = window.innerHeight <= 480 && window.innerWidth >= 640;
+      const h = isLandscapeShort
+        ? Math.max(280, Math.round(rect.height > 240 ? rect.height : 280))
+        : Math.max(220, Math.min(310, Math.round(w * 0.48)));
+      setDims((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [view]);
 
   const provenanceText =
     provenance === "computed"
@@ -86,33 +170,56 @@ export function ChartFrame({
 
   const resultSegments = splitFiniteSegments(resultSeries);
   const predictionSegments = splitFiniteSegments(predictionSeries);
+  const hasNumericPrediction = predictionSegments.length > 0;
 
-  const allFiniteX: number[] = [];
-  const allFiniteY: number[] = [];
-  for (const seg of [...resultSegments, ...predictionSegments]) {
-    for (const p of seg) {
-      allFiniteX.push(p.x);
-      allFiniteY.push(p.y);
+  // Loop-based extent (never spreads potentially huge arrays — F20)
+  const xs: number[] = [];
+  const ys: number[] = [];
+  if (xDomain) {
+    xs.push(xDomain[0], xDomain[1]);
+  }
+  if (yDomain) {
+    ys.push(yDomain[0], yDomain[1]);
+  }
+  for (const seg of resultSegments) {
+    for (let i = 0; i < seg.length; i++) {
+      const p = seg[i];
+      if (p) {
+        xs.push(p.x);
+        ys.push(p.y);
+      }
+    }
+  }
+  for (const seg of predictionSegments) {
+    for (let i = 0; i < seg.length; i++) {
+      const p = seg[i];
+      if (p) {
+        xs.push(p.x);
+        ys.push(p.y);
+      }
     }
   }
 
-  const xScale =
-    allFiniteX.length > 0
-      ? computeAxisTicks(Math.min(...allFiniteX), Math.max(...allFiniteX), 5)
-      : computeAxisTicks(0, 20, 5);
-  const yScale =
-    allFiniteY.length > 0
-      ? computeAxisTicks(Math.min(0, ...allFiniteY), Math.max(...allFiniteY), 5)
-      : computeAxisTicks(0, 10, 5);
+  const xExt = finiteExtent(xs);
+  const yExt = finiteExtent(ys);
+  const targetXTicks = dims.width < 360 ? 4 : 5;
+  const targetYTicks = dims.height < 240 ? 4 : 5;
 
-  const width = 620;
-  const height = 280;
-  const padL = 56;
-  const padR = 24;
-  const padT = 18;
-  const padB = 44;
-  const innerW = width - padL - padR;
-  const innerH = height - padT - padB;
+  const xScale = xExt
+    ? computeAxisTicks(xExt[0], xExt[1], targetXTicks)
+    : computeAxisTicks(0, 20, targetXTicks);
+  const yLo = yExt ? (yExt[0] > 0 && !yDomain ? 0 : yExt[0]) : 0;
+  const yHi = yExt ? yExt[1] : 10;
+  const yScale = computeAxisTicks(yLo, yHi, targetYTicks);
+
+  const width = dims.width;
+  const height = dims.height;
+  const padL = dims.width < 360 ? 48 : 58;
+  const padR = 20;
+  const padT = 16;
+  const padB = 42;
+  const innerW = Math.max(80, width - padL - padR);
+  const innerH = Math.max(80, height - padT - padB);
 
   const xMin = xScale?.min ?? 0;
   const xMax = xScale?.max ?? 20;
@@ -124,9 +231,9 @@ export function ChartFrame({
   const mapX = (x: number) => padL + ((x - xMin) / xSpan) * innerW;
   const mapY = (y: number) => padT + (1 - (y - yMin) / ySpan) * innerH;
 
-  // Largest difference bracket between prediction and result at matching x values
+  // Largest difference at explicitly shared drawn steps only; threshold scales with ySpan (F21)
   let maxDiff: { x: number; predY: number; resY: number; delta: number } | null = null;
-  if (predictionSeries.length > 0 && resultSeries.length > 0) {
+  if (hasNumericPrediction && resultSegments.length > 0) {
     const resByX = new Map<number, number>();
     for (const seg of resultSegments) {
       for (const p of seg) resByX.set(p.x, p.y);
@@ -143,22 +250,25 @@ export function ChartFrame({
       }
     }
   }
+  const showMaxDiff = maxDiff !== null && maxDiff.delta > ySpan * 0.005;
 
-  const derivedRows: readonly ChartTableRow[] =
-    tableRows ??
-    resultSeries.map((pt, idx) => ({
-      step: pt.x,
-      prediction: predictionSeries.find((p) => p.x === pt.x)?.y ?? predictionSeries[idx]?.y,
-      result: pt.y,
-    }));
+  const tableRows = joinSeriesByStep(resultSeries, predictionSeries);
 
   const currentPoint =
     activeIndex !== undefined ? resultSeries[activeIndex] : resultSeries[resultSeries.length - 1];
+  const prevPoint =
+    activeIndex !== undefined && activeIndex > 0 ? resultSeries[activeIndex - 1] : undefined;
+
   const currentFinite =
     currentPoint !== undefined &&
     typeof currentPoint.y === "number" &&
     Number.isFinite(currentPoint.y)
       ? { x: currentPoint.x, y: currentPoint.y }
+      : null;
+
+  const prevFinite =
+    prevPoint !== undefined && typeof prevPoint.y === "number" && Number.isFinite(prevPoint.y)
+      ? { x: prevPoint.x, y: prevPoint.y }
       : null;
 
   return (
@@ -178,7 +288,7 @@ export function ChartFrame({
           {extraActions}
           <button
             type="button"
-            className={`tf-btn ${view === "chart" ? "tf-btn--selected" : ""}`}
+            className={`tf-btn tf-btn--compact ${view === "chart" ? "tf-btn--selected" : ""}`}
             aria-pressed={view === "chart"}
             onClick={() => setView("chart")}
           >
@@ -186,7 +296,7 @@ export function ChartFrame({
           </button>
           <button
             type="button"
-            className={`tf-btn ${view === "table" ? "tf-btn--selected" : ""}`}
+            className={`tf-btn tf-btn--compact ${view === "table" ? "tf-btn--selected" : ""}`}
             aria-pressed={view === "table"}
             onClick={() => setView("table")}
           >
@@ -194,186 +304,240 @@ export function ChartFrame({
           </button>
           <button
             type="button"
-            className="tf-btn"
-            onClick={() => triggerDownload("trajectory.csv", buildCsv(derivedRows), "text/csv")}
+            className="tf-btn tf-btn--compact"
+            onClick={() =>
+              triggerDownload(
+                "trajectory.csv",
+                buildChartCsv(tableRows, {
+                  provenance,
+                  title,
+                  includePrediction: hasNumericPrediction,
+                }),
+                "text/csv",
+              )
+            }
           >
             {t.exportCsv}
           </button>
         </div>
       </div>
 
+      {predictionTextNote ? (
+        <p className="tf-chart-frame__prediction-note" data-prediction-note="true">
+          <strong className="tf-prediction-ink">{t.predictionRecordedPrefix}</strong>{" "}
+          {predictionTextNote}
+        </p>
+      ) : null}
+
       <div className="tf-chart-frame__body">
         {view === "chart" ? (
           <>
-            <svg
-              className="tf-chart-svg"
-              viewBox={`0 0 ${width} ${height}`}
-              role="img"
-              aria-label={`${title}. ${summary}`}
-            >
-              {/* Horizontal grid & Y ticks */}
-              {yScale?.ticks.map((tick) => {
-                const y = mapY(tick);
-                return (
-                  <g key={`y-${tick}`}>
-                    <line className="tf-chart-grid" x1={padL} x2={width - padR} y1={y} y2={y} />
-                    <text className="tf-chart-label" x={padL - 8} y={y + 4} textAnchor="end">
-                      {formatTick(tick, locale)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Vertical ticks & X axis */}
-              {xScale?.ticks.map((tick) => {
-                const x = mapX(tick);
-                return (
-                  <g key={`x-${tick}`}>
-                    <line
-                      className="tf-chart-axis"
-                      x1={x}
-                      x2={x}
-                      y1={height - padB}
-                      y2={height - padB + 5}
-                    />
-                    <text
-                      className="tf-chart-label"
-                      x={x}
-                      y={height - padB + 20}
-                      textAnchor="middle"
-                    >
-                      {formatTick(tick, locale)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Primary Axes */}
-              <line className="tf-chart-axis" x1={padL} x2={padL} y1={padT} y2={height - padB} />
-              <line
-                className="tf-chart-axis"
-                x1={padL}
-                x2={width - padR}
-                y1={height - padB}
-                y2={height - padB}
-              />
-
-              {/* Axis labels */}
-              <text
-                className="tf-chart-label tf-chart-label--ink"
-                x={padL + innerW / 2}
-                y={height - 6}
-                textAnchor="middle"
+            <div className="tf-chart-frame__plot" ref={plotWrapRef}>
+              <svg
+                className="tf-chart-svg"
+                width={width}
+                height={height}
+                viewBox={`0 0 ${width} ${height}`}
+                role="img"
+                aria-label={`${title}. ${summary}`}
               >
-                {xLabel}
-              </text>
-              <text
-                className="tf-chart-label tf-chart-label--ink"
-                x={14}
-                y={padT + innerH / 2}
-                textAnchor="middle"
-                transform={`rotate(-90 14 ${padT + innerH / 2})`}
-              >
-                {yLabel}
-              </text>
+                {/* Horizontal grid & Y ticks */}
+                {yScale?.ticks.map((tick) => {
+                  const y = mapY(tick);
+                  return (
+                    <g key={`y-${tick}`}>
+                      <line className="tf-chart-grid" x1={padL} x2={width - padR} y1={y} y2={y} />
+                      <text className="tf-chart-label" x={padL - 8} y={y + 4} textAnchor="end">
+                        {formatTick(tick, locale, yScale.step)}
+                      </text>
+                    </g>
+                  );
+                })}
 
-              {/* Prediction ink: ochre dashed line + hollow diamond/circle marks */}
-              {predictionSegments.map((seg) => {
-                const segKey = `pred-seg-${seg[0]?.index ?? 0}`;
-                const d = seg
-                  .map(
-                    (p, i) =>
-                      `${i === 0 ? "M" : "L"} ${mapX(p.x).toFixed(1)} ${mapY(p.y).toFixed(1)}`,
-                  )
-                  .join(" ");
-                return (
-                  <g key={segKey}>
-                    <path className="tf-line-prediction" d={d} />
-                    {seg.map((p) => (
-                      <rect
-                        key={`pred-pt-${p.index}`}
-                        className="tf-mark-prediction"
-                        x={mapX(p.x) - 4}
-                        y={mapY(p.y) - 4}
-                        width={8}
-                        height={8}
-                        transform={`rotate(45 ${mapX(p.x).toFixed(1)} ${mapY(p.y).toFixed(1)})`}
+                {/* Vertical ticks & X axis */}
+                {xScale?.ticks.map((tick) => {
+                  const x = mapX(tick);
+                  return (
+                    <g key={`x-${tick}`}>
+                      <line
+                        className="tf-chart-axis"
+                        x1={x}
+                        x2={x}
+                        y1={height - padB}
+                        y2={height - padB + 5}
                       />
-                    ))}
-                  </g>
-                );
-              })}
+                      <text
+                        className="tf-chart-label"
+                        x={x}
+                        y={height - padB + 19}
+                        textAnchor="middle"
+                      >
+                        {formatTick(tick, locale, xScale.step)}
+                      </text>
+                    </g>
+                  );
+                })}
 
-              {/* Computed / illustrative trajectory: blue solid line + filled circle marks */}
-              {resultSegments.map((seg) => {
-                const segKey = `res-seg-${seg[0]?.index ?? 0}`;
-                const d = seg
-                  .map(
-                    (p, i) =>
-                      `${i === 0 ? "M" : "L"} ${mapX(p.x).toFixed(1)} ${mapY(p.y).toFixed(1)}`,
-                  )
-                  .join(" ");
-                return (
-                  <g
-                    key={segKey}
-                    className="tf-chart-linked"
-                    data-term-id="loss"
-                    data-highlighted={activeTermId === "loss" ? "true" : "false"}
-                  >
-                    <path className="tf-line-computed" d={d} />
-                    {seg.map((p) => (
-                      <circle
-                        key={`res-pt-${p.index}`}
-                        className="tf-mark-computed"
-                        cx={mapX(p.x)}
-                        cy={mapY(p.y)}
-                        r={3.5}
-                      />
-                    ))}
-                  </g>
-                );
-              })}
-
-              {/* Current step focus marker (linked to x_t term) */}
-              {currentFinite ? (
-                <circle
-                  className="tf-mark-computed--current tf-chart-linked"
-                  data-term-id="state"
-                  data-highlighted={activeTermId === "state" ? "true" : "false"}
-                  cx={mapX(currentFinite.x)}
-                  cy={mapY(currentFinite.y)}
-                  r={6}
+                {/* Primary Axes */}
+                <line className="tf-chart-axis" x1={padL} x2={padL} y1={padT} y2={height - padB} />
+                <line
+                  className="tf-chart-axis"
+                  x1={padL}
+                  x2={width - padR}
+                  y1={height - padB}
+                  y2={height - padB}
                 />
-              ) : null}
 
-              {/* Thin bracket marking largest difference between prediction and result */}
-              {maxDiff && maxDiff.delta > 0.05 ? (
-                <g
-                  aria-label={`${t.legendMaxDiff}: ${formatNumber(maxDiff.delta, { digits: 2, locale })}`}
+                {/* Axis labels (always >= 13 CSS px) */}
+                <text
+                  className="tf-chart-label tf-chart-label--ink"
+                  x={padL + innerW / 2}
+                  y={height - 6}
+                  textAnchor="middle"
                 >
-                  {(() => {
-                    const bx = Math.min(width - padR - 8, mapX(maxDiff.x) + 10);
-                    const y1 = mapY(maxDiff.predY);
-                    const y2 = mapY(maxDiff.resY);
-                    const midY = (y1 + y2) / 2;
-                    return (
-                      <>
-                        <path
-                          className="tf-diff-bracket"
-                          d={`M ${bx - 5} ${y1.toFixed(1)} H ${bx} V ${y2.toFixed(1)} H ${bx - 5}`}
-                        />
-                        <text className="tf-diff-label" x={bx + 6} y={midY + 4}>
-                          Δ {formatNumber(maxDiff.delta, { digits: 2, locale })}
-                        </text>
-                      </>
-                    );
-                  })()}
-                </g>
-              ) : null}
-            </svg>
+                  {xLabel}
+                </text>
+                <text
+                  className="tf-chart-label tf-chart-label--ink"
+                  x={14}
+                  y={padT + innerH / 2}
+                  textAnchor="middle"
+                  transform={`rotate(-90 14 ${padT + innerH / 2})`}
+                >
+                  {yLabel}
+                </text>
 
-            <ul className="tf-chart-legend" aria-label="Chart legend">
-              {predictionSegments.length > 0 ? (
+                {/* Genuine drawn prediction ink ONLY: ochre dashed line + hollow diamond marks */}
+                {predictionSegments.map((seg) => {
+                  const segKey = `pred-seg-${seg[0]?.index ?? 0}`;
+                  const d = seg
+                    .map(
+                      (p, i) =>
+                        `${i === 0 ? "M" : "L"} ${mapX(p.x).toFixed(1)} ${mapY(p.y).toFixed(1)}`,
+                    )
+                    .join(" ");
+                  return (
+                    <g key={segKey} data-prediction-ink="true">
+                      <path className="tf-line-prediction" d={d} />
+                      {seg.map((p) => (
+                        <rect
+                          key={`pred-pt-${p.index}`}
+                          className="tf-mark-prediction"
+                          x={mapX(p.x) - 4}
+                          y={mapY(p.y) - 4}
+                          width={8}
+                          height={8}
+                          transform={`rotate(45 ${mapX(p.x).toFixed(1)} ${mapY(p.y).toFixed(1)})`}
+                        />
+                      ))}
+                    </g>
+                  );
+                })}
+
+                {/* Trajectory: blue solid line + filled circle marks */}
+                {resultSegments.map((seg) => {
+                  const segKey = `res-seg-${seg[0]?.index ?? 0}`;
+                  const d = seg
+                    .map(
+                      (p, i) =>
+                        `${i === 0 ? "M" : "L"} ${mapX(p.x).toFixed(1)} ${mapY(p.y).toFixed(1)}`,
+                    )
+                    .join(" ");
+                  return (
+                    <g
+                      key={segKey}
+                      className="tf-chart-linked"
+                      data-term-id="loss"
+                      data-highlighted={activeTermId === "loss" ? "true" : "false"}
+                    >
+                      <path className="tf-line-computed" d={d} />
+                      {seg.map((p) => (
+                        <circle
+                          key={`res-pt-${p.index}`}
+                          className="tf-mark-computed"
+                          cx={mapX(p.x)}
+                          cy={mapY(p.y)}
+                          r={3.5}
+                        />
+                      ))}
+                    </g>
+                  );
+                })}
+
+                {/* Step transition marks linked to η (step size) and ∇f (local change) (F14) */}
+                {prevFinite && currentFinite ? (
+                  <>
+                    <line
+                      className="tf-step-link-eta tf-chart-linked"
+                      data-term-id="eta"
+                      data-highlighted={activeTermId === "eta" ? "true" : "false"}
+                      x1={mapX(prevFinite.x)}
+                      y1={mapY(prevFinite.y)}
+                      x2={mapX(currentFinite.x)}
+                      y2={mapY(prevFinite.y)}
+                    />
+                    <line
+                      className="tf-step-link-grad tf-chart-linked"
+                      data-term-id="grad"
+                      data-highlighted={activeTermId === "grad" ? "true" : "false"}
+                      x1={mapX(currentFinite.x)}
+                      y1={mapY(prevFinite.y)}
+                      x2={mapX(currentFinite.x)}
+                      y2={mapY(currentFinite.y)}
+                    />
+                  </>
+                ) : null}
+
+                {/* Current step focus marker (linked to x_t term) */}
+                {currentFinite ? (
+                  <circle
+                    className="tf-mark-computed--current tf-chart-linked"
+                    data-term-id="state"
+                    data-highlighted={activeTermId === "state" ? "true" : "false"}
+                    cx={mapX(currentFinite.x)}
+                    cy={mapY(currentFinite.y)}
+                    r={6}
+                  />
+                ) : null}
+
+                {/* Thin bracket marking largest difference at explicitly drawn steps (F21) */}
+                {showMaxDiff && maxDiff ? (
+                  <g
+                    data-diff-bracket="true"
+                    aria-label={`${t.legendMaxDiffAtDrawn}: ${formatNumber(maxDiff.delta, { digits: 2, locale })}`}
+                  >
+                    {(() => {
+                      const rawBx = mapX(maxDiff.x) + 10;
+                      const flipLeft = rawBx + 68 > width - padR;
+                      const bx = flipLeft ? mapX(maxDiff.x) - 10 : rawBx;
+                      const tickDir = flipLeft ? 5 : -5;
+                      const y1 = mapY(maxDiff.predY);
+                      const y2 = mapY(maxDiff.resY);
+                      const midY = (y1 + y2) / 2;
+                      return (
+                        <>
+                          <path
+                            className="tf-diff-bracket"
+                            d={`M ${bx + tickDir} ${y1.toFixed(1)} H ${bx} V ${y2.toFixed(1)} H ${bx + tickDir}`}
+                          />
+                          <text
+                            className="tf-diff-label"
+                            x={flipLeft ? bx - 6 : bx + 6}
+                            y={midY + 4}
+                            textAnchor={flipLeft ? "end" : "start"}
+                          >
+                            Δ {formatNumber(maxDiff.delta, { digits: 2, locale })}
+                          </text>
+                        </>
+                      );
+                    })()}
+                  </g>
+                ) : null}
+              </svg>
+            </div>
+
+            <ul className="tf-chart-legend" aria-label={t.chartLegend}>
+              {hasNumericPrediction ? (
                 <li className="tf-legend-item">
                   <svg width="28" height="12" aria-hidden="true">
                     <line className="tf-line-prediction" x1="2" x2="26" y1="6" y2="6" />
@@ -419,13 +583,13 @@ export function ChartFrame({
                   </>
                 )}
               </li>
-              {maxDiff && maxDiff.delta > 0.05 ? (
+              {showMaxDiff && maxDiff ? (
                 <li className="tf-legend-item">
                   <svg width="16" height="14" aria-hidden="true">
                     <path className="tf-diff-bracket" d="M 4 2 H 10 V 12 H 4" />
                   </svg>
                   <span>
-                    {t.legendMaxDiff}: {formatNumber(maxDiff.delta, { digits: 2, locale })}
+                    {t.legendMaxDiffAtDrawn}: {formatNumber(maxDiff.delta, { digits: 2, locale })}
                   </span>
                 </li>
               ) : null}
@@ -437,15 +601,17 @@ export function ChartFrame({
               <thead>
                 <tr>
                   <th scope="col">{xLabel}</th>
-                  <th scope="col">{t.legendPrediction}</th>
+                  {hasNumericPrediction ? <th scope="col">{t.legendPrediction}</th> : null}
                   <th scope="col">{yLabel}</th>
                 </tr>
               </thead>
               <tbody>
-                {derivedRows.map((row) => (
+                {tableRows.map((row) => (
                   <tr key={row.step}>
                     <td>{formatTick(row.step, locale)}</td>
-                    <td>{formatNumber(row.prediction, { digits: 4, locale })}</td>
+                    {hasNumericPrediction ? (
+                      <td>{formatNumber(row.prediction, { digits: 4, locale })}</td>
+                    ) : null}
                     <td>{formatNumber(row.result, { digits: 4, locale })}</td>
                   </tr>
                 ))}

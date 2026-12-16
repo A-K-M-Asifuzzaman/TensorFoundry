@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Locale } from "../format/numbers.ts";
+import { type Locale, toLocaleDigits } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
 
 export type NoticeKind = "info" | "warning" | "error" | "success" | "offline";
@@ -43,11 +43,11 @@ export function Notice({
         {children}
       </div>
       {actionLabel && actionHref ? (
-        <a className="tf-btn" href={actionHref}>
+        <a className="tf-btn tf-btn--compact" href={actionHref}>
           {actionLabel}
         </a>
       ) : actionLabel && onAction ? (
-        <button type="button" className="tf-btn" onClick={onAction}>
+        <button type="button" className="tf-btn tf-btn--compact" onClick={onAction}>
           {actionLabel}
         </button>
       ) : null}
@@ -71,14 +71,16 @@ export function PythonLoadingNotice({
 }: PythonLoadingStateProps) {
   const t = STRINGS[locale];
   const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const pctText = toLocaleDigits(`${clamped}%`, locale);
+  const localizedSize = toLocaleDigits(sizeLabel, locale);
   const title =
     locale === "bn"
-      ? `পাইথন রানটাইম লোড হচ্ছে (${sizeLabel})`
+      ? `পাইথন রানটাইম লোড হচ্ছে (${localizedSize})`
       : `Loading Python runtime (${sizeLabel})`;
   const message =
     locale === "bn"
-      ? `${clamped}% সম্পন্ন। ইন্টারেক্টিভ ল্যাবরেটরি পাইথন ছাড়াই কাজ করে।`
-      : `${clamped}% downloaded. Interactive laboratories continue working without Python.`;
+      ? `${pctText} সম্পন্ন। ইন্টারেক্টিভ ল্যাবরেটরি পাইথন ছাড়াই কাজ করে।`
+      : `${pctText} downloaded. Interactive laboratories continue working without Python.`;
 
   return (
     <Notice

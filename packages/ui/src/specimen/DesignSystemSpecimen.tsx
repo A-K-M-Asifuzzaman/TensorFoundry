@@ -10,10 +10,11 @@ import { RunBar } from "../components/RunBar.tsx";
 import { StateInspector } from "../components/StateInspector.tsx";
 import { formatNumber, type Locale, toLocaleDigits } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
-import { LinkedMathTerm, MathFormula } from "../math/MathFormula.tsx";
+import { LinkedMathTerm, MathFormula, useLinkedTerm } from "../math/MathFormula.tsx";
 import { auditThemeContrast } from "../tokens/contrast.ts";
 import { DATA_CLASSES, DESIGN_TOKENS_VERSION, THEME_COLORS } from "../tokens/tokens.ts";
-import { useTheme } from "../workspace/WorkspaceShell.tsx";
+import { ThemeSwitcher, useTheme } from "../workspace/WorkspaceShell.tsx";
+import { ILLUSTRATIVE_GD_PRESETS } from "./GradientDescentSpecimen.tsx";
 
 export interface DesignSystemSpecimenProps {
   readonly locale: Locale;
@@ -23,10 +24,12 @@ export interface DesignSystemSpecimenProps {
   readonly statusHref: string;
 }
 
+/** Validated Bangla conjunct clusters (F24: গঞ্জ for ঞ্জ; সঞ্চয় separately for ঞ্চ). */
 const BANGLA_CONJUNCTS = [
   "ক্ষ (শিক্ষা)",
   "জ্ঞ (বিজ্ঞান)",
-  "ঞ্জ (সঞ্চয়)",
+  "ঞ্জ (গঞ্জ)",
+  "ঞ্চ (সঞ্চয়)",
   "ত্ত (উত্তম)",
   "ন্ত্র (যন্ত্র)",
   "শ্চ (নিশ্চয়)",
@@ -48,13 +51,13 @@ export function DesignSystemSpecimen({
   statusHref,
 }: DesignSystemSpecimenProps) {
   const t = STRINGS[locale];
-  const [theme, toggleTheme] = useTheme();
+  const [theme, setTheme] = useTheme();
   const [paramVal, setParamVal] = useState(0.07);
   const [gateSubmission, setGateSubmission] = useState<PredictionSubmission | null>(null);
-  const [linkedTerm, setLinkedTerm] = useState<string | null>(null);
   const [greyscale, setGreyscale] = useState(false);
   const [pythonDismissed, setPythonDismissed] = useState(false);
   const [demoStep, setDemoStep] = useState(6);
+  const linked = useLinkedTerm();
 
   const colors = THEME_COLORS[theme];
   const checks = auditThemeContrast(theme);
@@ -65,8 +68,11 @@ export function DesignSystemSpecimen({
     return found ? `${toLocaleDigits(found.ratio.toFixed(1), locale)}:1` : "—";
   };
 
+  const loss20For04 = ILLUSTRATIVE_GD_PRESETS["0.04"][20]?.loss;
+  const loss20For07 = ILLUSTRATIVE_GD_PRESETS["0.07"][20]?.loss;
+
   return (
-    <div className="tf-workspace">
+    <div className="tf-page-shell">
       <a className="tf-skip-link" href="#specimen-main">
         {t.skipToMain}
       </a>
@@ -79,24 +85,21 @@ export function DesignSystemSpecimen({
           <span className="tf-muted">
             {t.workingNameNote} · v{DESIGN_TOKENS_VERSION}
           </span>
+          <span className="tf-badge tf-badge--precomputed">{t.devSpecimenBadge}</span>
         </div>
-        <nav className="tf-topbar__nav" aria-label="Specimen navigation">
-          <a className="tf-btn" href={statusHref}>
+        <nav
+          className="tf-topbar__nav"
+          aria-label={locale === "bn" ? "নমুনা নেভিগেশন" : "Specimen navigation"}
+        >
+          <a className="tf-btn tf-btn--compact" href={statusHref}>
             {t.navStatus}
           </a>
-          <a className="tf-btn tf-btn--primary" href={workspaceHref}>
+          <a className="tf-btn tf-btn--compact tf-btn--primary" href={workspaceHref}>
             {t.navWorkspace}
           </a>
-          <button
-            type="button"
-            className="tf-btn tf-btn--touch"
-            aria-pressed={theme === "dark"}
-            onClick={toggleTheme}
-          >
-            {theme === "light" ? t.themeDark : t.themeLight}
-          </button>
+          <ThemeSwitcher locale={locale} theme={theme} onSelect={setTheme} />
           <a
-            className="tf-btn tf-btn--touch"
+            className="tf-btn tf-btn--compact"
             href={switchLanguageHref}
             hrefLang={t.switchLanguageHrefSuffix}
             lang={t.switchLanguageHrefSuffix}
@@ -116,8 +119,8 @@ export function DesignSystemSpecimen({
           </h1>
           <p className="tf-prose">
             {locale === "bn"
-              ? "এই ইন্টারফেসটি একটি নির্ভুল বৈজ্ঞানিক যন্ত্রের মতো শান্ত ও স্পষ্ট। শিক্ষার্থীর নিজের অনুমান গেরুয়া ড্যাশ রেখায় আঁকা হয়, আর হিসাবকৃত বা চিত্রিত ফলাফল নীল অখণ্ড রেখায় দেখা যায়। রঙ ছাড়াও রেখার ধরন, চিহ্নের আকৃতি এবং পার্থক্যের বন্ধনী দিয়ে দুটোকে আলাদা করা যায়।"
-              : "Every surface stays quiet like a calibrated laboratory instrument so the learner's own prediction ink stands out. Learner predictions appear in ochre with a dashed line; results appear in blue with a solid line and a thin difference bracket."}
+              ? "এই ইন্টারফেসটি একটি নির্ভুল বৈজ্ঞানিক যন্ত্রের মতো শান্ত ও স্পষ্ট। শিক্ষার্থীর নিজের আঁকা অনুমান গেরুয়া ড্যাশ রেখায় দেখানো হয়, আর হিসাবকৃত বা চিত্রিত ফলাফল নীল অখণ্ড রেখায় দেখা যায়। রঙ ছাড়াও রেখার ধরন, চিহ্নের আকৃতি এবং পার্থক্যের বন্ধনী দিয়ে দুটোকে আলাদা করা যায়।"
+              : "Every surface stays quiet like a calibrated laboratory instrument so the learner's own prediction ink stands out. Learner-drawn predictions appear in ochre with a dashed line; results appear in blue with a solid line and a thin difference bracket."}
           </p>
         </section>
 
@@ -200,7 +203,7 @@ export function DesignSystemSpecimen({
           </div>
         </section>
 
-        {/* 3. Typography, Bangla Conjuncts, MathML & Code Specimen */}
+        {/* 3. Typography, Bangla Conjuncts, Extended Mathematics & Code Specimen (F12, F24, F30) */}
         <section className="tf-section" aria-labelledby="sec-type">
           <h2 className="tf-heading" id="sec-type">
             {locale === "bn"
@@ -230,10 +233,13 @@ export function DesignSystemSpecimen({
               <p className="tf-heading">অধ্যায়ের শিরোনাম ২২ / ৩০</p>
               <p className="tf-prose">
                 গ্রেডিয়েন্ট ডিসেন্ট প্রতিটি ধাপে স্থানীয় ঢালের বিপরীত দিকে প্যারামিটার পরিবর্তন করে। সরু উপত্যকায়
-                একটি অক্ষে বক্রতা বেশি হওয়ায় লার্নিং রেট স্থিতিশীলতার সীমা ছাড়িয়ে গেলে মানটি দ্রুত দুলতে দুলতে
-                অসীমের দিকে চলে যায়।
+                একটি অক্ষে বক্রতা বেশি হওয়ায় লার্নিং রেট স্থিতিশীলতার সীমা ছাড়িয়ে গেলে মানটি দ্রুত দুলতে দুলতে অনেক
+                বড় হয়ে যায়।
               </p>
-              <ul className="tf-conjunct-grid" aria-label="Bangla conjunct rendering check">
+              <ul
+                className="tf-conjunct-grid"
+                aria-label={locale === "bn" ? "বাংলা যুক্তাক্ষর নমুনা" : "Bangla conjunct rendering check"}
+              >
                 {BANGLA_CONJUNCTS.map((item) => (
                   <li key={item} className="tf-conjunct-cell">
                     {item}
@@ -246,7 +252,7 @@ export function DesignSystemSpecimen({
           <div className="tf-specimen-grid">
             <MathFormula
               locale={locale}
-              label={locale === "bn" ? "সমীকরণ নমুনা" : "Equation specimen"}
+              label={locale === "bn" ? "সমীকরণ ও কোড সংযোগ নমুনা" : "Linked update equation specimen"}
               latex="\theta_{t+1} = \theta_t - \eta \nabla L(\theta_t)"
               spokenText={
                 locale === "bn"
@@ -254,27 +260,27 @@ export function DesignSystemSpecimen({
                   : "theta at t plus 1 equals theta at t minus eta times the gradient of L at theta t"
               }
               linkedTerms={[
-                {
-                  id: "theta",
-                  symbol: "θ",
-                  meaning: locale === "bn" ? "প্যারামিটার" : "parameter",
-                },
+                { id: "theta", symbol: "θ", meaning: locale === "bn" ? "প্যারামিটার" : "parameter" },
                 {
                   id: "eta",
                   symbol: "η",
                   meaning: locale === "bn" ? "লার্নিং রেট" : "learning rate",
                 },
-                {
-                  id: "grad",
-                  symbol: "∇L",
-                  meaning: locale === "bn" ? "গ্রেডিয়েন্ট" : "gradient",
-                },
+                { id: "grad", symbol: "∇L", meaning: locale === "bn" ? "গ্রেডিয়েন্ট" : "gradient" },
               ]}
-              activeTermId={linkedTerm}
-              onTermSelect={setLinkedTerm}
+              activeTermId={linked.activeTermId}
+              pinnedTermId={linked.pinnedTermId}
+              onTermHover={linked.onHover}
+              onTermPin={linked.onTogglePin}
+              onTermClear={linked.onClear}
             >
               <mrow>
-                <LinkedMathTerm termId="theta" activeTermId={linkedTerm}>
+                <LinkedMathTerm
+                  termId="theta"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
                   <msub>
                     <mi>θ</mi>
                     <mrow>
@@ -285,18 +291,33 @@ export function DesignSystemSpecimen({
                   </msub>
                 </LinkedMathTerm>
                 <mo>=</mo>
-                <LinkedMathTerm termId="theta" activeTermId={linkedTerm}>
+                <LinkedMathTerm
+                  termId="theta"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
                   <msub>
                     <mi>θ</mi>
                     <mi>t</mi>
                   </msub>
                 </LinkedMathTerm>
                 <mo>−</mo>
-                <LinkedMathTerm termId="eta" activeTermId={linkedTerm}>
+                <LinkedMathTerm
+                  termId="eta"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
                   <mi>η</mi>
                 </LinkedMathTerm>
                 <mo>·</mo>
-                <LinkedMathTerm termId="grad" activeTermId={linkedTerm}>
+                <LinkedMathTerm
+                  termId="grad"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
                   <mrow>
                     <mo>∇</mo>
                     <mi>L</mi>
@@ -321,11 +342,290 @@ export function DesignSystemSpecimen({
                 { match: "grad", termId: "grad" },
                 { match: "eta", termId: "eta" },
               ]}
-              activeTermId={linkedTerm}
-              onTermSelect={setLinkedTerm}
+              activeTermId={linked.activeTermId}
+              pinnedTermId={linked.pinnedTermId}
+              onTermHover={linked.onHover}
+              onTermPin={linked.onTogglePin}
+              onTermClear={linked.onClear}
               locale={locale}
             />
           </div>
+
+          {/* F30: Extended MathML structures — fractions, partial derivatives, superscripts, summations, matrix, wide scrolling equation */}
+          <div className="tf-specimen-grid">
+            <MathFormula
+              locale={locale}
+              label={
+                locale === "bn" ? "ভগ্নাংশ ও আংশিক ডেরিভেটিভ" : "Fraction and partial derivative"
+              }
+              latex="\frac{\partial f}{\partial y} = \frac{\partial}{\partial y}\left(\frac{x^2 + 25y^2}{2}\right) = 25y"
+              spokenText={
+                locale === "bn"
+                  ? "আংশিক ডেরিভেটিভ ডেল এফ বাই ডেল ওয়াই সমান এক্স স্কয়ার প্লাস ২৫ ওয়াই স্কয়ার ভাগ ২ এর ওয়াই সাপেক্ষে আংশিক ডেরিভেটিভ সমান ২৫ ওয়াই"
+                  : "Partial derivative of f with respect to y equals the partial derivative with respect to y of the fraction x squared plus 25 y squared over 2, which equals 25 y"
+              }
+            >
+              <mrow>
+                <mfrac>
+                  <mrow>
+                    <mo>∂</mo>
+                    <mi>f</mi>
+                  </mrow>
+                  <mrow>
+                    <mo>∂</mo>
+                    <mi>y</mi>
+                  </mrow>
+                </mfrac>
+                <mo>=</mo>
+                <mfrac>
+                  <mo>∂</mo>
+                  <mrow>
+                    <mo>∂</mo>
+                    <mi>y</mi>
+                  </mrow>
+                </mfrac>
+                <mo>(</mo>
+                <mfrac>
+                  <mrow>
+                    <msup>
+                      <mi>x</mi>
+                      <mn>2</mn>
+                    </msup>
+                    <mo>+</mo>
+                    <mn>25</mn>
+                    <msup>
+                      <mi>y</mi>
+                      <mn>2</mn>
+                    </msup>
+                  </mrow>
+                  <mn>2</mn>
+                </mfrac>
+                <mo>)</mo>
+                <mo>=</mo>
+                <mn>25</mn>
+                <mi>y</mi>
+              </mrow>
+            </MathFormula>
+
+            <MathFormula
+              locale={locale}
+              label={locale === "bn" ? "সমষ্টি ও হেসিয়ান ম্যাট্রিক্স" : "Summation and Hessian matrix"}
+              latex="L(\theta) = \frac{1}{n}\sum_{i=1}^{n} (y_i - \hat{y}_i)^2,\quad H = \begin{bmatrix} 1 & 0 \\ 0 & 25 \end{bmatrix}"
+              spokenText={
+                locale === "bn"
+                  ? "এল অব থিটা সমান ১ ভাগ এন গুণ আই সমান ১ থেকে এন পর্যন্ত ওয়াই আই বিয়োগ ওয়াই হ্যাট আই হোল স্কয়ারের সমষ্টি, এবং ২ বাই ২ হেসিয়ান ম্যাট্রিক্স এইচ এর প্রথম সারি ১ শূন্য এবং দ্বিতীয় সারি শূন্য ২৫"
+                  : "Loss L of theta equals one over n times the sum from i equals 1 to n of y sub i minus y hat sub i squared, and the 2 by 2 Hessian matrix H has rows 1, 0 and 0, 25"
+              }
+            >
+              <mrow>
+                <mi>L</mi>
+                <mo>(</mo>
+                <mi>θ</mi>
+                <mo>)</mo>
+                <mo>=</mo>
+                <mfrac>
+                  <mn>1</mn>
+                  <mi>n</mi>
+                </mfrac>
+                <munderover>
+                  <mo>∑</mo>
+                  <mrow>
+                    <mi>i</mi>
+                    <mo>=</mo>
+                    <mn>1</mn>
+                  </mrow>
+                  <mi>n</mi>
+                </munderover>
+                <msup>
+                  <mrow>
+                    <mo>(</mo>
+                    <msub>
+                      <mi>y</mi>
+                      <mi>i</mi>
+                    </msub>
+                    <mo>−</mo>
+                    <msub>
+                      <mover>
+                        <mi>y</mi>
+                        <mo>^</mo>
+                      </mover>
+                      <mi>i</mi>
+                    </msub>
+                    <mo>)</mo>
+                  </mrow>
+                  <mn>2</mn>
+                </msup>
+                <mo>,</mo>
+                <mspace width="1em" />
+                <mi>H</mi>
+                <mo>=</mo>
+                <mo>[</mo>
+                <mtable>
+                  <mtr>
+                    <mtd>
+                      <mn>1</mn>
+                    </mtd>
+                    <mtd>
+                      <mn>0</mn>
+                    </mtd>
+                  </mtr>
+                  <mtr>
+                    <mtd>
+                      <mn>0</mn>
+                    </mtd>
+                    <mtd>
+                      <mn>25</mn>
+                    </mtd>
+                  </mtr>
+                </mtable>
+                <mo>]</mo>
+              </mrow>
+            </MathFormula>
+          </div>
+
+          {/* Wide equation that scrolls inside its own box without scrolling the page (F30) */}
+          <MathFormula
+            locale={locale}
+            label={
+              locale === "bn"
+                ? "প্রশস্ত সমীকরণ (নিজস্ব স্ক্রল বক্স)"
+                : "Wide equation (scrolls inside its own box)"
+            }
+            latex="f(x + \Delta x, y + \Delta y) = f(x,y) + \frac{\partial f}{\partial x}\Delta x + \frac{\partial f}{\partial y}\Delta y + \frac{1}{2}\frac{\partial^2 f}{\partial x^2}(\Delta x)^2 + \frac{\partial^2 f}{\partial x \partial y}\Delta x \Delta y + \frac{1}{2}\frac{\partial^2 f}{\partial y^2}(\Delta y)^2"
+            spokenText={
+              locale === "bn"
+                ? "দুই চলকের দ্বিতীয়-ক্রমের টেইলর সম্প্রসারণ সমীকরণ"
+                : "Second-order Taylor expansion of f of x plus delta x, y plus delta y with first and second partial derivatives"
+            }
+          >
+            <mrow>
+              <mi>f</mi>
+              <mo>(</mo>
+              <mi>x</mi>
+              <mo>+</mo>
+              <mo>Δ</mo>
+              <mi>x</mi>
+              <mo>,</mo>
+              <mi>y</mi>
+              <mo>+</mo>
+              <mo>Δ</mo>
+              <mi>y</mi>
+              <mo>)</mo>
+              <mo>=</mo>
+              <mi>f</mi>
+              <mo>(</mo>
+              <mi>x</mi>
+              <mo>,</mo>
+              <mi>y</mi>
+              <mo>)</mo>
+              <mo>+</mo>
+              <mfrac>
+                <mrow>
+                  <mo>∂</mo>
+                  <mi>f</mi>
+                </mrow>
+                <mrow>
+                  <mo>∂</mo>
+                  <mi>x</mi>
+                </mrow>
+              </mfrac>
+              <mo>Δ</mo>
+              <mi>x</mi>
+              <mo>+</mo>
+              <mfrac>
+                <mrow>
+                  <mo>∂</mo>
+                  <mi>f</mi>
+                </mrow>
+                <mrow>
+                  <mo>∂</mo>
+                  <mi>y</mi>
+                </mrow>
+              </mfrac>
+              <mo>Δ</mo>
+              <mi>y</mi>
+              <mo>+</mo>
+              <mfrac>
+                <mn>1</mn>
+                <mn>2</mn>
+              </mfrac>
+              <mfrac>
+                <mrow>
+                  <msup>
+                    <mo>∂</mo>
+                    <mn>2</mn>
+                  </msup>
+                  <mi>f</mi>
+                </mrow>
+                <mrow>
+                  <mo>∂</mo>
+                  <msup>
+                    <mi>x</mi>
+                    <mn>2</mn>
+                  </msup>
+                </mrow>
+              </mfrac>
+              <msup>
+                <mrow>
+                  <mo>(</mo>
+                  <mo>Δ</mo>
+                  <mi>x</mi>
+                  <mo>)</mo>
+                </mrow>
+                <mn>2</mn>
+              </msup>
+              <mo>+</mo>
+              <mfrac>
+                <mrow>
+                  <msup>
+                    <mo>∂</mo>
+                    <mn>2</mn>
+                  </msup>
+                  <mi>f</mi>
+                </mrow>
+                <mrow>
+                  <mo>∂</mo>
+                  <mi>x</mi>
+                  <mo>∂</mo>
+                  <mi>y</mi>
+                </mrow>
+              </mfrac>
+              <mo>Δ</mo>
+              <mi>x</mi>
+              <mo>Δ</mo>
+              <mi>y</mi>
+              <mo>+</mo>
+              <mfrac>
+                <mn>1</mn>
+                <mn>2</mn>
+              </mfrac>
+              <mfrac>
+                <mrow>
+                  <msup>
+                    <mo>∂</mo>
+                    <mn>2</mn>
+                  </msup>
+                  <mi>f</mi>
+                </mrow>
+                <mrow>
+                  <mo>∂</mo>
+                  <msup>
+                    <mi>y</mi>
+                    <mn>2</mn>
+                  </msup>
+                </mrow>
+              </mfrac>
+              <msup>
+                <mrow>
+                  <mo>(</mo>
+                  <mo>Δ</mo>
+                  <mi>y</mi>
+                  <mo>)</mo>
+                </mrow>
+                <mn>2</mn>
+              </msup>
+            </mrow>
+          </MathFormula>
         </section>
 
         {/* 4. Component Gallery in All Required States */}
@@ -336,7 +636,6 @@ export function DesignSystemSpecimen({
               : "All nine components across interaction and failure states"}
           </h2>
 
-          {/* Prediction Gate (Draw / Choose / Type) */}
           <PredictionGate
             locale={locale}
             prompt={
@@ -346,6 +645,9 @@ export function DesignSystemSpecimen({
             }
             allowedModes={["draw", "choose", "type"]}
             initialMode="draw"
+            drawMaxY={28}
+            drawSteps={[0, 5, 10, 15, 20]}
+            initialDrawPoints={[25, 14, 7, 3.5, 1.5]}
             choices={[
               {
                 id: "faster",
@@ -355,13 +657,15 @@ export function DesignSystemSpecimen({
                 id: "osc",
                 label: locale === "bn" ? "দুলতে দুলতে কমবে" : "Oscillates with shrinking amplitude",
               },
-              { id: "div", label: locale === "bn" ? "অস্থিতিশীল হবে" : "Diverges rapidly" },
+              {
+                id: "div",
+                label: locale === "bn" ? "অস্থিতিশীল হবে" : "Moves away from the minimum",
+              },
             ]}
             submitted={gateSubmission}
             onSubmit={setGateSubmission}
           />
 
-          {/* Parameter Controls: default, invalid, disabled */}
           <div className="tf-specimen-grid">
             <ParameterControl
               label={locale === "bn" ? "সক্রিয় প্যারামিটার (η)" : "Active parameter (η)"}
@@ -407,9 +711,11 @@ export function DesignSystemSpecimen({
             />
           </div>
 
-          {/* Run Bar states: idle/interactive, computing > 300ms, diverged, limit reached */}
           <RunBar
             locale={locale}
+            regionLabel={
+              locale === "bn" ? "ইন্টারেক্টিভ নিয়ন্ত্রণ বার নমুনা" : "Interactive run controls example"
+            }
             step={demoStep}
             totalSteps={20}
             seed={42}
@@ -423,6 +729,9 @@ export function DesignSystemSpecimen({
           />
           <RunBar
             locale={locale}
+            regionLabel={
+              locale === "bn" ? "দীর্ঘ হিসাব চলাকালীন বার নমুনা" : "Computing over 300ms example"
+            }
             step={1450}
             totalSteps={5000}
             seed={42}
@@ -435,10 +744,18 @@ export function DesignSystemSpecimen({
           />
           <RunBar
             locale={locale}
+            regionLabel={
+              locale === "bn" ? "অসীম বা বিচ্যুত অবস্থার বার নমুনা" : "Non-finite divergence example"
+            }
             step={9}
             totalSteps={20}
             seed={42}
             status="diverged"
+            statusSummary={
+              locale === "bn"
+                ? "ধাপ ১০-এ অসীম মান এসেছে; ধাপ ৯-এর শেষ সসীম অবস্থা (x = ৩.১২, y = −৮.৪৫, ক্ষতি = ৮৯৭.৪) দেখানো হচ্ছে।"
+                : "Non-finite overflow occurred at step 10. Showing the last finite state at step 9 (x = 3.12, y = −8.45, loss = 897.4)."
+            }
             onRun={() => undefined}
             onPause={() => undefined}
             onStep={() => undefined}
@@ -446,17 +763,17 @@ export function DesignSystemSpecimen({
             onReset={() => undefined}
           />
 
-          {/* Chart Frame with undefined gap handling & greyscale verification */}
           <ChartFrame
             title={
               locale === "bn"
                 ? "অনুমান বনাম গতিপথ (অনুপস্থিত মান কখনো শূন্য হিসেবে আঁকা হয় না)"
-                : "Prediction vs. trajectory (undefined gaps are never drawn as zero)"
+                : "Drawn prediction vs. trajectory (undefined gaps are never drawn as zero)"
             }
             provenance="illustrative"
             locale={locale}
             xLabel={locale === "bn" ? "ধাপ" : "Step"}
             yLabel={locale === "bn" ? "ক্ষতি" : "Loss"}
+            xDomain={[0, 12]}
             predictionSeries={[
               { x: 0, y: 12 },
               { x: 4, y: 7.5 },
@@ -473,13 +790,13 @@ export function DesignSystemSpecimen({
             greyscale={greyscale}
             summary={
               locale === "bn"
-                ? "ধাপ ৬-এ মান অসংজ্ঞায়িত (undefined), তাই রেখায় স্পষ্ট ফাঁক রয়েছে এবং শূন্য আঁকা হয়নি।"
+                ? "ধাপ ৬-এ মান অসংজ্ঞায়িত (undefined), তাই রেখায় স্পষ্ট ফাঁক রয়েছে এবং সারণিতে শূন্যের বদলে ড্যাশ (—) দেখানো হয়েছে।"
                 : "Step 6 is undefined, producing an explicit gap in the plotted curve and an em dash in the table instead of zero."
             }
             extraActions={
               <button
                 type="button"
-                className={`tf-btn ${greyscale ? "tf-btn--selected" : ""}`}
+                className={`tf-btn tf-btn--compact ${greyscale ? "tf-btn--selected" : ""}`}
                 aria-pressed={greyscale}
                 onClick={() => setGreyscale((g) => !g)}
               >
@@ -495,7 +812,12 @@ export function DesignSystemSpecimen({
               entries={[
                 { key: "x", label: "x", value: 1.171194, previous: 1.259348 },
                 { key: "y", label: "y", value: 0.003171, previous: -0.004228 },
-                { key: "missing", label: "optional_metric", value: undefined, previous: undefined },
+                {
+                  key: "missing",
+                  label: locale === "bn" ? "ঐচ্ছিক পরিমাপ" : "optional_metric",
+                  value: undefined,
+                  previous: undefined,
+                },
               ]}
             />
             <HintLadder
@@ -504,7 +826,7 @@ export function DesignSystemSpecimen({
               initialRevealed={1}
               hints={[
                 locale === "bn"
-                  ? "বৃহত্তম আইগেনভ্যালু নির্ণয় করুন।"
+                  ? "বৃহত্তম বক্রতা নির্ণয় করুন।"
                   : "Check the largest curvature along either coordinate axis.",
                 locale === "bn" ? "স্থিতিশীলতার জন্য η < 2/L প্রয়োজন।" : "Stability requires η < 2/L.",
               ]}
@@ -521,13 +843,33 @@ export function DesignSystemSpecimen({
             title={
               locale === "bn" ? "তুলনা সারণি (পার্থক্যগুলো আগে)" : "Comparison table (differences first)"
             }
-            runALabel="Run A"
-            runBLabel="Run B"
+            runALabel={locale === "bn" ? "রান ক" : "Run A"}
+            runBLabel={locale === "bn" ? "রান খ" : "Run B"}
             rows={[
-              { id: "eta", label: "η", runA: "0.04", runB: "0.07" },
-              { id: "loss", label: "Loss", runA: "2.4414", runB: "0.6860" },
-              { id: "seed", label: "Seed", runA: "42", runB: "42" },
-              { id: "surface", label: "Surface", runA: "Quadratic", runB: "Quadratic" },
+              {
+                id: "eta",
+                label: "η",
+                runA: toLocaleDigits("0.04", locale),
+                runB: toLocaleDigits("0.07", locale),
+              },
+              {
+                id: "loss",
+                label: locale === "bn" ? "ক্ষতি (ধাপ ২০)" : "Loss (step 20)",
+                runA: formatNumber(loss20For04, { digits: 4, locale }),
+                runB: formatNumber(loss20For07, { digits: 4, locale }),
+              },
+              {
+                id: "seed",
+                label: locale === "bn" ? "বীজ" : "Seed",
+                runA: toLocaleDigits("42", locale),
+                runB: toLocaleDigits("42", locale),
+              },
+              {
+                id: "surface",
+                label: locale === "bn" ? "তল" : "Surface",
+                runA: locale === "bn" ? "দ্বিঘাত" : "Quadratic",
+                runB: locale === "bn" ? "দ্বিঘাত" : "Quadratic",
+              },
             ]}
           />
         </section>
@@ -546,7 +888,7 @@ export function DesignSystemSpecimen({
                 ? "আপনার অগ্রগতি এই ব্রাউজারে সংরক্ষিত আছে।"
                 : "Your local experiment history stays in this browser."
             }
-            actionLabel={locale === "bn" ? "বিস্তারিত দেখুন" : "Open workspace"}
+            actionLabel={locale === "bn" ? "ওয়ার্কস্পেস খুলুন" : "Open workspace"}
             actionHref={workspaceHref}
           />
           <Notice
@@ -557,7 +899,7 @@ export function DesignSystemSpecimen({
                 ? "ফাইলটির আকার ১ মেগাবাইটের বেশি অথবা JSON কাঠামো সঠিক নয়। একটি বৈধ tf-experiment/1 ফাইল নির্বাচন করুন।"
                 : "File exceeds 1 MB or has invalid JSON structure. Choose a valid tf-experiment/1 record."
             }
-            actionLabel={locale === "bn" ? "আবার চেষ্টা করুন" : "Choose another file"}
+            actionLabel={locale === "bn" ? "অন্য ফাইল বাছুন" : "Choose another file"}
             onAction={() => undefined}
           />
           <Notice

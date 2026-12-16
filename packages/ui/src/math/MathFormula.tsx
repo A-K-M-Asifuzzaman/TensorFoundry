@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Locale } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
 
@@ -8,8 +8,48 @@ export interface FormulaTermItem {
   readonly meaning: string;
 }
 
+export interface LinkedTermController {
+  readonly activeTermId: string | null;
+  readonly pinnedTermId: string | null;
+  readonly onHover: (termId: string | null) => void;
+  readonly onTogglePin: (termId: string) => void;
+  readonly onClear: () => void;
+}
+
+/**
+ * Coordinates hover/focus preview separately from deliberate click/Enter pinning (F14):
+ * - Focus or hover previews a term without overriding a pinned highlight.
+ * - Pressing Enter or clicking pins the term (never immediately turning off a focus preview).
+ * - Clicking the pinned term again or pressing Escape clears the highlight.
+ */
+export function useLinkedTerm(): LinkedTermController {
+  const [previewTermId, setPreviewTermId] = useState<string | null>(null);
+  const [pinnedTermId, setPinnedTermId] = useState<string | null>(null);
+
+  const onHover = useCallback((termId: string | null) => {
+    setPreviewTermId(termId);
+  }, []);
+
+  const onTogglePin = useCallback((termId: string) => {
+    setPinnedTermId((prev) => (prev === termId ? null : termId));
+  }, []);
+
+  const onClear = useCallback(() => {
+    setPinnedTermId(null);
+    setPreviewTermId(null);
+  }, []);
+
+  return {
+    activeTermId: pinnedTermId ?? previewTermId,
+    pinnedTermId,
+    onHover,
+    onTogglePin,
+    onClear,
+  };
+}
+
 export interface MathFormulaProps {
-  /** Native MathML children (<mrow>, <msub>, <mfrac>, etc.). */
+  /** Native MathML children (<mrow>, <msub>, <mfrac>, <mtable>, etc.). */
   readonly children: ReactNode;
   /** Plain-language spoken alternative for screen readers in the active language. */
   readonly spokenText: string;
@@ -20,20 +60,50 @@ export interface MathFormulaProps {
   /** Optional keyboard-accessible linked terms synchronized with code and chart. */
   readonly linkedTerms?: readonly FormulaTermItem[];
   readonly activeTermId?: string | null;
-  readonly onTermSelect?: (termId: string | null) => void;
+  readonly pinnedTermId?: string | null;
+  readonly onTermHover?: (termId: string | null) => void;
+  readonly onTermPin?: (termId: string) => void;
+  readonly onTermClear?: () => void;
 }
 
 export interface LinkedMathTermProps {
   readonly termId: string;
   readonly activeTermId?: string | null;
+  readonly onTermHover?: (termId: string | null) => void;
+  readonly onTermPin?: (termId: string) => void;
   readonly children: ReactNode;
 }
 
-/** Visual MathML term highlight synchronized with keyboard term buttons, code tokens, and chart marks. */
-export function LinkedMathTerm({ termId, activeTermId, children }: LinkedMathTermProps) {
+/** Visual MathML term synchronized with hover, click-pin, keyboard buttons, code tokens, and chart marks. */
+export function LinkedMathTerm({
+  termId,
+  activeTermId,
+  onTermHover,
+  onTermPin,
+  children,
+}: LinkedMathTermProps) {
   const highlighted = activeTermId === termId;
+  const rowRef = useRef<MathMLElement>(null);
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const handleEnter = () => onTermHover?.(termId);
+    const handleLeave = () => onTermHover?.(null);
+    const handleClick = () => onTermPin?.(termId);
+    el.addEventListener("mouseenter", handleEnter);
+    el.addEventListener("mouseleave", handleLeave);
+    el.addEventListener("click", handleClick);
+    return () => {
+      el.removeEventListener("mouseenter", handleEnter);
+      el.removeEventListener("mouseleave", handleLeave);
+      el.removeEventListener("click", handleClick);
+    };
+  }, [termId, onTermHover, onTermPin]);
+
   return (
     <mrow
+      ref={rowRef}
       className="tf-math-term"
       data-term-id={termId}
       data-highlighted={highlighted ? "true" : "false"}
@@ -55,7 +125,10 @@ export function MathFormula({
   label,
   linkedTerms = [],
   activeTermId = null,
-  onTermSelect,
+  pinnedTermId = null,
+  onTermHover,
+  onTermPin,
+  onTermClear,
 }: MathFormulaProps) {
   const t = STRINGS[locale];
   const [copied, setCopied] = useState(false);
@@ -80,10 +153,11 @@ export function MathFormula({
         </div>
         <span className="tf-sr-only">{spokenText}</span>
       </div>
-      {linkedTerms.length > 0 && onTermSelect ? (
+      {linkedTerms.length > 0 && onTermHover ? (
         <div className="tf-gate__modes">
           {linkedTerms.map((term) => {
             const highlighted = activeTermId === term.id;
+            const pinned = pinnedTermId === term.id;
             return (
               <button
                 key={term.id}
@@ -91,12 +165,15 @@ export function MathFormula({
                 className="tf-term-link tf-mono"
                 data-term-id={term.id}
                 data-highlighted={highlighted ? "true" : "false"}
-                aria-pressed={highlighted}
-                onMouseEnter={() => onTermSelect(term.id)}
-                onMouseLeave={() => onTermSelect(null)}
-                onFocus={() => onTermSelect(term.id)}
-                onBlur={() => onTermSelect(null)}
-                onClick={() => onTermSelect(highlighted ? null : term.id)}
+                aria-pressed={pinned}
+                onMouseEnter={() => onTermHover(term.id)}
+                onMouseLeave={() => onTermHover(null)}
+                onFocus={() => onTermHover(term.id)}
+                onBlur={() => onTermHover(null)}
+                onClick={() => (onTermPin ? onTermPin(term.id) : onTermHover(term.id))}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") onTermClear?.();
+                }}
               >
                 {term.symbol}: {term.meaning}
               </button>
@@ -105,8 +182,8 @@ export function MathFormula({
         </div>
       ) : null}
       <div className="tf-math__footer">
-        <span className="tf-muted tf-mono">{latex}</span>
-        <button type="button" className="tf-btn" onClick={handleCopy}>
+        <span className="tf-muted tf-mono tf-math__latex">{latex}</span>
+        <button type="button" className="tf-btn tf-btn--compact" onClick={handleCopy}>
           {copied ? t.copied : t.copyLatex}
         </button>
       </div>

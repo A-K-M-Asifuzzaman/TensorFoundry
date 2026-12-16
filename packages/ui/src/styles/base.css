@@ -15,6 +15,13 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Reserve top scroll margin on portrait mobile lab pages so sticky visual never hides focused controls (F09). */
+@media (max-width: 767px) {
+  html:has(.tf-workspace--lab) {
+    scroll-padding-top: 48dvh;
+  }
+}
+
 body.tf-app {
   margin: 0;
   min-height: 100dvh;
@@ -23,6 +30,15 @@ body.tf-app {
   font-family: var(--tf-font-ui);
   font-size: var(--tf-text-ui);
   line-height: var(--tf-leading-ui);
+}
+
+/* Explicit monospace font on <code> and <pre> overrides browser UA `monospace` (F12). */
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--tf-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Global focus ring: 2 px computed outline with 2 px gap, never removed */
@@ -88,6 +104,10 @@ a:active {
   color: var(--tf-ink-muted);
 }
 
+.tf-prediction-ink {
+  color: var(--tf-prediction);
+}
+
 .tf-tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -97,9 +117,11 @@ a:active {
   font-variant-numeric: tabular-nums;
 }
 
-/* Accessibility utilities */
+/* Accessibility utilities — always anchor inside nearest positioned parent so sr-only never extends scroll height (F07). */
 .tf-sr-only {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   padding: 0;
@@ -111,7 +133,7 @@ a:active {
 }
 
 .tf-skip-link {
-  position: absolute;
+  position: fixed;
   left: -9999px;
   top: var(--tf-space-2);
   z-index: var(--tf-z-notice);
