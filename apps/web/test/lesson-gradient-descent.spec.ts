@@ -418,6 +418,8 @@ test.describe("P04 Bangla parity, font budgets, CLS, accessibility and responsiv
       await page.goto(`${baseURL}${route}`, { waitUntil: "networkidle" });
       await page.waitForTimeout(350);
       await expect(page.locator("h1")).toBeVisible();
+      const scrollY = await page.evaluate(() => window.scrollY);
+      expect(scrollY, `${route} should not auto-scroll on initial load`).toBe(0);
       if (browserName === "chromium") {
         const cls = await page.evaluate(
           () => (window as unknown as { __tfCls?: number }).__tfCls ?? 0,

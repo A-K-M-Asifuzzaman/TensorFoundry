@@ -19,7 +19,10 @@
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
-  transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
+  transition:
+    background-color var(--tf-motion-control) var(--tf-ease-standard),
+    color var(--tf-motion-control) var(--tf-ease-standard),
+    border-color var(--tf-motion-control) var(--tf-ease-standard);
 }
 
 .tf-btn--compact {
@@ -374,7 +377,10 @@
   border-radius: var(--tf-radius-control);
   background-color: var(--tf-panel);
   cursor: pointer;
-  transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
+  transition:
+    background-color var(--tf-motion-control) var(--tf-ease-standard),
+    color var(--tf-motion-control) var(--tf-ease-standard),
+    border-color var(--tf-motion-control) var(--tf-ease-standard);
 }
 
 .tf-radio-item:hover {
@@ -839,7 +845,10 @@
   font: inherit;
   font-size: var(--tf-text-chart);
   cursor: pointer;
-  transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
+  transition:
+    background-color var(--tf-motion-control) var(--tf-ease-standard),
+    color var(--tf-motion-control) var(--tf-ease-standard),
+    border-color var(--tf-motion-control) var(--tf-ease-standard);
 }
 
 .tf-term-link:hover,

@@ -94,7 +94,7 @@ function detectEngine(): ExperimentRecord["environment"]["userAgentFamily"] {
 }
 
 function mapSessionStatus(view: SessionView): RunStatus {
-  if (view.status === "running" || view.status === "initializing" || view.status === "seeking") {
+  if (view.status === "running") {
     return "running";
   }
   if (view.status === "pausing" || view.status === "cancelling") return "computing-slow";
