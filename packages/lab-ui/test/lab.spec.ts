@@ -22,7 +22,7 @@ async function open(page: Page, address = "/") {
 }
 
 async function predict(page: Page, what = "It swings from side to side and settles") {
-  await page.getByLabel(what).check();
+  await page.getByRole("radio", { name: what }).check();
   await button(page, "Record prediction").click();
   await expect(page.getByText(`Recorded: ${what}. Confidence 3.`)).toBeVisible();
 }
@@ -158,6 +158,8 @@ test("explains divergence, and does not call a saddle a minimum", async ({ page 
   await shows(page, "steps lie outside the picture");
 
   await set(page, { Surface: "Saddle", "Start x": "0", "Start y": "0", Steps: "5" });
+  await shows(page, "the gradient has length 0"); // the new experiment, at step 0
+  await expect(result(page)).not.toContainText("It does not move"); // not before the prediction
   await predict(page, "It does not move");
   await button(page, "Run").click();
   await shows(page, "near a saddle point, not a minimum");
@@ -213,8 +215,20 @@ test("exports a record, and an import is verified by a new run", async ({ page }
   await button(page, "Run").click();
   await expect(page.getByText("gives the imported result")).toBeVisible();
 
+  // The run on the screen is older than the next file, so it must not be compared with it, not even
+  // for the moment until the new experiment is ready.
+  const verdict = "gives another result than the file";
+  await page.evaluate((early) => {
+    new MutationObserver(() => {
+      if (document.body.textContent?.includes(early)) document.body.dataset.early = "yes";
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+  }, verdict);
   await choose(text.replace(/"loss": [\d.]+/, '"loss": 0.1'));
-  await expect(page.getByText("gives another result than the file")).toBeVisible();
+  await expect(page.getByText("They are not verified until you run")).toBeVisible();
+  await shows(page, "Ready");
+  await expect(page.locator("body")).not.toHaveAttribute("data-early");
+  await button(page, "Run").click();
+  await expect(page.getByText(verdict)).toBeVisible();
 
   await choose(text.replace('"lr": 0.07', '"lr": 7'));
   await expect(page.getByText("The file was not imported. Invalid: config.lr.")).toBeVisible();

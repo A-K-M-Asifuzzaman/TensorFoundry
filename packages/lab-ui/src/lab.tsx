@@ -122,7 +122,8 @@ export function GradientDescentLab({
   const [ownGate, setOwnGate] = useState<Gate>(EMPTY_GATE);
   const gate = outerGate ?? ownGate;
   const changeGate = onGate ?? setOwnGate;
-  const [imported, setImported] = useState<Imported | null>(null);
+  // `after` is the run that was on the screen then. Only a later one can verify the file.
+  const [imported, setImported] = useState<{ found: Imported; after: number } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
   const parsed = useMemo(() => read(form), [form]);
@@ -155,7 +156,7 @@ export function GradientDescentLab({
     try {
       if (file.size > MAX_RECORD_BYTES) throw new RecordError("file", "is larger than 1 MB");
       const found = readRecord(await file.text(), [KERNEL]);
-      setImported(found);
+      setImported({ found, after: session?.view.run ?? 0 });
       if (!found.kernel) return;
       const { config, seed, prediction } = found.record;
       const next = { ...config, seed } as unknown as GradientDescentConfig & { seed: number };
@@ -333,7 +334,7 @@ export function GradientDescentLab({
           />
         </p>
         {importError !== null && <p role="alert">{text.importFailed(importError)}</p>}
-        {imported && <ImportedResult imported={imported} view={view} text={text} />}
+        {imported && <ImportedResult {...imported} view={view} text={text} />}
       </fieldset>
     </article>
   );
@@ -464,7 +465,8 @@ function Result(props: {
           step,
           format(summary.loss, text),
           format(summary.gradient, text),
-          text.behaviours[behaviour],
+          // At step 0 this could give away the answer to the prediction.
+          step > 0 ? text.behaviours[behaviour] : null,
         )
       : "";
   return (
@@ -533,12 +535,18 @@ function Result(props: {
   );
 }
 
-function ImportedResult(props: { imported: Imported; view: SessionView; text: LabText }) {
+function ImportedResult(props: {
+  found: Imported;
+  after: number;
+  view: SessionView;
+  text: LabText;
+}) {
   const { text, view } = props;
-  const { record, reason } = props.imported;
+  const { record, reason } = props.found;
   const { summary, steps } = record.result;
   const same =
     reason === null &&
+    view.run > props.after &&
     !isBusy(view.status) &&
     view.summary !== null &&
     view.config !== null &&

@@ -87,8 +87,8 @@ export const ENGLISH = {
   } as Record<string, string>,
   undefined: "not defined",
   table: "Values of every step",
-  summary: (step: number, loss: string, gradient: string, behaviour: string) =>
-    `After ${step} steps the loss is ${loss} and the gradient has length ${gradient}. ${behaviour}.`,
+  summary: (step: number, loss: string, gradient: string, behaviour: string | null) =>
+    `After ${step} steps the loss is ${loss} and the gradient has length ${gradient}.${behaviour ? ` ${behaviour}.` : ""}`,
   near: {
     minimum: "The path is near a minimum.",
     saddle: "The path is near a saddle point, not a minimum.",
