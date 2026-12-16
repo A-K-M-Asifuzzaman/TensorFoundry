@@ -344,6 +344,82 @@ CASES: list[tuple[str, str, str, str | None, str, list[str]]] = [
         ["out/index.html loads from another site: https://example.com/a.png"],
     ),
     (
+        "single-quoted file from another site on the status page",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        "<h1>{SITE_NAME}</h1>\n"
+        "  <Fragment set:html={\"<img src='https://example.com/b.png' alt=''>\"} />",
+        "pnpm build",
+        ["out/index.html loads from another site: https://example.com/b.png"],
+    ),
+    (
+        "meta refresh redirect to another site on the status page",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        "<h1>{SITE_NAME}</h1>\n"
+        '  <meta http-equiv="refresh" content="0;url=https://example.com/r" />',
+        "pnpm build",
+        ["out/index.html redirects to another site: https://example.com/r"],
+    ),
+    (
+        "duplicate client runtime in the production site",
+        "apps/web/public/_astro/client.EXTRA123.js",
+        "",
+        "// planted\n",
+        "pnpm build",
+        ["unexpected duplicate runtime file: out/_astro/client."],
+    ),
+    (
+        "mixed-case script tag with trailing whitespace before closing bracket (F01)",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        '<h1>{SITE_NAME}</h1>\n  <Fragment set:html={"<SCRIPT>1</SCRIPT >"} />',
+        "pnpm build",
+        ["out/index.html loads a script, and it needs none: <script"],
+    ),
+    (
+        "HTML entity-encoded foreign URL on the status page (F26)",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        "<h1>{SITE_NAME}</h1>\n"
+        '  <Fragment set:html={"<img src=\\"&#104;ttps://example.com/e.png\\" alt=\\"\\">"} />',
+        "pnpm build",
+        ["out/index.html loads from another site: https://example.com/e.png"],
+    ),
+    (
+        "foreign srcset image on the status page (F26)",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        '<h1>{SITE_NAME}</h1>\n  <img srcset="https://example.com/s.png 2x" alt="" />',
+        "pnpm build",
+        ["out/index.html loads from another site: https://example.com/s.png"],
+    ),
+    (
+        "meta refresh without url= prefix to another site (F26)",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        "<h1>{SITE_NAME}</h1>\n"
+        '  <meta http-equiv="refresh" content="0; https://example.com/bare" />',
+        "pnpm build",
+        ["out/index.html redirects to another site: https://example.com/bare"],
+    ),
+    (
+        "altered font bytes in the production site (F26)",
+        "apps/web/public/fonts/jetbrains-mono-var-latin.woff2",
+        "",
+        "X",
+        "pnpm build",
+        ["font or license digest mismatch for out/fonts/jetbrains-mono-var-latin.woff2"],
+    ),
+    (
+        "weakened CSP allowing unsafe-inline (F25/F26)",
+        "apps/web/astro.config.ts",
+        "\"default-src 'self'\"",
+        '"default-src *" ',
+        "pnpm build",
+        ["CSP directive default-src must be \"'self'\""],
+    ),
+    (
         "page for unknown addresses removed",
         "apps/web/src/pages/404.astro",
         "",
@@ -495,13 +571,15 @@ def repository_cases(copy: Path) -> None:
         if WORD not in name:
             continue
         path = copy / file
-        before = path.read_text(encoding="utf-8") if path.exists() else ""
-        if before.count(old) != 1 and old:
-            sys.exit(f"{name}: the text to replace is not in {file} exactly once")
         path.parent.mkdir(parents=True, exist_ok=True)
         if new is None:
             path.unlink()
+        elif not old and path.suffix == ".woff2" and path.exists():
+            path.write_bytes(path.read_bytes() + new.encode("utf-8"))
         else:
+            before = path.read_text(encoding="utf-8") if path.exists() else ""
+            if before.count(old) != 1 and old:
+                sys.exit(f"{name}: the text to replace is not in {file} exactly once")
             path.write_text(before.replace(old, new) if old else before + new, encoding="utf-8")
         expect(name, command, copy, texts)
         sh("git checkout -q -- .", copy)

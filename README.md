@@ -6,9 +6,9 @@ TensorFoundry is a greenfield, web-first interactive AI engineering education pr
 
 ## Project status
 
-**P00, the research and specification, P01, the engineering foundation, P02, the numerical runtime, and P02-M01, the move of the site from Next.js to Astro, are accepted.** Next is P03, the design system.
+**P00, the research and specification, P01, the engineering foundation, P02, the numerical runtime, P02-M01, the move of the site from Next.js to Astro, and P03, the design system, are accepted.** Next is P04, the first complete lesson. The test of the design system with a screen reader by a person has not been done; it is part of P04.
 
-What exists today: one static status page; an engine that runs, replays and records experiments in the browser; one algorithm on it, gradient descent, with a plain test page; and the checks that guard them. The site has no laboratories, lessons, accounts or mentor yet, and no learning outcome has been measured.
+What exists today: one static status page; a design system in English and Bangla, with specimen pages that show stored example data; an engine that runs, replays and records experiments in the browser; one algorithm on it, gradient descent, with a plain test page; and the checks that guard them. The site has no laboratories, lessons, accounts or mentor yet, and no learning outcome has been measured.
 
 ## Learning scope
 
@@ -47,7 +47,7 @@ Three [architecture decisions](docs/adr/README.md) are accepted and in force, on
 | Engineering | [Architecture](docs/planning/06-SYSTEM-ARCHITECTURE.md), [decision records](docs/adr/README.md), [AI mentor](docs/planning/10-AI-MENTOR.md), [infrastructure and cost](docs/planning/18-INFRASTRUCTURE-AND-COST.md) |
 | Design | [Design system](docs/planning/13-DESIGN-SYSTEM.md), [instructor dashboard](docs/planning/14-INSTRUCTOR-DASHBOARD.md) |
 | Evidence and safety | [Security and privacy](docs/planning/16-SECURITY-AND-PRIVACY.md), [evaluation protocol](docs/planning/17-EVALUATION-PROTOCOL.md), [student pilot](docs/planning/15-STUDENT-PILOT.md) |
-| Development | [Development guide](docs/development.md), [writing a kernel](docs/kernel-development.md), [building on Astro](docs/astro-integration.md), [framework comparison](docs/benchmarks/P02-FRAMEWORK-COMPARISON.md), [P02-M01 record](docs/phases/P02-M01-ACCEPTANCE.md), [P02-M01 audit](docs/phases/P02-M01-R01-INDEPENDENT-AUDIT.md), [P02 record](docs/phases/P02-ACCEPTANCE.md), [P01 acceptance record](docs/phases/P01-ACCEPTANCE.md), [P01 audit](docs/phases/P01-R01-INDEPENDENT-AUDIT.md) |
+| Development | [Development guide](docs/development.md), [writing a kernel](docs/kernel-development.md), [building on Astro](docs/astro-integration.md), [framework comparison](docs/benchmarks/P02-FRAMEWORK-COMPARISON.md), [design system guide](docs/design-system/README.md), [P03 record](docs/phases/P03-ACCEPTANCE.md), [P03 final review](docs/phases/P03-FINAL-INDEPENDENT-ACCEPTANCE.md), [P02-M01 record](docs/phases/P02-M01-ACCEPTANCE.md), [P02-M01 audit](docs/phases/P02-M01-R01-INDEPENDENT-AUDIT.md), [P02 record](docs/phases/P02-ACCEPTANCE.md), [P01 acceptance record](docs/phases/P01-ACCEPTANCE.md), [P01 audit](docs/phases/P01-R01-INDEPENDENT-AUDIT.md) |
 | Delivery | [Roadmap](docs/planning/19-IMPLEMENTATION-ROADMAP.md), [P00 audit guide](docs/planning/20-INDEPENDENT-GEMINI-AUDIT.md), [P01 brief](docs/planning/21-P01-IMPLEMENTATION-BRIEF.md), [P00 acceptance record](docs/phases/P00-ACCEPTANCE.md), [P00 audit remediation](docs/phases/P00-C01-REMEDIATION.md) |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [AGENTS.md](AGENTS.md) before contributing.

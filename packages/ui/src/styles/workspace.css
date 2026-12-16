@@ -1,0 +1,645 @@
+/* Responsive Workspace & Specimen Layouts (F06, F07, F09, F10, F16, F32) */
+
+/* ── Top Instrument Header ──────────────────────────────────────────── */
+.tf-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2) var(--tf-space-4);
+  padding: var(--tf-space-3) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule);
+  width: 100%;
+  min-width: 0;
+}
+
+.tf-topbar__brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2) var(--tf-space-3);
+  min-width: 0;
+}
+
+.tf-topbar__name {
+  font-weight: 700;
+  font-size: var(--tf-text-ui);
+  color: var(--tf-ink);
+  text-decoration: none;
+}
+
+.tf-topbar__nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-width: 0;
+}
+
+/* ── Design System Specimen Shell (NEVER constrained by landscape workspace rules — F06, F07) ── */
+.tf-page-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: 100%;
+  background-color: var(--tf-bg);
+}
+
+.tf-specimen {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--tf-space-5) var(--tf-space-4) var(--tf-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-6);
+}
+
+.tf-section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-4);
+  padding-top: var(--tf-space-5);
+  border-top: 1px solid var(--tf-rule);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tf-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.tf-specimen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--tf-space-4);
+  min-width: 0;
+}
+
+.tf-specimen-grid > * {
+  min-width: 0;
+}
+
+.tf-swatch-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  border-top: 1px solid var(--tf-rule);
+  border-inline-start: 1px solid var(--tf-rule);
+  min-width: 0;
+}
+
+.tf-swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-3);
+  background-color: var(--tf-panel);
+  border-inline-end: 1px solid var(--tf-rule);
+  border-bottom: 1px solid var(--tf-rule);
+  min-width: 0;
+}
+
+.tf-swatch__chip {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--tf-rule);
+  border-radius: var(--tf-radius-control);
+  flex-shrink: 0;
+}
+
+.tf-swatch__chip--bg {
+  background-color: var(--tf-bg);
+}
+.tf-swatch__chip--panel {
+  background-color: var(--tf-panel);
+}
+.tf-swatch__chip--ink {
+  background-color: var(--tf-ink);
+}
+.tf-swatch__chip--ink-muted {
+  background-color: var(--tf-ink-muted);
+}
+.tf-swatch__chip--rule {
+  background-color: var(--tf-rule);
+}
+.tf-swatch__chip--computed {
+  background-color: var(--tf-computed);
+}
+.tf-swatch__chip--prediction {
+  background-color: var(--tf-prediction);
+}
+.tf-swatch__chip--error {
+  background-color: var(--tf-error);
+}
+.tf-swatch__chip--success {
+  background-color: var(--tf-success);
+}
+.tf-swatch__chip--class-a {
+  background-color: var(--tf-class-a);
+}
+.tf-swatch__chip--class-b {
+  background-color: var(--tf-class-b);
+}
+.tf-swatch__chip--class-c {
+  background-color: var(--tf-class-c);
+}
+.tf-swatch__chip--class-d {
+  background-color: var(--tf-class-d);
+}
+
+.tf-swatch__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tf-swatch__name {
+  font-weight: 600;
+  font-size: var(--tf-text-ui);
+}
+
+.tf-swatch__detail {
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-chart);
+  color: var(--tf-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.tf-type-sample {
+  padding: var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-top: 1px solid var(--tf-rule);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+  min-width: 0;
+}
+
+.tf-conjunct-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+}
+
+.tf-conjunct-cell {
+  padding: var(--tf-space-2) var(--tf-space-3);
+  border: 1px solid var(--tf-rule-subtle);
+  background-color: var(--tf-bg);
+  font-size: 1.25rem;
+  line-height: 1.6;
+}
+
+/* ── Laboratory Workspace Shell (.tf-workspace--lab) ────────────────── */
+.tf-workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: 100%;
+  background-color: var(--tf-bg);
+}
+
+.tf-workspace__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-2) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule);
+  width: 100%;
+  min-width: 0;
+}
+
+.tf-workspace__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-width: 0;
+}
+
+.tf-workspace__heading {
+  margin: 0;
+  font-family: var(--tf-font-ui);
+  font-size: var(--tf-text-heading);
+  line-height: var(--tf-leading-heading);
+  font-weight: 600;
+}
+
+.tf-workspace__grid {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tf-workspace__path {
+  background-color: var(--tf-panel);
+  border-inline-end: 1px solid var(--tf-rule);
+  padding: var(--tf-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+  min-width: 0;
+}
+
+.tf-workspace__visual {
+  background-color: var(--tf-panel);
+  min-width: 0;
+}
+
+.tf-workspace__runbar-slot {
+  background-color: var(--tf-panel);
+  min-width: 0;
+}
+
+.tf-workspace__center-col,
+.tf-workspace__right-col {
+  display: contents;
+}
+
+.tf-workspace__prediction-slot {
+  min-width: 0;
+}
+
+.tf-workspace__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.tf-workspace__guidance {
+  background-color: var(--tf-panel);
+  border-inline-start: 1px solid var(--tf-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.tf-path-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+  margin-bottom: var(--tf-space-2);
+}
+
+.tf-path-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-1);
+}
+
+.tf-path-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-2) var(--tf-space-3);
+  border-inline-start: 2px solid transparent;
+  font-size: var(--tf-text-ui);
+}
+
+.tf-path-item[data-status="example-prior"],
+.tf-path-item[data-status="example-next"] {
+  color: var(--tf-ink-muted);
+}
+
+.tf-path-item[data-status="current"] {
+  border-inline-start-color: var(--tf-computed);
+  background-color: var(--tf-computed-surface);
+  font-weight: 600;
+}
+
+/* Desktop >= 1280px: 3 independent vertical columns so PredictionGate and Chart never create cross-column voids (F16, F32). */
+@media (min-width: 1280px) {
+  .tf-workspace--lab .tf-workspace__grid {
+    grid-template-columns: 232px minmax(50%, 1fr) 360px;
+    grid-template-rows: 1fr;
+    align-items: stretch;
+  }
+
+  .tf-workspace--lab .tf-workspace__path {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .tf-workspace--lab .tf-workspace__center-col {
+    display: flex;
+    flex-direction: column;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__right-col {
+    display: flex;
+    flex-direction: column;
+    grid-column: 3;
+    grid-row: 1;
+    min-width: 0;
+    background-color: var(--tf-panel);
+    border-inline-start: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lab .tf-workspace__guidance {
+    border-inline-start: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__grid[data-path-collapsed="true"] {
+    grid-template-columns: 0px minmax(60%, 1fr) 360px;
+  }
+
+  .tf-workspace--lab .tf-workspace__grid[data-guidance-collapsed="true"] {
+    grid-template-columns: 232px minmax(60%, 1fr) 0px;
+  }
+
+  .tf-workspace--lab
+    .tf-workspace__grid[data-path-collapsed="true"][data-guidance-collapsed="true"] {
+    grid-template-columns: 0px 1fr 0px;
+  }
+
+  .tf-workspace--lab .tf-workspace__grid[data-path-collapsed="true"] .tf-workspace__path,
+  .tf-workspace--lab .tf-workspace__grid[data-guidance-collapsed="true"] .tf-workspace__right-col {
+    display: none;
+  }
+
+  .tf-workspace--lab .tf-workspace__drawer-trigger {
+    display: none;
+  }
+}
+
+/* Tablet 768..1279 px: Concept path is modal <dialog>; PredictionGate precedes RunBar (F16) */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .tf-workspace--lab .tf-workspace__path,
+  .tf-workspace--lab .tf-workspace__panel-toggles {
+    display: none;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual {
+    order: 1;
+  }
+  .tf-workspace--lab .tf-workspace__prediction-slot {
+    order: 2;
+  }
+  .tf-workspace--lab .tf-workspace__runbar-slot {
+    order: 3;
+  }
+  .tf-workspace--lab .tf-workspace__controls {
+    order: 4;
+  }
+  .tf-workspace--lab .tf-workspace__guidance {
+    order: 5;
+    border-inline-start: 0;
+    border-top: 1px solid var(--tf-rule);
+  }
+}
+
+/* Mobile portrait < 768px: Sticky visual <= 42dvh + scroll-padding-top prevents occlusion (F09);
+ * PredictionGate comes BEFORE RunBar and controls (F16); stable header row structure prevents font-swap CLS (C6). */
+@media (max-width: 767px) {
+  .tf-topbar__brand,
+  .tf-workspace--lab .tf-workspace__heading {
+    flex: 1 0 100%;
+  }
+
+  .tf-workspace--lab .tf-workspace__path,
+  .tf-workspace--lab .tf-workspace__panel-toggles {
+    display: none;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual {
+    order: 1;
+    position: sticky;
+    top: 0;
+    z-index: var(--tf-z-pinned);
+    max-height: 42dvh;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__header {
+    padding: var(--tf-space-2);
+    gap: var(--tf-space-1);
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__body {
+    padding: var(--tf-space-2);
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__summary {
+    display: none;
+  }
+
+  .tf-workspace--lab .tf-workspace__prediction-slot {
+    order: 2;
+  }
+  .tf-workspace--lab .tf-workspace__runbar-slot {
+    order: 3;
+  }
+  .tf-workspace--lab .tf-workspace__controls {
+    order: 4;
+  }
+  .tf-workspace--lab .tf-workspace__guidance {
+    order: 5;
+    border-inline-start: 0;
+    border-top: 1px solid var(--tf-rule);
+  }
+}
+
+/* Landscape phone (640..932 px wide, height <= 480 px) — scoped STRICTLY to .tf-workspace--lab (F07, F10):
+ * Left half: sticky pixel-true chart (>= 300 x 280 px at 640 x 360) with compact single-row header.
+ * Right half: RunBar sticky at top; PredictionGate + Controls + Guidance scroll below. */
+@media (min-width: 640px) and (max-width: 932px) and (max-height: 480px) {
+  .tf-workspace--lab {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .tf-workspace--lab .tf-workspace__bar {
+    flex-wrap: nowrap;
+    padding: 2px var(--tf-space-2);
+    gap: var(--tf-space-1);
+    min-height: 36px;
+    overflow-x: auto;
+  }
+
+  .tf-workspace--lab .tf-workspace__bar .tf-badge--precomputed {
+    display: none;
+  }
+
+  .tf-workspace--lab .tf-workspace__title-row,
+  .tf-workspace--lab .tf-workspace__bar .tf-topbar__nav {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: var(--tf-space-1);
+  }
+
+  .tf-workspace--lab .tf-workspace__bar .tf-btn--compact {
+    padding: 2px 6px;
+    font-size: var(--tf-text-chart);
+    min-height: 28px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__heading {
+    font-size: var(--tf-text-ui);
+    line-height: var(--tf-leading-ui);
+    white-space: nowrap;
+  }
+
+  .tf-workspace--lab .tf-workspace__path,
+  .tf-workspace--lab .tf-workspace__panel-toggles {
+    display: none;
+  }
+
+  .tf-workspace--lab .tf-workspace__grid {
+    grid-template-columns: 50% 50%;
+    grid-template-rows: auto auto auto auto;
+    align-items: start;
+    height: calc(100dvh - 36px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-padding-top: 152px;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    position: sticky;
+    top: 0;
+    max-height: none;
+    height: calc(100dvh - 36px);
+    min-width: 300px;
+    border-bottom: 0;
+    border-inline-end: 1px solid var(--tf-rule);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame {
+    flex: 1 1 auto;
+    border-bottom: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__header {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px var(--tf-space-2);
+    gap: var(--tf-space-1);
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__title-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__title-group .tf-subheading {
+    font-size: var(--tf-text-chart);
+    white-space: nowrap;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__actions {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__actions .tf-btn {
+    padding: 2px 6px;
+    font-size: 0.75rem;
+    min-height: 24px;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__body {
+    padding: 2px var(--tf-space-1);
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__plot {
+    flex: 1 1 auto;
+    min-height: 280px;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__summary {
+    display: none;
+  }
+
+  /* Run bar pinned at top of right column, ALWAYS visible in viewport while right column scrolls (F10) */
+  .tf-workspace--lab .tf-workspace__runbar-slot {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    z-index: var(--tf-z-pinned);
+    border-bottom: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lab .tf-workspace__runbar-slot .tf-runbar {
+    padding: 4px var(--tf-space-2);
+    gap: 4px;
+  }
+
+  .tf-workspace--lab .tf-workspace__runbar-slot .tf-btn--touch {
+    min-height: 28px;
+    min-width: 28px;
+    padding: 2px 6px;
+    font-size: var(--tf-text-chart);
+  }
+
+  .tf-workspace--lab .tf-workspace__runbar-slot .tf-runbar__seed-input {
+    width: 56px;
+    min-height: 26px;
+    padding: 2px 4px;
+  }
+
+  .tf-workspace--lab .tf-workspace__prediction-slot {
+    grid-column: 2;
+    grid-row: 2;
+    border-inline-start: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__controls {
+    grid-column: 2;
+    grid-row: 3;
+    border-inline-start: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__guidance {
+    grid-column: 2;
+    grid-row: 4;
+    border-inline-start: 0;
+  }
+
+  /* Keep a clean buffer above focused controls without double-counting scroll-padding-top (C5) */
+  .tf-workspace--lab
+    .tf-workspace__prediction-slot
+    :is(button, input, select, textarea, a, [tabindex]),
+  .tf-workspace--lab .tf-workspace__controls :is(button, input, select, textarea, a, [tabindex]),
+  .tf-workspace--lab .tf-workspace__guidance :is(button, input, select, textarea, a, [tabindex]) {
+    scroll-margin-top: 8px;
+    scroll-margin-bottom: 12px;
+  }
+}

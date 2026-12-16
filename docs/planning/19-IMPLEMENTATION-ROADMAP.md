@@ -76,7 +76,7 @@ These small tests answer questions that could change the plan. Each has an owner
 
 ## Conditions from the audits
 
-The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md), [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) and [P02-M01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md), [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) [P02-M01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md) and [P03](../phases/P03-FINAL-INDEPENDENT-ACCEPTANCE.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
 
 | Phase | Condition |
 | --- | --- |
@@ -84,8 +84,14 @@ The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../
 | P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. On 2026-12-16 the owner chose Astro with React. It was carried out in [P02-M01](#framework-migration) |
 | P03, **first work, before any new page or component** | **M01-F01, gaps in the check of the built site.** `scripts/check_build.ts` refuses more than one file that matches the unused React runtime, an address of another site in single quotes, and `<meta http-equiv="refresh">` to another site. Each of the three gets a planted fault in `scripts/self_test.py` ([audit P02-M01-R01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md#findings)) |
 | P03 and P04, before the first code block | **M01-F02, code under the security policy.** Syntax highlighting writes no inline style, because the policy refuses it. A code block is tested in three engines with the policy switched on. P04 switches the policy on for the site with its first laboratory. The policy is not weakened for highlighting |
+| P04, **first commit, before any other work** | **"Run" stays locked while a prediction is being edited.** In `packages/ui/src/specimen/GradientDescentSpecimen.tsx`, selecting the learning rate that is already selected unlocks "Run" while the edit form is still open. A browser test is mandatory: it fails on `7a43b0e` and passes after the correction in three engines, and it also shows that "Run" is available after changing to another setting with a saved prediction ([P03 acceptance](../phases/P03-FINAL-INDEPENDENT-ACCEPTANCE.md)) |
 | P04 | **PL-04, long run near the limit.** The narrow valley from (1.05, 1.05) with learning rate 0.039 over 500 steps gets a test of its own. It passes if the kernel and a float64 loop in Python agree bit for bit, or within a bound derived for this case. The general tolerance of the fixtures is not changed ([audit P02-R02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md#the-narrow-valley-over-500-steps)) |
+| P04 | **Long-run chart downsampling (`>= 5,000` points).** Before displaying live runs of 5,000+ steps, `ChartFrame` thinning must preserve the minimum, maximum, and missing-value gaps of each bucket rather than taking every second point ([remediation P03-C02](../phases/P03-C02-REMEDIATION.md)) |
 | P04 | A test shows that a failed jump to another step keeps the snapshots, not only the state |
+| P04, at its end | **Bangla long-reading font budget (`<= 400,000 B`).** Measure actual cold-load font bytes on the first complete Bangla lesson route and keep them within 400,000 B (loading `Anek Bangla` + `Noto Serif Bengali` + `JetBrains Mono` + `Anek Latin` together currently totals 417,696 B, so P04 must plan subsetting or split loading) |
+| P04, at its end | **Manual human screen-reader check (macOS VoiceOver) — DEFERRED FROM P03 BY OWNER DECISION (NOT PASSED).** A person executes [VOICEOVER-CHECKLIST.md](../design-system/VOICEOVER-CHECKLIST.md) across English and Bangla workspaces/lessons and records real results. Mandatory before P04 acceptance and any public release |
+| P04, at its end | **Production CSP HTTP response headers.** Serve the strict Content Security Policy as HTTP response headers at the hosting layer (not meta-tag only) with zero `'unsafe-inline'` and same-origin worker execution ([closure P03-C03](../phases/P03-C03-CLOSURE.md)) |
+| P04, before any public deployment | **Specimen page publication restrictions.** Unfinished development specimen routes (`/en/design-system/`, `/bn/design-system/`, `/en/workspace/`, `/bn/workspace/`, currently marked `noindex, nofollow`) must be excluded from public production builds or explicitly approved by the owner ([closure P03-C03](../phases/P03-C03-CLOSURE.md)) |
 | P04, at its end | PL-04, PL-06, PL-22 and PL-24 are measured on a real phone |
 | P06, before its first laboratory | A person who did not build the runtime adds a kernel using only the [guide](../kernel-development.md), and the result is recorded. In P02 only an AI agent did this. The owner moved this condition here from P02 on 2026-12-16 ([decision](../phases/P02-ACCEPTANCE.md#acceptance-by-the-owner)) |
 | Before any public release | A person uses a laboratory with a screen reader, and the result is recorded. Automated checks and AI agents do not replace this |
@@ -161,6 +167,8 @@ P02-M01 is a separate phase between P02 and P03. **Status:** approved by the own
 
 ### P03: Design system and accessibility foundation
 
+**Status:** **accepted** on 2026-12-16 ([record](../phases/P03-ACCEPTANCE.md), [final review](../phases/P03-FINAL-INDEPENDENT-ACCEPTANCE.md)). The manual VoiceOver test was not passed; it is deferred to P04. P04 has not started, and its first commit is [the condition above](#conditions-from-the-audits).
+
 - **Primary agent:** Gemini. **Independent reviewer:** Claude.
 - **Dependencies:** P01
 - **Objective:** The visual language and components of document 13.
@@ -173,17 +181,17 @@ P02-M01 is a separate phase between P02 and P03. **Status:** approved by the own
 - **Performance acceptance:** Fonts and base styles fit the page budget, measured for each script.
 - **Documentation:** Usage notes with do and don't examples.
 - **Rollback strategy:** Revert; tokens are versioned.
-- **Definition of done:** Keyboard, contrast, zoom and Bangla rendering checks pass, including a manual screen reader check.
+- **Definition of done:** Keyboard, contrast, zoom, automated accessibility, focus management, responsive layout, and Bangla rendering checks pass. **Manual human screen-reader check (VoiceOver) status: DEFERRED TO P04 (NOT PASSED)** by explicit owner decision on 2026-12-16; it does not block P03 technical acceptance after Claude's bounded P03-R03 audit and remains mandatory before P04 acceptance and public release ([P03-C02 record](../phases/P03-C02-REMEDIATION.md)).
 
 ### P04: Laboratory shell and first complete lesson
 
 - **Primary agent:** Gemini. **Independent reviewer:** Claude.
 - **Dependencies:** P02, P03
 - **Objective:** Prove the whole learning cycle with gradient descent (L05, PL-04).
-- **Scope:** Prediction gate, run bar, chart, inspector, linked equation and code, export, authored hints.
+- **Scope:** Prediction gate, run bar, chart (with min/max/gap-preserving downsampling for 5,000+ steps), inspector, linked equation and code, export, authored hints, and manual human VoiceOver verification deferred from P03.
 - **Exclusions:** Accounts, Python exercises, other lessons.
-- **Expected artifacts:** One finished lesson, measured budgets, notes from 5 informal usability sessions.
-- **Functional acceptance:** A guest completes predict to explain, at desktop size and at 360 px.
+- **Expected artifacts:** One finished lesson, measured budgets (including Bangla long-reading cold-load font budget `<= 400,000 B`), completed human VoiceOver sign-off record, notes from 5 informal usability sessions.
+- **Functional acceptance:** A guest completes predict to explain, at desktop size and at 360 px; manual human screen-reader check (VoiceOver) passes in English and Bangla.
 - **Numerical acceptance:** Drawn marks and tables equal kernel state at 10 steps.
 - **Security acceptance:** Content Security Policy in place; import limits enforced.
 - **Performance acceptance:** QR-02 to QR-04 measured on the reference phone, with budgets confirmed or changed by ADR.
