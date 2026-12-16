@@ -2,12 +2,29 @@
 
 **Phase:** P03  
 **Primary agent:** Gemini  
-**Independent reviewer:** Claude (`P03-R01`: `ACCEPT WITH CONDITIONS` [56/100]; `P03-R02`: `ACCEPT WITH CONDITIONS` [71/100]; `P03-R03`: `ACCEPT WITH CONDITIONS` [76/100] with `R1` & `R2`; `P03-C03` complete, awaiting short verification of `R1` & `R2`)  
+**Independent reviewer:** Claude (`P03-R01`: `ACCEPT WITH CONDITIONS` [56/100]; `P03-R02`: `ACCEPT WITH CONDITIONS` [71/100]; `P03-R03`: `ACCEPT WITH CONDITIONS` [76/100] with `R1` & `R2`; final check of `P03-C03`: **`ACCEPT`**, see [P03-FINAL-INDEPENDENT-ACCEPTANCE.md](P03-FINAL-INDEPENDENT-ACCEPTANCE.md))  
 **Branch:** `feature/p03-design-system` (from accepted `dev` `c6e3b11a8694b5e240cadaa441c4e56509345862`)  
 **Accepted `main` baseline:** `540c456590c29a89c053e05c319e201a6b954959`  
 **ADRs in force:** ADR-0011 (Accepted, superseding ADR-0001), ADR-0002 (Accepted), ADR-0004 (Accepted).  
 **Manual VoiceOver status:** **`DEFERRED TO P04 BY OWNER DECISION` (`NOT PASSED`)** — mandatory before P04 acceptance and any public release.  
-**State:** P03 implementation, `P03-C01` (`F01–F34`), `P03-C02` (`C1–C8` & R02 §4/§5), and `P03-C03` (`R1`, `R2`, wide draw-pad sizing, and doc fixes) complete; awaiting Claude's short verification of `R1` and `R2`.
+**State: ACCEPTED on 2026-12-16.** The independent reviewer accepted commit `7a43b0e5d1495205ac4fb7df164a98a29695fe6b`, and the owner approved P03 and its merge into `dev`.
+
+---
+
+## Acceptance by the owner
+
+Decided by the repository owner on 2026-12-16:
+
+| Decision | Meaning |
+| --- | --- |
+| P03 is accepted | Pull request [#11](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/11) may be merged into `dev`, and `dev` released to `main` in a pull request of its own, each after its required checks |
+| Accepted implementation | `7a43b0e5d1495205ac4fb7df164a98a29695fe6b`. Later commits of this branch change only documents |
+| Independent evidence | [Final acceptance](P03-FINAL-INDEPENDENT-ACCEPTANCE.md), [posted review](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/11#issuecomment-7779018026), and [CI run 49840354922](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/actions/runs/49840354922) of the accepted commit, with all 10 jobs passed |
+| Independent design assessment | **76 of 100** (P03-R03), kept as given |
+| Manual VoiceOver test | **Deferred to P04. Not passed.** Mandatory before P04 is accepted and before any public release |
+| One open defect, not blocking | While a saved prediction is being edited, "Run" is locked. Selecting the learning rate that is already selected wrongly unlocks it, with the form still open (`GradientDescentSpecimen.tsx:359`). Found in the final check. **Its correction is the first commit of P04, with a mandatory regression test** |
+
+The rest of this page is the author's record that was reviewed. Added since then: the open defect in section 5.
 
 ---
 
@@ -74,6 +91,7 @@ Exact commands executed on `feature/p03-design-system` (macOS arm64, Node `26.15
 
 ## 5. Outstanding Human & Later-Phase Acceptance Requirements
 
+- **"Run" unlocks during an open edit:** correct it in the **first commit of P04**, with a regression test that fails on `7a43b0e` ([condition in the roadmap](../planning/19-IMPLEMENTATION-ROADMAP.md#conditions-from-the-audits)).
 - **Manual macOS VoiceOver verification:** **`DEFERRED TO P04 BY OWNER DECISION` (`NOT PASSED`)** — explicitly authorized by the repository owner on 2026-12-16 so P03 technical acceptance is not blocked while awaiting human execution; remains **mandatory before P04 acceptance and any public release** using [VOICEOVER-CHECKLIST.md](../design-system/VOICEOVER-CHECKLIST.md).
 - **Long-run chart downsampling (`>= 5,000` points):** Mandatory in **P04** before live 5,000-step trajectories are plotted (preserve min, max, and missing-value gaps per bucket).
 - **Bangla long-reading font budget (`<= 400,000 B`), real-phone measurements, live PL-04 worker wiring, and production CSP HTTP headers / specimen route publication decision:** Mandatory in **P04** (and production release gate in **P10**).

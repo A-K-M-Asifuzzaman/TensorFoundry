@@ -76,7 +76,7 @@ These small tests answer questions that could change the plan. Each has an owner
 
 ## Conditions from the audits
 
-The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md), [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) and [P02-M01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md), [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) [P02-M01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md) and [P03](../phases/P03-FINAL-INDEPENDENT-ACCEPTANCE.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
 
 | Phase | Condition |
 | --- | --- |
@@ -84,6 +84,7 @@ The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../
 | P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. On 2026-12-16 the owner chose Astro with React. It was carried out in [P02-M01](#framework-migration) |
 | P03, **first work, before any new page or component** | **M01-F01, gaps in the check of the built site.** `scripts/check_build.ts` refuses more than one file that matches the unused React runtime, an address of another site in single quotes, and `<meta http-equiv="refresh">` to another site. Each of the three gets a planted fault in `scripts/self_test.py` ([audit P02-M01-R01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md#findings)) |
 | P03 and P04, before the first code block | **M01-F02, code under the security policy.** Syntax highlighting writes no inline style, because the policy refuses it. A code block is tested in three engines with the policy switched on. P04 switches the policy on for the site with its first laboratory. The policy is not weakened for highlighting |
+| P04, **first commit, before any other work** | **"Run" stays locked while a prediction is being edited.** In `packages/ui/src/specimen/GradientDescentSpecimen.tsx`, selecting the learning rate that is already selected unlocks "Run" while the edit form is still open. A browser test is mandatory: it fails on `7a43b0e` and passes after the correction in three engines, and it also shows that "Run" is available after changing to another setting with a saved prediction ([P03 acceptance](../phases/P03-FINAL-INDEPENDENT-ACCEPTANCE.md)) |
 | P04 | **PL-04, long run near the limit.** The narrow valley from (1.05, 1.05) with learning rate 0.039 over 500 steps gets a test of its own. It passes if the kernel and a float64 loop in Python agree bit for bit, or within a bound derived for this case. The general tolerance of the fixtures is not changed ([audit P02-R02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md#the-narrow-valley-over-500-steps)) |
 | P04 | **Long-run chart downsampling (`>= 5,000` points).** Before displaying live runs of 5,000+ steps, `ChartFrame` thinning must preserve the minimum, maximum, and missing-value gaps of each bucket rather than taking every second point ([remediation P03-C02](../phases/P03-C02-REMEDIATION.md)) |
 | P04 | A test shows that a failed jump to another step keeps the snapshots, not only the state |
@@ -165,6 +166,8 @@ P02-M01 is a separate phase between P02 and P03. **Status:** approved by the own
 - **Definition of done:** A second person can add a kernel using only the guide. **Not met as written, and moved to P06 by the owner:** no person has tried. An AI agent that did not write the runtime added a random kernel with its own Python reference, ran it in real workers in three browsers, and changed nothing in the core of the runtime. The owner accepted this as the technical demonstration for P02 and requires the trial by a person before P06 (see [the conditions](#conditions-from-the-audits)).
 
 ### P03: Design system and accessibility foundation
+
+**Status:** **accepted** on 2026-12-16 ([record](../phases/P03-ACCEPTANCE.md), [final review](../phases/P03-FINAL-INDEPENDENT-ACCEPTANCE.md)). The manual VoiceOver test was not passed; it is deferred to P04. P04 has not started, and its first commit is [the condition above](#conditions-from-the-audits).
 
 - **Primary agent:** Gemini. **Independent reviewer:** Claude.
 - **Dependencies:** P01

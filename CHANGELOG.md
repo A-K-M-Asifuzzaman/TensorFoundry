@@ -28,6 +28,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - Planning validator: P03, P05 and P10 must come before P17, and identifiers in planning documents and ADRs must have the expected form. 12 more deliberate errors.
 
 ### Changed
+- P03 accepted after the final independent check of commit `7a43b0e`, with a design assessment of 76 of 100. The manual VoiceOver test has not passed; the owner deferred it to P04. One small defect stays open as the first commit of P04: while a prediction is being edited, selecting the learning rate that is already selected unlocks "Run".
 - P02-M01 accepted after the independent audit P02-M01-R01. ADR-0011 (Astro) is accepted and supersedes ADR-0001 (Next.js). Three gaps in the check of the built site are the first work of P03.
 - The site is built with Astro instead of Next.js (P02-M01). Its page loads no JavaScript; before, 136,767 bytes with gzip.
 - The comparison of the frameworks is archived outside the workspace.
