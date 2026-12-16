@@ -68,7 +68,7 @@ These small tests answer questions that could change the plan. Each has an owner
 | Question | Phase | Changes the plan if |
 | --- | --- | --- |
 | How large is the framework alone? Do dynamic lesson addresses work in a static export? | P01 | Over 120 KB with gzip, or no: compare with Astro |
-| How fast are PL-06, PL-22 and PL-24 on the reference phone? | P02 prototype, P04 | Over 10 s: precompute and label |
+| How fast are PL-06, PL-22 and PL-24 on the reference phone? | P04 | Over 10 s: precompute and label |
 | How large is a Bangla font subset with correct conjuncts? Do screen readers read MathML in both languages? | P03 | Over the page budget, or no: other font, or a text alternative for each equation |
 | Does Pyodide start, fit in memory and survive 20 runs on a phone? | Start of P09 | No: exercises on computers only |
 | Do isolation headers break the instructors' sign-in? | P09, again in P11 | Yes: keep termination as the only stop |
@@ -81,7 +81,7 @@ The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01 audi
 | Phase | Condition |
 | --- | --- |
 | P01, at the latest P02 | The planning validator fails if P03, P05 or P10 no longer comes before P17, and if an identifier has an unexpected form, such as three digits, in any planning document or ADR |
-| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)) |
+| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md); the choice is open |
 | P07 | **PL-16, outliers.** A score above 30 is not proof of separation. On x=[0,1,2,3,4,100], y=[0,0,1,0,1,1] a finite answer exists, although scores reach 106. Report "probably separated except for ties" only if Newton's method ends without its *coefficients* settling, by a singular matrix or after 50 steps. Do not use a small gradient as the sign of convergence: on separated data the gradient also goes to zero |
 | P07 | **PL-22, fixture.** Fold accuracy is too coarse to find a wrong penalty: C = 1, 2 and 10 give the same five accuracies on seed 0. The fixture test also compares the F statistics within 1e-10, and the weights and probabilities of every fold within 1e-6. The text separates the standard error of a share, √(p(1−p)/M), from that of a mean over seeds |
 | P09 | The runner page terminates the worker after any single message above a fixed size, 64 KB as the starting value, in addition to the limits for each second. The abuse tests include one very large message |
@@ -121,6 +121,8 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Definition of done:** A deliberately failing test, type error and lint error each block a pull request.
 
 ### P02: Numerical kernel and experiment runtime
+
+**Status:** built, waiting for the independent review. Results are in the [P02 record](../phases/P02-ACCEPTANCE.md).
 
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
 - **Dependencies:** P01

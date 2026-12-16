@@ -5,6 +5,12 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 ## [Unreleased]
 
 ### Added
+- Laboratory runtime: experiments run in a Web Worker and can be paused, stepped, cancelled and sent back to any step, with exact replay of the random numbers.
+- First laboratory algorithm, PL-04 gradient descent, with a separate Python reference and a plain test page.
+- Experiment records (`tf-experiment/1`) that can be exported and imported.
+- Guide to writing a kernel.
+- Comparison of the same laboratory page in Next.js and in Astro with React. The owner's choice is open.
+- CI job `reference` with NumPy, SciPy and scikit-learn, and a check that kernels use no clock, network, page or other randomness.
 - Repository governance: contribution, security and agent rules, pull request template, editor and ignore settings.
 - P00 planning set: product, research, curriculum, laboratory, architecture, security, evaluation, pilot and roadmap documents.
 - Architecture decision records 0001 to 0010.
@@ -28,6 +34,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - Sandbox on a separate site, snapshot-based group views, and request and session rules.
 
 ### Fixed
+- The secret scan fails in a shallow clone. Skipped reference tests are no longer shown as passed. Focused or skipped tests and Python outside the checked folders are refused (audit P01-R01).
 - The published A\* search now reopens a state when a cheaper path is found.
 - Experiment snapshots include the state of the random generator.
 - XOR training failure is described as a plateau, not a local minimum.
