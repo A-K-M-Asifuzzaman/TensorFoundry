@@ -3,6 +3,7 @@ import {
   createStreams,
   type Kernel,
   type KernelEvent,
+  type Plain,
   type PlainObject,
   restoreStreams,
   type StreamStates,
@@ -10,6 +11,7 @@ import {
   type Summary,
   streamStates,
 } from "@tensorfoundry/kernels";
+import { eventsProblem, valuesProblem } from "./contract";
 import { type RuntimeError, RuntimeFailure } from "./errors";
 import { LIMITS, type Limits } from "./limits";
 import type { Status } from "./machine";
@@ -34,8 +36,8 @@ export type View = {
  * One run of a kernel: single steps, replay and the trace. It has no clock and no thread. Whoever
  * drives it calls `advance` as often as time allows, and may stop between any two steps.
  *
- * A step counts only when it is complete: if the kernel throws or returns a value that is not
- * finite, the state and the random streams stay as they were after the last good step.
+ * A step counts only when it is complete: if the kernel throws or returns something that breaks its
+ * contract, the state and the random streams stay as they were after the last good step.
  */
 export class Experiment {
   readonly kernel: Kernel;
@@ -65,10 +67,8 @@ export class Experiment {
       }
       this.#streams = createStreams(seed);
       this.#state = kernel.init(this.config, this.#streams);
-      const metrics = kernel.metrics(this.#state, this.config);
-      const bad = findNonFinite(this.#state, "state") ?? findNonFinite(metrics, "metrics");
-      if (bad) throw new RuntimeFailure("not-finite", `${bad} is not finite`, { step: 0 });
-      this.columns = Object.keys(metrics);
+      const metrics = this.#check(this.#state, [], 0);
+      this.columns = Object.freeze(Object.keys(metrics));
       this.trace = new Trace(this.columns.length, limits);
       this.trace.writeRow(0, this.#row(metrics));
       this.trace.offer(0, () => this.#snapshot());
@@ -101,16 +101,9 @@ export class Experiment {
     const step = this.#step + 1;
     try {
       const next = this.kernel.step(this.#state, this.config, this.#streams);
-      const metrics = this.kernel.metrics(next.state, this.config);
-      const bad = findNonFinite(next.state, "state") ?? findNonFinite(metrics, "metrics");
-      if (bad) throw new RuntimeFailure("not-finite", `${bad} is not finite`, { step });
-      const row = this.#row(metrics);
+      const row = this.#row(this.#check(next.state, next.events, step));
       if (step > this.#furthest) this.trace.writeRow(step, row);
-      else if (!this.trace.sameRow(step, row)) {
-        throw new RuntimeFailure("not-reproducible", "a replayed step gave another result", {
-          step,
-        });
-      }
+      else this.#compare(step, row);
       this.#state = next.state;
       this.#events = next.events;
       this.#step = step;
@@ -133,7 +126,8 @@ export class Experiment {
 
   /**
    * Goes to the nearest known state at or before a step. `advance` then leads exactly to it: the
-   * random streams are restored as well, so nothing is drawn twice and nothing is skipped.
+   * random streams are restored as well, so nothing is drawn twice and nothing is skipped. If that
+   * fails, the experiment stays where it is.
    */
   rewind(target: number): void {
     if (!Number.isInteger(target) || target < 0 || target > this.#furthest) {
@@ -142,9 +136,17 @@ export class Experiment {
     const snapshot = this.trace.nearest(target);
     if (this.#step <= target && this.#step >= (snapshot?.step ?? 0)) return;
     if (snapshot && this.#restore(snapshot)) return;
+    const streams = createStreams(this.seed);
+    let state: PlainObject;
+    try {
+      state = this.kernel.init(this.config, streams);
+      this.#compare(0, this.#row(this.#check(state, [], 0)));
+    } catch (e) {
+      throw asFailure(e, 0);
+    }
     this.trace.discard();
-    this.#streams = createStreams(this.seed);
-    this.#state = this.kernel.init(this.config, this.#streams);
+    this.#streams = streams;
+    this.#state = state;
     this.#step = 0;
     this.#events = [];
     this.trace.offer(0, () => this.#snapshot());
@@ -163,18 +165,55 @@ export class Experiment {
   }
 
   view(): View {
-    const { kernel, config } = this;
-    const failed = this.#end === "failed" && this.#step === this.#furthest;
+    const summary = this.#summary(); // first, because a broken one ends the run
     return {
       status: this.status,
       step: this.#step,
       furthest: this.#furthest,
       state: deepCopy(this.#state),
-      summary: kernel.summary(this.#state, config, failed && this.#error?.code === "not-finite"),
-      events: this.#events,
+      summary,
+      events: deepCopy<Plain>(this.#events) as unknown as readonly KernelEvent[],
       streams: streamStates(this.#streams),
-      error: this.#error,
+      error: this.#error && { ...this.#error },
     };
+  }
+
+  #summary(): Summary {
+    const failed = this.#end === "failed" && this.#step === this.#furthest;
+    try {
+      const summary = this.kernel.summary(
+        this.#state,
+        this.config,
+        failed && this.#error?.code === "not-finite",
+      );
+      const problem = valuesProblem(summary, "summary", true);
+      if (problem) throw new RuntimeFailure("kernel-threw", problem, { step: this.#step });
+      const bad = findNonFinite(summary, "summary");
+      if (bad) throw notFinite(bad, this.#step);
+      return { ...summary };
+    } catch (e) {
+      this.#end = "failed";
+      this.#error ??= asFailure(e, this.#step).error;
+      return {};
+    }
+  }
+
+  /** The metrics of a step that keeps the contract. Throws for any other step. */
+  #check(state: PlainObject, events: readonly KernelEvent[], step: number) {
+    const metrics = this.kernel.metrics(state, this.config);
+    const problem = valuesProblem(metrics, "metrics") ?? eventsProblem(events);
+    if (problem) throw new RuntimeFailure("kernel-threw", problem, { step });
+    const bad =
+      findNonFinite(state, "state") ??
+      findNonFinite(metrics, "metrics") ??
+      findNonFinite(events as unknown as Plain, "events");
+    if (bad) throw notFinite(bad, step);
+    return metrics;
+  }
+
+  #compare(step: number, row: readonly number[]): void {
+    if (this.trace.sameRow(step, row)) return;
+    throw new RuntimeFailure("not-reproducible", "a replayed step gave another result", { step });
   }
 
   #row(metrics: Readonly<Record<string, number | null>>): number[] {
@@ -194,7 +233,7 @@ export class Experiment {
       step: this.#step,
       state: deepCopy(this.#state),
       rngStates: streamStates(this.#streams),
-      events: this.#events,
+      events: deepCopy<Plain>(this.#events) as unknown as readonly KernelEvent[],
     };
   }
 
@@ -222,6 +261,10 @@ export class Experiment {
       return false;
     }
   }
+}
+
+function notFinite(where: string, step: number): RuntimeFailure {
+  return new RuntimeFailure("not-finite", `${where} is not finite`, { step });
 }
 
 function asFailure(e: unknown, step: number): RuntimeFailure {

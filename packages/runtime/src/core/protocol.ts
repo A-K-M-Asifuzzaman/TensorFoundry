@@ -8,18 +8,31 @@
  */
 import {
   type KernelEvent,
-  type Plain,
   type PlainObject,
   restoreStreams,
   type StreamStates,
   type Summary,
 } from "@tensorfoundry/kernels";
+import { eventsProblem, MOST_COLUMNS, valuesProblem } from "./contract";
 import { ERROR_CODES, type RuntimeError, RuntimeFailure } from "./errors";
-import { STATUSES, type Status } from "./machine";
+import type { Status } from "./machine";
+import { findNonFinite } from "./plain";
 
 export const PROTOCOL = 1;
 const MOST_STEPS = 1_000_000; // far above any limit; keeps numbers sane
-const MOST_COLUMNS = 64;
+
+/** What a worker can say about itself. The other statuses exist only on the page. */
+const REPORTED = [
+  "initializing",
+  "ready",
+  "paused",
+  "running",
+  "seeking",
+  "completed",
+  "stopped",
+  "limited",
+  "failed",
+] as const satisfies readonly Status[];
 
 type Head = { readonly protocol: typeof PROTOCOL; readonly run: number; readonly request: number };
 export type Request = Head &
@@ -50,7 +63,7 @@ export type Timing = {
 
 export type StateMessage = Head & {
   readonly type: "state";
-  readonly status: Status;
+  readonly status: (typeof REPORTED)[number];
   readonly step: number;
   readonly furthest: number;
   readonly columns: readonly string[];
@@ -120,7 +133,9 @@ export function parseRequest(value: unknown): Request {
   switch (type) {
     case "init": {
       const m = object(value, "init", [...HEAD, "kernel", "version", "config", "seed"]);
-      if (typeof m.config !== "object" || m.config === null) refuse("config");
+      if (typeof m.config !== "object" || m.config === null || Array.isArray(m.config)) {
+        refuse("config");
+      }
       return {
         ...head(m),
         type,
@@ -174,22 +189,28 @@ export function parseResponse(value: unknown): Response {
   }
   if (type === "refused") {
     const m = object(value, "refused", ["protocol", "type", "message"]);
+    if (m.protocol !== PROTOCOL) refuse("protocol version");
     return { protocol: PROTOCOL, type, message: text(m.message, "message", 400) };
   }
   if (type !== "state") return refuse("type");
 
   const m = object(value, "state", STATE_KEYS);
-  const status = STATUSES.find((s) => s === m.status) ?? refuse("status");
+  const status = REPORTED.find((s) => s === m.status) ?? refuse("status");
   const furthest = whole(m.furthest, "furthest", 0, MOST_STEPS);
   const from = whole(m.from, "from", 0, furthest + 1);
   if (!Array.isArray(m.columns) || m.columns.length > MOST_COLUMNS) refuse("columns");
   const columns = (m.columns as unknown[]).map((name) => text(name, "column", 64));
+  if (new Set(columns).size !== columns.length) refuse("columns");
   if (!(m.rows instanceof Float64Array)) refuse("rows");
   if (m.rows.length !== (furthest + 1 - from) * columns.length) refuse("length of rows");
+  if (m.rows.some((v) => Math.abs(v) === Number.POSITIVE_INFINITY))
+    refuse("infinite number in rows");
   const trace = object(m.trace, "trace", ["snapshots", "bytes", "spacing"]);
   const timing = object(m.timing, "timing", ["computeMs", "chunks", "longestChunkMs"]);
-  if (m.streams !== null) restoreStreams(m.streams);
-  if (!Array.isArray(m.events) || m.events.length > 1000) refuse("events");
+  const problem =
+    (m.summary === null ? null : valuesProblem(m.summary, "summary", true)) ??
+    eventsProblem(m.events);
+  if (problem) refuse(problem);
   return {
     ...head(m),
     type,
@@ -199,37 +220,59 @@ export function parseResponse(value: unknown): Response {
     columns,
     from,
     rows: m.rows as Float64Array<ArrayBuffer>,
-    state: plainObject(m.state, "state"),
-    summary: plainObject(m.summary, "summary") as Summary | null,
-    events: m.events as KernelEvent[],
-    streams: m.streams as StreamStates | null,
+    state: plain(m.state, "state") as PlainObject | null,
+    summary: plain(m.summary, "summary") as Summary | null,
+    events: plain(m.events, "events") as KernelEvent[],
+    streams: streams(m.streams),
     trace: {
       snapshots: whole(trace.snapshots, "snapshots", 0, MOST_STEPS),
-      bytes: finite(trace.bytes, "bytes"),
-      spacing: finite(trace.spacing, "spacing"),
+      bytes: whole(trace.bytes, "bytes", 0, Number.MAX_SAFE_INTEGER),
+      spacing: whole(trace.spacing, "spacing", 1, Number.MAX_SAFE_INTEGER),
     },
     timing: {
       computeMs: finite(timing.computeMs, "computeMs"),
-      chunks: finite(timing.chunks, "chunks"),
+      chunks: whole(timing.chunks, "chunks", 0, Number.MAX_SAFE_INTEGER),
       longestChunkMs: finite(timing.longestChunkMs, "longestChunkMs"),
     },
     error: parseError(m.error),
   };
 }
 
-function plainObject(value: unknown, what: string): { readonly [key: string]: Plain } | null {
-  if (typeof value !== "object" || Array.isArray(value)) refuse(what);
-  return value as { readonly [key: string]: Plain } | null;
+/** Plain data of finite numbers, or null. A state may be nested, but nothing else may hide in it. */
+function plain(value: unknown, what: string): unknown {
+  if (typeof value !== "object" || (what === "state" && isList(value))) refuse(what);
+  let bad: string | null;
+  try {
+    bad = findNonFinite(value as PlainObject, what);
+  } catch {
+    return refuse(`${what} is not plain data`); // or nested so deeply that the stack is too small
+  }
+  if (bad) refuse(`${bad} is not finite`);
+  return value;
+}
+
+const isList = (value: unknown) => Array.isArray(value) || ArrayBuffer.isView(value);
+
+function streams(value: unknown): StreamStates | null {
+  if (value === null) return null;
+  try {
+    restoreStreams(value);
+  } catch {
+    refuse("streams");
+  }
+  return value as StreamStates;
 }
 
 function parseError(value: unknown): RuntimeError | null {
   if (value === null) return null;
-  if (typeof value !== "object") refuse("error");
-  const e = value as RuntimeError;
+  const optional = (["field", "step"] as const).filter(
+    (key) => typeof value === "object" && Object.hasOwn(value, key),
+  );
+  const e = object(value, "error", ["code", "message", ...optional]);
   return {
     code: ERROR_CODES.find((code) => code === e.code) ?? refuse("error code"),
     message: text(e.message, "error message", 300),
-    ...(e.field === undefined ? {} : { field: text(e.field, "error field", 64) }),
-    ...(e.step === undefined ? {} : { step: whole(e.step, "error step", 0, MOST_STEPS) }),
+    ...(optional.includes("field") ? { field: text(e.field, "error field", 64) } : {}),
+    ...(optional.includes("step") ? { step: whole(e.step, "error step", 0, MOST_STEPS) } : {}),
   };
 }

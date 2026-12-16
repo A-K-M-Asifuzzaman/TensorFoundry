@@ -29,10 +29,14 @@ function copy(value: Plain): Plain {
   }
 }
 
-/** Where a number is not finite, as "state.weights[3]", or null. */
+/**
+ * Where a number is not finite, as "state.weights[3]", or null. Throws a TypeError for data that is
+ * not plain, as `deepCopy` does.
+ */
 export function findNonFinite(value: Plain, path: string): string | null {
   if (typeof value === "number") return Number.isFinite(value) ? null : path;
-  if (typeof value !== "object" || value === null) return null;
+  if (typeof value === "string" || typeof value === "boolean" || value === null) return null;
+  if (typeof value !== "object") throw new TypeError(`${path} contains ${typeof value}`);
   if (value instanceof Uint32Array) return null;
   if (value instanceof Float64Array) {
     const i = value.findIndex((v) => !Number.isFinite(v));
@@ -92,12 +96,20 @@ export function sameBits(a: Plain, b: Plain): boolean {
   );
 }
 
-/** The array buffers inside, to transfer them instead of copying them a second time. */
+/**
+ * The array buffers inside, to transfer them instead of copying them a second time. Each one is
+ * listed once, also if several arrays share it: a list with a buffer twice cannot be sent. Pass
+ * everything that goes into one message together.
+ */
 export function buffersOf(value: Plain): ArrayBuffer[] {
+  return [...new Set(allBuffers(value))];
+}
+
+function allBuffers(value: Plain): ArrayBuffer[] {
   if (typeof value !== "object" || value === null) return [];
   if (value instanceof Float64Array || value instanceof Uint32Array) {
     return [value.buffer as ArrayBuffer];
   }
-  if (Array.isArray(value)) return (value as readonly Plain[]).flatMap(buffersOf);
-  return entries(value).flatMap(([, v]) => buffersOf(v));
+  if (Array.isArray(value)) return (value as readonly Plain[]).flatMap(allBuffers);
+  return entries(value).flatMap(([, v]) => allBuffers(v));
 }

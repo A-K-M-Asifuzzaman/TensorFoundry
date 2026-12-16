@@ -94,7 +94,11 @@ type Body = Request extends infer R
  *
  * Each command returns false, and changes nothing, if the state machine does not allow it. Answers
  * are matched by worker, run and request, so whatever an old worker, an old run or an overtaken
- * request still sends is ignored.
+ * request still sends cannot change what is shown.
+ *
+ * A message that breaks the protocol is never used, not even in part. If no answer is awaited,
+ * nothing else happens. Otherwise it may have been that answer, so the worker is replaced; the last
+ * valid step stays on the page.
  */
 export class Session {
   readonly #createWorker: () => WorkerLike;
@@ -247,7 +251,7 @@ export class Session {
         if (this.#worker === worker) act();
       };
       worker.onmessage = (event) => current(() => this.#receive(event.data))();
-      worker.onmessageerror = current(() => this.#lost("a message could not be read"));
+      worker.onmessageerror = current(() => this.#distrust("a message could not be read"));
       worker.onerror = (event) => {
         event.preventDefault?.();
         current(() => this.#lost("the worker stopped with an error"))();
@@ -286,7 +290,15 @@ export class Session {
     }, ms);
   }
 
-  /** Replaces the worker. Whatever it was computing is gone; the charted values stay. */
+  /** A message was damaged, or answers a question that nobody asked. */
+  #distrust(problem: string): void {
+    if (isBusy(this.#now.status)) this.#lost(problem);
+  }
+
+  /**
+   * Replaces the worker. The last valid step and the charted values stay. The trace was in the old
+   * worker, so no other step can be shown and the run cannot go on.
+   */
   #lost(message: string): void {
     const initializing = this.#now.status === "initializing";
     if (!this.#ready && initializing) {
@@ -308,9 +320,6 @@ export class Session {
     this.#update({
       status: "interrupted",
       replaced,
-      state: null,
-      events: [],
-      streams: null,
       error: { code: "worker-lost", message },
     });
   }
@@ -320,7 +329,7 @@ export class Session {
     try {
       message = parseResponse(data);
     } catch (e) {
-      this.#lost(e instanceof RuntimeFailure ? e.message : "a message could not be read");
+      this.#distrust(e instanceof RuntimeFailure ? e.message : "a message could not be read");
       return;
     }
     if (message.type === "hello") {
@@ -329,29 +338,33 @@ export class Session {
       return;
     }
     if (message.type === "refused") {
-      this.#lost(message.message);
+      this.#distrust(message.message);
+      return;
+    }
+    if (message.run > this.#run || message.request > this.#request) {
+      this.#distrust("an answer to a request that was never made");
       return;
     }
     if (message.run !== this.#run) return; // an experiment that has been replaced
-    this.#answeredRun = message.run;
+    const newest = message.request === this.#request;
 
-    if (message.from * message.columns.length > this.#now.rows.length) {
-      this.#lost("steps are missing in a message");
+    // A worker sends each step once and in order, whichever request it belongs to.
+    const { columns, furthest, trace, timing } = message;
+    const known = this.#now.rows.length;
+    const at = message.from * columns.length;
+    if (at !== known || (known > 0 && columns.join() !== this.#now.columns.join())) {
+      if (newest) this.#distrust(at > known ? "steps are missing" : "known steps were sent again");
       return;
     }
-    const rows = this.#append(message.from * message.columns.length, message.rows);
-    const { columns, furthest, trace, timing } = message;
+    this.#answeredRun = message.run;
+    const rows = this.#append(at, message.rows);
     const result = { columns, furthest, rows, trace, timing };
-
-    const newest = message.request === this.#request;
     if (isBusy(message.status)) {
       this.#post({ type: "ack" }, message.request);
       if (newest) clearTimeout(this.#timer);
-      // A pause or a cancel may be on its way already. Then the status is ahead of the worker.
+      // A pause or a cancel may be on its way already. Then only the new steps are of use.
       const { step, state, summary, events, streams } = message;
-      if (this.#now.status === message.status) {
-        this.#update({ ...result, step, state, summary, events, streams });
-      } else this.#update(result);
+      this.#update(newest ? { ...result, step, state, summary, events, streams } : result);
       return;
     }
     if (!newest) {

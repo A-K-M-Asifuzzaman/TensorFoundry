@@ -41,6 +41,16 @@ describe("plain data", () => {
     expect(buffersOf(deepCopy(part))[0]?.byteLength).toBe(16);
   });
 
+  it("lists a buffer once that several arrays share, so that it can be sent", () => {
+    const all = new Float64Array([1, 2, 3]);
+    const shared = { a: all, b: all.subarray(1), c: [{ d: new Uint32Array(all.buffer) }] };
+    const other = new Float64Array(1);
+    const buffers = buffersOf([shared, all, other]);
+    expect(buffers).toEqual([all.buffer, other.buffer]);
+    const sent = structuredClone(shared, { transfer: buffers });
+    expect([sent.b[0], sent.a.buffer === sent.b.buffer, all.length]).toEqual([2, true, 0]);
+  });
+
   it.each([
     [undefined],
     [() => 1],
@@ -52,6 +62,7 @@ describe("plain data", () => {
     [new Float32Array(1)],
   ])("refuses %s", (value) => {
     expect(() => deepCopy({ value } as unknown as Plain)).toThrow(TypeError);
+    expect(() => findNonFinite({ value } as unknown as Plain, "state")).toThrow(TypeError);
   });
 
   it("is compared bit for bit", () => {

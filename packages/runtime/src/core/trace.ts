@@ -40,7 +40,11 @@ export class Trace {
     this.#rows = new Float64Array(columns * 16);
   }
 
-  /** Counted bytes. See `byteSize` for what cannot be counted. */
+  /**
+   * Counted bytes of the snapshots and of the metrics, never more than `traceBytes`. This is not the
+   * memory of the browser: see `byteSize` for what cannot be counted. Not included either are the
+   * copy of the metrics that the page keeps, and the old rows while `#grow` copies them.
+   */
   get bytes(): number {
     return this.#snapshotBytes + this.#rows.byteLength;
   }
@@ -97,14 +101,26 @@ export class Trace {
   /** Stores the metrics of a step. NaN stands for "not defined". */
   writeRow(step: number, row: readonly number[]): void {
     const end = (step + 1) * this.#columns;
-    if (end > this.#rows.length) {
-      const most = (this.#limits.steps + 1) * this.#columns;
-      const larger = new Float64Array(Math.max(end, Math.min(most, 2 * this.#rows.length)));
-      larger.set(this.#rows);
-      this.#rows = larger;
-      while (this.bytes > this.#limits.traceBytes && this.#kept.length > 1) this.#thin();
-    }
+    if (end > this.#rows.length) this.#grow(end, step);
     this.#rows.set(row, step * this.#columns);
+  }
+
+  /** Makes room for `end` numbers, and for more if the budget allows. Fails before it allocates. */
+  #grow(end: number, step: number): void {
+    const most = (this.#limits.steps + 1) * this.#columns;
+    const wanted = Math.max(end, Math.min(most, 2 * this.#rows.length));
+    const room = () => Math.floor((this.#limits.traceBytes - this.#snapshotBytes) / 8);
+    while (wanted > room() && this.#kept.length > 1) this.#thin();
+    if (end > room()) {
+      throw new RuntimeFailure(
+        "over-limit",
+        `the metrics of ${step + 1} steps do not fit into ${this.#limits.traceBytes} bytes`,
+        { step },
+      );
+    }
+    const larger = new Float64Array(Math.min(wanted, room()));
+    larger.set(this.#rows);
+    this.#rows = larger;
   }
 
   sameRow(step: number, row: readonly number[]): boolean {

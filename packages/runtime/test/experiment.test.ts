@@ -149,12 +149,54 @@ describe("snapshots", () => {
     const e = new Experiment(walk, WALK, 42);
     const first = record(e, 100);
     const kept = deepCopy(first[20]?.state as PlainObject);
+    const events = structuredClone(first[20]?.events);
+    expect(events?.length).toBe(1);
     const view = goTo(e, 20);
     (view.state.data as Float64Array).fill(99);
     (view.streams.data as unknown as number[])[0] = 99;
     (e.trace.rows(0, 100) as Float64Array).fill(99);
+    (view.events[0]?.values as Record<string, number>).index = -77777;
+    (view.summary as Record<string, number>).estimate = 99;
+    expect(e.view().events).toEqual(events); // now
+    expect(goTo(e, 20).events).toEqual(events);
+    goTo(e, 0);
+    expect(goTo(e, 20).events).toEqual(events); // and from the snapshot
     expect(sameBits(goTo(e, 20).state, kept)).toBe(true);
     expect(goTo(e, 100).error).toBe(null);
+  });
+
+  it("share nothing with events that the kernel still holds", () => {
+    const values = { index: 1 };
+    const reuses = {
+      ...faulty,
+      step: (...args: Parameters<typeof faulty.step>) => {
+        const next = faulty.step(...args);
+        values.index = next.state.step;
+        return { ...next, events: [{ term: "t", line: "l", values }] };
+      },
+    } as unknown as Kernel;
+    const e = new Experiment(reuses, { steps: 10 }, 1);
+    while (e.advance());
+    expect(goTo(e, 4).events[0]?.values.index).toBe(4);
+  });
+
+  it("leave the metrics within the budget, also when only step 0 is kept", () => {
+    for (const traceBytes of [1024, 2000, 5000]) {
+      const e = new Experiment(faulty, {}, 1, { ...LIMITS, traceBytes, snapshots: 1 });
+      do expect(e.trace.bytes).toBeLessThanOrEqual(traceBytes);
+      while (e.advance());
+      const end = e.view();
+      expect(end).toMatchObject({
+        status: "failed",
+        step: end.furthest,
+        state: { step: end.furthest },
+        error: { code: "over-limit", step: end.furthest + 1 },
+      });
+      // Nearly all of the budget was used, and the run can still be looked at.
+      expect(e.trace.bytes + 16).toBeGreaterThan(traceBytes - 8);
+      expect(goTo(e, 3).state.step).toBe(3);
+      expect(goTo(e, end.furthest).state).toEqual(end.state);
+    }
   });
 
   it("stay within the budget, however long the run and however small the budget", () => {
@@ -201,6 +243,64 @@ describe("a step that cannot be completed", () => {
     expect(e.advance()).toBe(false);
     expect(goTo(e, 2).status).toBe("failed");
     expect(goTo(e, 5).state.step).toBe(5);
+  });
+
+  const event = (values: unknown) => [{ term: "update", line: "update", values }];
+  it.each([
+    ["an event that is not finite", { events: event({ a: Number.NaN }) }, "not-finite"],
+    ["an infinite event", { events: event({ a: -1 / 0 }) }, "not-finite"],
+    ["an event without values", { events: event(undefined) }, "kernel-threw"],
+    ["events that are not a list", { events: null }, "kernel-threw"],
+    ["a state that is not plain", { state: { step: 4, at: new Date(0) } }, "kernel-threw"],
+    ["an undefined value", { state: { step: 4, x: undefined, values: [] } }, "kernel-threw"],
+  ])("because of %s leaves everything as it was", (_, change, code) => {
+    const broken = {
+      ...walk,
+      step(...args: Parameters<typeof walk.step>) {
+        const next = walk.step(...args);
+        return next.state.step === 4 ? { ...next, ...change } : next;
+      },
+      metrics: (state: Parameters<typeof walk.metrics>[0]) => ({
+        estimate: state.estimate ?? 0,
+        index: state.lastIndex ?? null,
+      }),
+    } as unknown as Kernel;
+    const e = new Experiment(broken, WALK, 42);
+    while (e.advance());
+    const view = e.view();
+    expect(view).toMatchObject({ status: "failed", step: 3, error: { code, step: 4 } });
+    const good = record(new Experiment(walk, WALK, 42), 3)[3] as View;
+    expectSame(view, good);
+    expect(view.events).toEqual(good.events);
+  });
+
+  it("of a summary ends the run, but the step stays", () => {
+    const broken = {
+      ...walk,
+      summary: ({ step }: { step: number }) => ({ step: step === 4 ? Number.NaN : step }),
+    } as unknown as Kernel;
+    const e = new Experiment(broken, WALK, 42);
+    for (let i = 0; i < 4; i++) e.advance();
+    expect(e.view()).toMatchObject({ status: "failed", step: 4, summary: {} });
+    expect(e.view().error).toMatchObject({ code: "not-finite" });
+    expect(goTo(e, 2).summary).toEqual({ step: 2 });
+  });
+
+  it("of a seek back to the start leaves the shown step", () => {
+    let starts = 0;
+    const changes = {
+      ...walk,
+      init: (...args: Parameters<typeof walk.init>) => {
+        const state = walk.init(...args);
+        return starts++ === 0 ? state : { ...state, estimate: state.estimate + 1 };
+      },
+    } as unknown as Kernel;
+    const e = new Experiment(changes, WALK, 42);
+    record(e, 10);
+    const before = e.view();
+    e.trace.nearest = () => undefined; // no snapshot can be used
+    expect(() => e.rewind(0)).toThrow("another result");
+    expect(e.view()).toEqual(before);
   });
 
   it("does not consume random numbers", () => {

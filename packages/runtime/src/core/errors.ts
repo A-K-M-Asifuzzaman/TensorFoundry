@@ -28,6 +28,11 @@ export class RuntimeFailure extends Error {
   constructor(code: ErrorCode, message: string, more: { field?: string; step?: number } = {}) {
     super(message);
     this.name = "RuntimeFailure";
-    this.error = { code, message: message.slice(0, 300), ...more };
+    this.error = {
+      code,
+      message: message.slice(0, 300),
+      ...more,
+      ...(more.field === undefined ? {} : { field: more.field.slice(0, 64) }),
+    };
   }
 }

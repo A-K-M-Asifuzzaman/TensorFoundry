@@ -331,30 +331,104 @@ describe("overtaken and stale messages", () => {
   });
 });
 
-describe("a worker that fails", () => {
+const BAD_MESSAGES: [string, string | object][] = [
+  ["nonsense", "nonsense"],
+  ["a broken state", { protocol: 1, type: "state", run: 1, request: 2, status: "paused" }],
+  ["another protocol", { protocol: 2, type: "hello" }],
+  ["a refusal in another protocol", { protocol: 999, type: "refused", message: "hi" }],
+  ["a complaint about a request", { protocol: 1, type: "refused", message: "invalid" }],
+];
+
+/** An experiment at rest on step 5, and the message that brought it there. */
+async function atStepFive() {
+  const { s, wires } = session();
+  s.init(W, WALK, 1);
+  await rest(s);
+  const w = wires[0] as Wire;
+  let last: object = {};
+  w.toPage = (m) => {
+    last = m as object;
+    return [m];
+  };
+  s.step(5);
+  await until(s, () => s.view.step === 5 && !isBusy(s.view.status));
+  return { s, wires, w, last };
+}
+
+describe("messages that cannot be trusted", () => {
   it.each([
-    ["nonsense", "nonsense"],
-    ["a broken state", { protocol: 1, type: "state", run: 1, request: 2, status: "paused" }],
-    ["another protocol", { protocol: 2, type: "hello" }],
-    ["a complaint about a request", { protocol: 1, type: "refused", message: "invalid" }],
-  ])("by sending %s is replaced", async (_, message) => {
-    const { s, wires } = session();
-    s.init(W, WALK, 1);
-    await rest(s);
+    ...BAD_MESSAGES,
+    ["a run that never began", { run: 9 }],
+    ["a request that was never made", { request: 99 }],
+    ["an older request", { request: 1 }],
+    ["an older request with other values", { request: 1, step: 2, state: { x: 1 } }],
+    ["a status that only the page has", { status: "disposed" }],
+    ["a step that was never computed", { step: 4, furthest: 4, from: 5, rows: new Float64Array() }],
+    ["other columns", { columns: ["a", "b"], from: 6, rows: new Float64Array() }],
+    ["an event that is not finite", { events: [{ term: "", line: "", values: { a: 1 / 0 } }] }],
+  ])("change nothing at rest: %s", async (_, change) => {
+    const { s, wires, w, last } = await atStepFive();
+    const before = s.view;
+    const whole = BAD_MESSAGES.some(([, bad]) => bad === change);
+    w.inject(whole ? change : { ...last, ...(change as object) });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.view).toBe(before);
+    expect([w.terminated, wires.length]).toEqual([false, 1]);
+    s.step(); // and the same worker goes on
+    expect((await until(s, () => s.view.step === 6)).rows.length).toBe(2 * 7);
+  });
+
+  it.each(BAD_MESSAGES)("replace a worker that owes an answer: %s", async (_, message) => {
+    const { s, wires, w } = await atStepFive();
+    const before = s.view;
+    w.toPage = () => [];
     s.step(5);
-    await until(s, () => s.view.step === 5);
-    wires[0]?.inject(message);
+    w.inject(message);
     const view = await until(s, () => s.view.status === "interrupted");
-    expect([wires[0]?.terminated, wires.length, view.error?.code]).toEqual([
-      true,
-      2,
-      "worker-lost",
-    ]);
-    expect(view.rows.length).toBe(2 * 6); // completed steps stay visible
+    expect([w.terminated, wires.length, view.error?.code]).toEqual([true, 2, "worker-lost"]);
+    const { step, furthest, rows, state, summary, events, streams } = before;
+    expect(view).toMatchObject({ step, furthest, rows, state, summary, events, streams });
     expect([s.run(), s.seek(1), s.reset()]).toEqual([false, false, true]);
     await until(s, () => s.view.status === "ready");
   });
 
+  it("an answer to an older request of the same run does not end a newer one", async () => {
+    const { s, w } = await atStepFive();
+    const held: { request: number; status: string; step: number }[] = [];
+    w.toPage = (m) => {
+      held.push(m as (typeof held)[number]);
+      return [];
+    };
+    s.seek(2);
+    await until(s, () => held.length === 1);
+    s.cancel();
+    await until(s, () => held.length === 2);
+    const [old, newest] = held as [(typeof held)[number], (typeof held)[number]];
+    expect([old, newest]).toMatchObject([
+      { run: 1, status: "paused", step: 2 },
+      { run: 1, status: "stopped", step: 2, request: old.request + 1 },
+    ]);
+    w.inject(old);
+    await new Promise((r) => setTimeout(r, 20));
+    expect([s.view.status, s.view.step]).toEqual(["cancelling", 5]);
+    expect(s.view.state?.step).toBe(5);
+    w.inject(newest);
+    expect(await until(s, () => s.view.status === "stopped")).toMatchObject({ step: 2 });
+  });
+
+  it("progress of an older request does not move the shown step", async () => {
+    const { s, w, last } = await atStepFive();
+    w.toPage = () => [];
+    s.step(5);
+    const { request } = w.sent.at(-1) as Wire["sent"][number];
+    const late = { ...last, status: "running", step: 1, from: 6, rows: new Float64Array() };
+    w.inject({ ...late, request: request - 1 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect([s.view.status, s.view.step]).toEqual(["running", 5]);
+  });
+});
+
+describe("a worker that fails", () => {
   it("by leaving out steps is replaced", async () => {
     const { s, wires } = session();
     s.init(W, WALK, 1);

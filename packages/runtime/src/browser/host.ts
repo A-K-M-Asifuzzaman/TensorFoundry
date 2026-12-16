@@ -3,6 +3,7 @@ import {
   buffersOf,
   can,
   Experiment,
+  isBusy,
   LIMITS,
   type Limits,
   PROTOCOL,
@@ -111,7 +112,7 @@ export function serve(
     post(request, experiment?.status ?? "failed", error);
   }
 
-  function post(request: number, status: Status, error?: RuntimeError): void {
+  function post(request: number, status: StateMessage["status"], error?: RuntimeError): void {
     const head = { protocol: PROTOCOL, type: "state", run, request, status, timing } as const;
     let message: StateMessage;
     if (experiment) {
@@ -119,6 +120,8 @@ export function serve(
       const view = experiment.view();
       message = {
         ...head,
+        // A broken summary ends the run while the view is made.
+        status: isBusy(status) ? status : view.status,
         step: view.step,
         furthest: view.furthest,
         columns,
@@ -151,7 +154,7 @@ export function serve(
     sentAt = performance.now();
     // Every buffer in the message is a copy made for it, so giving it away takes nothing from the
     // kernel or the trace.
-    const buffers = [message.rows, message.state, message.summary].flatMap((v) => buffersOf(v));
+    const buffers = buffersOf([message.rows, message.state]);
     scope.postMessage(message satisfies Response, buffers);
   }
 
