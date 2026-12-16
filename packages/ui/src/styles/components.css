@@ -228,7 +228,7 @@
 .tf-draw-svg {
   display: block;
   width: 100%;
-  max-width: 100%;
+  max-width: 480px;
   height: auto;
   border: 1px solid var(--tf-rule);
   background-color: var(--tf-bg);
@@ -335,6 +335,7 @@
 
 .tf-param[data-disabled="true"] {
   border-style: dashed;
+  padding: var(--tf-space-3);
 }
 
 .tf-param__top {

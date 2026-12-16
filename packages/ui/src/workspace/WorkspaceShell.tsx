@@ -282,11 +282,13 @@ export function WorkspaceShell({
         data-guidance-collapsed={guidanceCollapsed ? "true" : "false"}
       >
         <aside className="tf-workspace__path">{renderPathNav(true)}</aside>
-        <div className="tf-workspace__visual">{visual}</div>
-        <div className="tf-workspace__runbar-slot">{runBar}</div>
-        <div className="tf-workspace__right-scroll">
-          <div className="tf-workspace__prediction-slot">{prediction}</div>
+        <div className="tf-workspace__center-col">
+          <div className="tf-workspace__visual">{visual}</div>
+          <div className="tf-workspace__runbar-slot">{runBar}</div>
           <div className="tf-workspace__controls">{controls}</div>
+        </div>
+        <div className="tf-workspace__right-col">
+          <div className="tf-workspace__prediction-slot">{prediction}</div>
           <aside className="tf-workspace__guidance" aria-label={t.guidance}>
             {guidance}
           </aside>

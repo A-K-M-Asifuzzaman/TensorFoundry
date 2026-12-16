@@ -266,7 +266,8 @@
   min-width: 0;
 }
 
-.tf-workspace__right-scroll {
+.tf-workspace__center-col,
+.tf-workspace__right-col {
   display: contents;
 }
 
@@ -329,44 +330,39 @@
   font-weight: 600;
 }
 
-/* Desktop >= 1280px: 3-pane instrument. Visual + RunBar sit directly together in center (>= 50%),
- * PredictionGate sits at top of right column above the fold (F16, F32). */
+/* Desktop >= 1280px: 3 independent vertical columns so PredictionGate and Chart never create cross-column voids (F16, F32). */
 @media (min-width: 1280px) {
   .tf-workspace--lab .tf-workspace__grid {
     grid-template-columns: 232px minmax(50%, 1fr) 360px;
-    grid-template-rows: auto auto 1fr;
-    align-content: start;
+    grid-template-rows: 1fr;
+    align-items: stretch;
   }
 
   .tf-workspace--lab .tf-workspace__path {
     grid-column: 1;
-    grid-row: 1 / span 3;
-  }
-
-  .tf-workspace--lab .tf-workspace__visual {
-    grid-column: 2;
     grid-row: 1;
   }
 
-  .tf-workspace--lab .tf-workspace__runbar-slot {
+  .tf-workspace--lab .tf-workspace__center-col {
+    display: flex;
+    flex-direction: column;
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 1;
+    min-width: 0;
   }
 
-  .tf-workspace--lab .tf-workspace__controls {
-    grid-column: 2;
-    grid-row: 3;
-  }
-
-  .tf-workspace--lab .tf-workspace__prediction-slot {
+  .tf-workspace--lab .tf-workspace__right-col {
+    display: flex;
+    flex-direction: column;
     grid-column: 3;
     grid-row: 1;
+    min-width: 0;
+    background-color: var(--tf-panel);
     border-inline-start: 1px solid var(--tf-rule);
   }
 
   .tf-workspace--lab .tf-workspace__guidance {
-    grid-column: 3;
-    grid-row: 2 / span 2;
+    border-inline-start: 0;
   }
 
   .tf-workspace--lab .tf-workspace__grid[data-path-collapsed="true"] {
@@ -383,22 +379,8 @@
   }
 
   .tf-workspace--lab .tf-workspace__grid[data-path-collapsed="true"] .tf-workspace__path,
-  .tf-workspace--lab .tf-workspace__grid[data-guidance-collapsed="true"] .tf-workspace__guidance {
+  .tf-workspace--lab .tf-workspace__grid[data-guidance-collapsed="true"] .tf-workspace__right-col {
     display: none;
-  }
-
-  .tf-workspace--lab
-    .tf-workspace__grid[data-guidance-collapsed="true"]
-    .tf-workspace__prediction-slot {
-    grid-column: 2;
-    grid-row: 3;
-    border-inline-start: 0;
-    border-bottom: 1px solid var(--tf-rule);
-  }
-
-  .tf-workspace--lab .tf-workspace__grid[data-guidance-collapsed="true"] .tf-workspace__controls {
-    grid-column: 2;
-    grid-row: 4;
   }
 
   .tf-workspace--lab .tf-workspace__drawer-trigger {
@@ -480,8 +462,8 @@
 }
 
 /* Landscape phone (640..932 px wide, height <= 480 px) — scoped STRICTLY to .tf-workspace--lab (F07, F10):
- * Left half: pixel-true chart (>= 300 x 280 px at 640 x 360).
- * Right half: RunBar pinned visible in row 1 outside the scroll area; PredictionGate + Controls + Guidance scroll below. */
+ * Left half: sticky pixel-true chart (>= 300 x 280 px at 640 x 360) with compact single-row header.
+ * Right half: RunBar sticky at top; PredictionGate + Controls + Guidance scroll below. */
 @media (min-width: 640px) and (max-width: 932px) and (max-height: 480px) {
   .tf-workspace--lab {
     height: 100dvh;
@@ -490,15 +472,27 @@
 
   .tf-workspace--lab .tf-workspace__bar {
     flex-wrap: nowrap;
-    padding: var(--tf-space-1) var(--tf-space-2);
+    padding: 2px var(--tf-space-2);
+    gap: var(--tf-space-1);
     min-height: 36px;
     overflow-x: auto;
+  }
+
+  .tf-workspace--lab .tf-workspace__bar .tf-badge--precomputed {
+    display: none;
   }
 
   .tf-workspace--lab .tf-workspace__title-row,
   .tf-workspace--lab .tf-workspace__bar .tf-topbar__nav {
     flex-wrap: nowrap;
     flex-shrink: 0;
+    gap: var(--tf-space-1);
+  }
+
+  .tf-workspace--lab .tf-workspace__bar .tf-btn--compact {
+    padding: 2px 6px;
+    font-size: var(--tf-text-chart);
+    min-height: 28px;
   }
 
   .tf-workspace--lab .tf-workspace__heading {
@@ -514,17 +508,21 @@
 
   .tf-workspace--lab .tf-workspace__grid {
     grid-template-columns: 50% 50%;
-    grid-template-rows: auto 1fr;
-    height: calc(100dvh - 38px);
-    overflow: hidden;
+    grid-template-rows: auto auto auto auto;
+    align-items: start;
+    height: calc(100dvh - 36px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-padding-top: 84px;
   }
 
   .tf-workspace--lab .tf-workspace__visual {
     grid-column: 1;
-    grid-row: 1 / span 2;
-    position: relative;
+    grid-row: 1 / span 4;
+    position: sticky;
+    top: 0;
     max-height: none;
-    height: 100%;
+    height: calc(100dvh - 36px);
     min-width: 300px;
     border-bottom: 0;
     border-inline-end: 1px solid var(--tf-rule);
@@ -539,12 +537,35 @@
   }
 
   .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__header {
-    padding: var(--tf-space-1) var(--tf-space-2);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px var(--tf-space-2);
     gap: var(--tf-space-1);
   }
 
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__title-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__title-group .tf-subheading {
+    font-size: var(--tf-text-chart);
+    white-space: nowrap;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__actions {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__actions .tf-btn {
+    padding: 2px 6px;
+    font-size: 0.75rem;
+    min-height: 24px;
+  }
+
   .tf-workspace--lab .tf-workspace__visual .tf-chart-frame__body {
-    padding: var(--tf-space-1);
+    padding: 2px var(--tf-space-1);
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
@@ -563,37 +584,45 @@
   .tf-workspace--lab .tf-workspace__runbar-slot {
     grid-column: 2;
     grid-row: 1;
+    position: sticky;
+    top: 0;
     z-index: var(--tf-z-pinned);
     border-bottom: 1px solid var(--tf-rule);
   }
 
   .tf-workspace--lab .tf-workspace__runbar-slot .tf-runbar {
-    padding: var(--tf-space-1) var(--tf-space-2);
-    gap: var(--tf-space-1);
+    padding: 4px var(--tf-space-2);
+    gap: 4px;
   }
 
   .tf-workspace--lab .tf-workspace__runbar-slot .tf-btn--touch {
-    min-height: 32px;
-    min-width: 32px;
-    padding: var(--tf-space-1) var(--tf-space-2);
+    min-height: 28px;
+    min-width: 28px;
+    padding: 2px 6px;
     font-size: var(--tf-text-chart);
   }
 
-  /* Right-column scrollable body: PredictionGate, Controls, Guidance flow cleanly below pinned RunBar */
-  .tf-workspace--lab .tf-workspace__right-scroll {
-    display: flex;
-    flex-direction: column;
-    grid-column: 2;
-    grid-row: 2;
-    overflow-y: auto;
-    min-height: 0;
-    min-width: 0;
-    position: relative;
+  .tf-workspace--lab .tf-workspace__runbar-slot .tf-runbar__seed-input {
+    width: 56px;
+    min-height: 26px;
+    padding: 2px 4px;
   }
 
-  .tf-workspace--lab .tf-workspace__prediction-slot,
-  .tf-workspace--lab .tf-workspace__controls,
+  .tf-workspace--lab .tf-workspace__prediction-slot {
+    grid-column: 2;
+    grid-row: 2;
+    border-inline-start: 0;
+  }
+
+  .tf-workspace--lab .tf-workspace__controls {
+    grid-column: 2;
+    grid-row: 3;
+    border-inline-start: 0;
+  }
+
   .tf-workspace--lab .tf-workspace__guidance {
+    grid-column: 2;
+    grid-row: 4;
     border-inline-start: 0;
   }
 }

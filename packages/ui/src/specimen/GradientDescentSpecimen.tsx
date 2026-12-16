@@ -37,12 +37,12 @@ const PLANNED_STEPS = FIXTURE.plannedSteps;
 export const ILLUSTRATIVE_GD_PRESETS: Readonly<Record<PresetKey, readonly IllustrativeStep[]>> =
   FIXTURE.presets;
 
-const GD_CODE = `def step_gradient_descent(x, y, eta):
-    # Quadratic valley: f(x, y) = (x^2 + 25 * y^2) / 2
+const GD_CODE = `def step_gd(x, y, eta):
+    # f(x, y) = (x^2 + 25*y^2) / 2
     gx, gy = x, 25.0 * y
     x_next = x - eta * gx
     y_next = y - eta * gy
-    loss = 0.5 * (x_next ** 2 + 25.0 * y_next ** 2)
+    loss = 0.5 * (x_next**2 + 25 * y_next**2)
     return x_next, y_next, loss`;
 
 const GD_TERM_LINKS: readonly TermLinkRule[] = [
