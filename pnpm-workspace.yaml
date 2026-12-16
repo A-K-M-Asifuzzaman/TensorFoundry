@@ -1,8 +1,6 @@
 packages:
   - apps/*
   - packages/*
-  # A disposable comparison (docs/benchmarks). Delete the folder once the framework is chosen.
-  - benchmarks/p02-framework/*
 
 engineStrict: true
 savePrefix: ""
