@@ -1,0 +1,14 @@
+---
+import "@tensorfoundry/ui/fonts-bengali.css";
+import DesignLayout from "./DesignLayout.astro";
+
+interface Props {
+  title: string;
+  lang: "en" | "bn";
+}
+const { title, lang } = Astro.props;
+---
+
+<DesignLayout title={title} lang={lang}>
+  <slot />
+</DesignLayout>

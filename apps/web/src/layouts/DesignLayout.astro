@@ -1,0 +1,20 @@
+---
+import "@tensorfoundry/ui/tokens.css";
+import "@tensorfoundry/ui/fonts-latin.css";
+import "@tensorfoundry/ui/base.css";
+import "@tensorfoundry/ui/components.css";
+import "@tensorfoundry/ui/workspace.css";
+import Page from "./Page.astro";
+
+interface Props {
+  title: string;
+  lang: "en" | "bn";
+}
+const { title, lang } = Astro.props;
+---
+
+<Page title={title} lang={lang} bodyClass="tf-app" wrapMain={false}>
+  {/* Development specimen routes: opt out of indexing (not an access control — F31). */}
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+  <slot />
+</Page>

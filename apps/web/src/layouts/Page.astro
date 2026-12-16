@@ -1,19 +1,23 @@
 ---
 interface Props {
   title: string;
+  lang?: "en" | "bn";
+  bodyClass?: string;
+  wrapMain?: boolean;
 }
-const { title } = Astro.props;
+const { title, lang = "en", bodyClass, wrapMain = true } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <link rel="icon" href="data:," />
+    <slot name="head" />
   </head>
-  <body>
-    <main><slot /></main>
+  <body class={bodyClass}>
+    {wrapMain ? <main><slot /></main> : <slot />}
   </body>
 </html>

@@ -1,0 +1,16 @@
+---
+import { GradientDescentSpecimen } from "@tensorfoundry/ui";
+import { SITE_NAME } from "../../../site";
+import DesignLayout from "../../layouts/DesignLayout.astro";
+---
+
+<DesignLayout title={`Gradient descent specimen | ${SITE_NAME}`} lang="en">
+  <GradientDescentSpecimen
+    client:load
+    locale="en"
+    siteName={SITE_NAME}
+    switchLanguageHref="/bn/workspace/"
+    designSystemHref="/en/design-system/"
+    statusHref="/"
+  />
+</DesignLayout>

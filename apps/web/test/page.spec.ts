@@ -12,14 +12,21 @@ test("shows the title, the status and the repository link", async ({ page }) => 
   await expect(page.getByRole("link")).toHaveAttribute("href", REPOSITORY);
 });
 
-for (const address of ["/", "/no-such-page/"])
-  test(`${address} has no accessibility violation that axe can detect`, async ({ page }, info) => {
-    await page.goto(address);
-    const result = await new AxeBuilder({ page }).analyze();
-    info.annotations.push({ type: "axe", description: `${result.passes.length} rules passed` });
-    expect(result.passes.length).toBeGreaterThan(0);
-    expect(result.violations).toEqual([]);
-  });
+test.describe("automated accessibility checks", () => {
+  // Chromium enforces the page's strict CSP against axe-core's injected runner script.
+  test.use({ bypassCSP: true });
+
+  for (const address of ["/", "/no-such-page/"])
+    test(`${address} has no accessibility violation that axe can detect`, async ({
+      page,
+    }, info) => {
+      await page.goto(address);
+      const result = await new AxeBuilder({ page }).analyze();
+      info.annotations.push({ type: "axe", description: `${result.passes.length} rules passed` });
+      expect(result.passes.length).toBeGreaterThan(0);
+      expect(result.violations).toEqual([]);
+    });
+});
 
 test("an unknown address gives status 404 and a page that leads back", async ({ page }) => {
   const answer = await page.goto("/no-such-page/");

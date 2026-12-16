@@ -399,7 +399,11 @@ def git(*args: str) -> str:
 files = sorted(
     {f for f in git("ls-files", "-co", "--exclude-standard").splitlines() if (ROOT / f).is_file()}
 )
-text = {f: (ROOT / f).read_text(encoding="utf-8", errors="ignore") for f in files}
+text = {
+    f: raw.decode("utf-8", errors="ignore")
+    for f in files
+    if b"\x00" not in (raw := (ROOT / f).read_bytes())
+}
 prose = {
     f: re.sub(r"^```.*?^```", "", t, flags=re.S | re.M)
     for f, t in text.items()
@@ -491,12 +495,13 @@ FOLDERS = (
     "packages/kernels/",
     "packages/lab-ui/",
     "packages/runtime/",
+    "packages/ui/",
     "reference/",
     "scripts/",
 )
 report(
     [f for f in files if not (f.endswith(".md") or f in ROOT_FILES or f.startswith(FOLDERS))],
-    "only files that belong to phase P02 or earlier",
+    "only files that belong to phase P03 or earlier",
     len(files),
 )
 # mypy and pytest read only these folders, so Python anywhere else would go unchecked.
