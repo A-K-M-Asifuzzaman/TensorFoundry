@@ -2,12 +2,12 @@
 
 **Phase:** P03  
 **Primary agent:** Gemini  
-**Independent reviewer:** Claude (`P03-R01` returned `ACCEPT WITH CONDITIONS` [56/100]; `P03-R02` returned `ACCEPT WITH CONDITIONS` [72/100] with `C1–C8`; `P03-C02` complete, awaiting bounded `P03-R03` closure verification)  
+**Independent reviewer:** Claude (`P03-R01`: `ACCEPT WITH CONDITIONS` [56/100]; `P03-R02`: `ACCEPT WITH CONDITIONS` [71/100]; `P03-R03`: `ACCEPT WITH CONDITIONS` [76/100] with `R1` & `R2`; `P03-C03` complete, awaiting short verification of `R1` & `R2`)  
 **Branch:** `feature/p03-design-system` (from accepted `dev` `c6e3b11a8694b5e240cadaa441c4e56509345862`)  
 **Accepted `main` baseline:** `540c456590c29a89c053e05c319e201a6b954959`  
 **ADRs in force:** ADR-0011 (Accepted, superseding ADR-0001), ADR-0002 (Accepted), ADR-0004 (Accepted).  
 **Manual VoiceOver status:** **`DEFERRED TO P04 BY OWNER DECISION` (`NOT PASSED`)** — mandatory before P04 acceptance and any public release.  
-**State:** P03 implementation, `P03-C01` (`F01–F34`), and `P03-C02` (`C1–C8`, 5 R02 §4 regressions with mutation proof, and bounded §5 minor corrections) complete; awaiting Claude's bounded `P03-R03` technical acceptance.
+**State:** P03 implementation, `P03-C01` (`F01–F34`), `P03-C02` (`C1–C8` & R02 §4/§5), and `P03-C03` (`R1`, `R2`, wide draw-pad sizing, and doc fixes) complete; awaiting Claude's short verification of `R1` and `R2`.
 
 ---
 
@@ -20,6 +20,7 @@
 | **M01-F03** (`main` Dependabot alerts `#1–#3`) | **RESOLVED following accepted P02-M01 release (PR #10).** | Verified via GitHub API: `dependabot/alerts?state=open` returns `0`; alerts `#1–#3` fixed on `2026-12-16T07:58:21Z`. |
 | **P03-C01 (`F01–F34`)** | All 11 blockers (`F01–F11`), 8 majors (`F12–F19`), and 15 minors/notes (`F20–F34`) remediated at root cause with regression tests proven to fail on audited baseline `bffd226`. | Complete findings register and before/after evidence in [P03-C01-REMEDIATION.md](P03-C01-REMEDIATION.md). |
 | **P03-C02 (`C1–C8` & R02 §4)** | All eight `P03-R02` findings (`C1–C8`), all five missing Section 4 regression tests (proven by single-fault mutation testing), and bounded Section 5 build-check / overflow / edit-lock / self-test polish completed. | Complete closure register, mutation proofs, and visual inspection summary in [P03-C02-REMEDIATION.md](P03-C02-REMEDIATION.md). |
+| **P03-C03 (`R1`, `R2`, draw-pad sizing)** | Closed the final two `P03-R03` findings (`R1`: reveal final outcomes and comparison rows only after run completion / display limit; `R2`: isolate unsaved drafts across all hypothesis switches and hydrate `Edit prediction` from saved state), fixed wide-screen draw-pad stretching (`480 × 180 px`, `13.0 px` labels), and corrected documentation (`71/100` for R02, `76/100` for R03, P04 roadmap conditions). | Baseline-failure vs corrected-pass evidence in [P03-C03-CLOSURE.md](P03-C03-CLOSURE.md). |
 
 ---
 
@@ -38,7 +39,7 @@
   - `/en/workspace/` and `/bn/workspace/` — interactive Gradient Descent specimen backed by validated reference fixtures (`illustrative-gd.json` generated from `reference/tf_reference/gradient_descent.py`), with truthful prediction ink, neutral presets (`η = 0.04 / 0.07 / 0.09`), step-keyed tables/CSV, display-limit finite state retention at step 14, and verified `2.4421` / `0.6860` comparison values.
   - Status page `/` and `/404.html` remain **zero-JavaScript, zero-stylesheet, zero-font** pages.
 - **Preservation of Accepted Scientific Core:** `git diff c6e3b11a8694b5e240cadaa441c4e56509345862 -- packages/kernels packages/runtime reference` is completely empty (`0` lines).
-- **Documentation:** [Design system guide](../design-system/README.md), [Font license record](../design-system/FONT-LICENSES.md), [macOS VoiceOver manual checklist](../design-system/VOICEOVER-CHECKLIST.md) (`DEFERRED TO P04`), [P03-C01 remediation record](P03-C01-REMEDIATION.md), and [P03-C02 remediation record](P03-C02-REMEDIATION.md).
+- **Documentation:** [Design system guide](../design-system/README.md), [Font license record](../design-system/FONT-LICENSES.md), [macOS VoiceOver manual checklist](../design-system/VOICEOVER-CHECKLIST.md) (`DEFERRED TO P04`), [P03-C01 remediation record](P03-C01-REMEDIATION.md), [P03-C02 remediation record](P03-C02-REMEDIATION.md), and [P03-C03 closure record](P03-C03-CLOSURE.md).
 
 ---
 
@@ -47,10 +48,10 @@
 | Route | HTML (gzip) | CSS (gzip) | JS (gzip, QR-04 `<= 300,000 B`) | Requested Font Bytes (Owner Budget) | Measured Desktop / Mobile `360 × 800` Delayed-Font CLS (`<= 0.10`) |
 | --- | --- | --- | --- | --- | --- |
 | `/` (status) | 758 B | 0 B | **0 B** | **0 B** (`0 B`) | `0.0000` / `0.0000` |
-| `/en/workspace/` | 6,974 B | 6,353 B | **101,680 B** (33.9%) | **76,196 B** (`<= 120,000 B`; **0 B** Bengali) | `0.0314` / **`0.0028`** |
-| `/bn/workspace/` | 7,996 B | 6,353 B | **101,680 B** (33.9%) | **226,132 B** (`<= 250,000 B`) | `0.0155` / **`0.0002`** (down from `0.2248`) |
-| `/en/design-system/` | 11,011 B | 6,353 B | **101,680 B** (33.9%) | **454,392 B** (`<= 460,000 B`) | `0.0164` / **`0.0134`** |
-| `/bn/design-system/` | 11,990 B | 6,353 B | **101,680 B** (33.9%) | **454,392 B** (`<= 460,000 B`) | `0.0344` / **`0.0154`** |
+| `/en/workspace/` | 6,989 B | 6,370 B | **102,043 B** (34.0%) | **76,196 B** (`<= 120,000 B`; **0 B** Bengali) | `0.0314` / **`0.0028`** |
+| `/bn/workspace/` | 8,025 B | 6,370 B | **102,043 B** (34.0%) | **226,132 B** (`<= 250,000 B`) | `0.0155` / **`0.0002`** (down from `0.2248`) |
+| `/en/design-system/` | 11,011 B | 6,370 B | **102,043 B** (34.0%) | **454,392 B** (`<= 460,000 B`) | `0.0164` / **`0.0134`** |
+| `/bn/design-system/` | 11,989 B | 6,370 B | **102,043 B** (34.0%) | **454,392 B** (`<= 460,000 B`) | `0.0344` / **`0.0154`** |
 
 Bangla long-reading lesson cold-load font budget (`<= 400,000 B`; note loading UI + reading + mono subsets together totals `417,696 B`) is carried into **P04** as a mandatory planning and measurement gate when the first complete Bangla lesson route is built.
 
@@ -63,7 +64,7 @@ Exact commands executed on `feature/p03-design-system` (macOS arm64, Node `26.15
 - `pnpm check` — exit `0` (Biome, TypeScript 7 + `apps/web` TypeScript 6 `astro check`, boundary purity, Ruff, Mypy, planning validator, light reference).
 - `pnpm test` — exit `0` (118 kernel + 280 runtime + **27 UI** + 78 Python unit & rendered-component tests).
 - `pnpm test:reference` — exit `0` (7/7 full scientific reference suites, 0 skips).
-- `pnpm test:e2e` — exit `0` (354 kernel + 939 runtime + 39 lab-ui + **114 web** tests across Chromium, Firefox, and WebKit, including `axe-core` WCAG 2.2 AA in light & dark themes, desktop & mobile `360 × 800`, EN & BN, active 8-directive CSP, F02–F33 and `C1–C8` browser regressions, actual SVG pixel/label sizing on both chart and draw pad, `640 × 360` & `640 × 400` reverse-focus landscape geometry, `200%` zoom, native `<dialog>` focus trap, RunBar/HintLadder/ParameterControl focus preservation, no-JS dark theme, delayed-font mobile CLS, and font budgets).
+- `pnpm test:e2e` — exit `0` (354 kernel + 939 runtime + 39 lab-ui + **120 web** tests across Chromium, Firefox, and WebKit, including `axe-core` WCAG 2.2 AA in light & dark themes, desktop & mobile `360 × 800`, EN & BN, active 8-directive CSP, F02–F33, `C1–C8`, `R1`, and `R2` browser regressions, actual SVG pixel/label sizing on both chart and draw pad including `1024 × 768` & `1280 × 800`, `640 × 360` & `640 × 400` reverse-focus landscape geometry, `200%` zoom, native `<dialog>` focus trap, RunBar/HintLadder/ParameterControl focus preservation, no-JS dark theme, delayed-font mobile CLS, and font budgets).
 - `pnpm build` — exit `0` (`20 files in out/, 0 problems`).
 - `pnpm check:deps` — exit `0` (`0` JS/Python vulnerabilities).
 - `pnpm check:secrets` — exit `0` (`0` leaks across full Git history).
