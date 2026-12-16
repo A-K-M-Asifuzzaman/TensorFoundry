@@ -22,11 +22,11 @@ function finished(): Experiment {
 const RECORD: ExperimentRecord = {
   schema: "tf-experiment/1",
   lab: "PL-04",
-  kernelVersion: "1.0.0",
+  kernelVersion: "1.1.0",
   seed: 42,
   config: CONFIG,
   dataset: { kind: "none", id: "none" },
-  prediction: { kind: "choice", value: "oscillates-converges", confidence: 3 },
+  prediction: { kind: "choice", value: "oscillates-shrinks", confidence: 3 },
   mode: "prediction",
   result: { label: "computed", end: "completed", steps: 20, summary: finished().view().summary },
   environment: { userAgentFamily: "chromium" },
@@ -71,14 +71,14 @@ describe("a record", () => {
         ...["schema", "lab", "kernelVersion", "seed", "config", "dataset", "prediction", "mode"],
         ...["result", "environment", "surface", "x0", "y0", "lr", "steps", "kind", "id", "value"],
         ...["confidence", "label", "end", "summary", "step", "x", "y", "loss", "gradient"],
-        ...["behaviour", "near", "userAgentFamily"],
+        ...["firstLoss", "hidden", "behaviour", "near", "userAgentFamily"],
       ]),
     );
   });
 
   it.each([
-    ["1.0.1", "PL-04", "version 1.0.1 of PL-04 is not available here"],
-    ["1.0.0", "PL-99", "PL-99 is not available here"],
+    ["1.0.0", "PL-04", "version 1.0.0 of PL-04 is not available here"],
+    ["1.1.0", "PL-99", "PL-99 is not available here"],
   ])("of version %s of %s opens read-only with an explanation", (version, lab, reason) => {
     const text = change("kernelVersion", version).replace('"PL-04"', `"${lab}"`);
     const found = readRecord(text, KERNELS);
@@ -93,6 +93,11 @@ describe("a record", () => {
     expect(confirms({ ...computed, more: 1 }, computed)).toBe(false);
     expect(confirms({}, computed)).toBe(false);
     expect(confirms({ ...computed, x: (computed.x as number) * (1 + 1e-12) }, computed)).toBe(true);
+  });
+
+  it("with -0 means 0, because a form and JSON.stringify cannot tell them apart", () => {
+    const { record } = readRecord(TEXT.replace('"x0": 5', '"x0": -0').replace("42", "-0"), KERNELS);
+    expect([Object.is(record.config.x0, 0), Object.is(record.seed, 0)]).toEqual([true, true]);
   });
 
   it("keeps the label of whoever made it", () => {

@@ -206,7 +206,7 @@ function exactly<K extends string>(
   return value as Record<K, unknown>;
 }
 
-/** An object of numbers, short texts, booleans and null, with harmless names. */
+/** An object of numbers, short texts, booleans and null, with harmless names. -0 becomes 0. */
 function flat(value: unknown, path: string): Flat {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new RecordError(path, "must be an object");
@@ -222,7 +222,7 @@ function flat(value: unknown, path: string): Flat {
       if (!Number.isFinite(v)) throw new RecordError(at, "must be a finite number");
     } else if (v !== null && typeof v !== "boolean") throw new RecordError(at, "has a wrong type");
   }
-  return Object.fromEntries(entries) as Flat;
+  return Object.fromEntries(entries.map(([key, v]) => [key, v === 0 ? 0 : v])) as Flat;
 }
 
 function pattern(value: unknown, path: string, shape: RegExp): string {
@@ -242,7 +242,7 @@ function whole(value: unknown, path: string, min: number, max: number): number {
   if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
     throw new RecordError(path, `must be a whole number from ${min} to ${max}`);
   }
-  return value as number;
+  return (value as number) + 0; // JSON can hold -0, and -0 + 0 is 0
 }
 
 function utf8Length(source: string): number {

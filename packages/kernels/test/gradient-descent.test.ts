@@ -128,6 +128,67 @@ describe("1000 generated runs", () => {
   });
 });
 
+describe("the words for what was seen", () => {
+  const end = (config: GradientDescentConfig) => {
+    let last: GradientDescentState | undefined;
+    for (const state of run(config)) last = state;
+    const state = last as GradientDescentState;
+    const { behaviour, hidden, gradient } = kernel.summary(
+      state,
+      config,
+      state.step < config.steps,
+    );
+    return { state, behaviour, hidden, gradient };
+  };
+
+  it("say that steps shrink only if 3,000 more steps do not enlarge them again", () => {
+    const rng = new Rng(20261216);
+    const between = (a: number, b: number) => a + (b - a) * rng.uniform();
+    const count: Record<string, number> = {};
+    for (let i = 0; i < 2000; i++) {
+      const surface = SURFACES[i % 4] as Surface;
+      const wide = i % 8 < 4 ? 10 : 2;
+      const x0 = between(-wide, wide);
+      // Often almost on the axis, where a growing part is hidden for longest.
+      const y0 = i % 3 ? between(-wide, wide) : 10 ** between(-9, 0);
+      const config = { surface, x0, y0, lr: between(0.001, 0.1), steps: 1 + (i % 500) };
+      const { state, behaviour, gradient } = end(config);
+      count[`${behaviour}`] = (count[`${behaviour}`] ?? 0) + 1;
+      if (!`${behaviour}`.includes("shrinks")) continue;
+      let { x, y } = state;
+      for (let n = 0; n < 3000; n++) {
+        const { gx, gy } = evaluate(surface, x, y);
+        // 20% more is allowed: along the bent valley the steps do not shrink evenly.
+        if (!(Math.hypot(gx, gy) <= 1.2 * (gradient as number))) {
+          expect.fail(`${JSON.stringify(config)} grows again ${n} steps later`);
+        }
+        x -= config.lr * gx;
+        y -= config.lr * gy;
+      }
+    }
+    for (const word of ["shrinks", "oscillates-shrinks", "cycles", "grows", "undecided"]) {
+      expect(count[word], word).toBeGreaterThan(5);
+    }
+  });
+
+  it("explain steps that are small but will not stay small", () => {
+    const hidden = { behaviour: "undecided", hidden: "part-does-not-shrink" };
+    const saddle = { surface: "saddle", x0: 5, y0: 0.001, lr: 0.07, steps: 50 } as const;
+    expect(end(saddle)).toMatchObject(hidden);
+    expect(end({ ...saddle, steps: 150 })).toMatchObject({ behaviour: "grows", hidden: null });
+    expect(end({ ...saddle, y0: 0 })).toMatchObject({ behaviour: "shrinks", hidden: null });
+    const valley = { surface: "valley", x0: 1.05, y0: 1.05, lr: 0.041, steps: 100 } as const;
+    expect(end(valley)).toMatchObject(hidden);
+    expect(end({ ...valley, steps: 50 })).toMatchObject({ behaviour: "undecided", hidden: null });
+  });
+
+  it("do not call changes too small to see a swing", () => {
+    // Just above 1/25 each step multiplies y by -0.0000025: after two steps it is below 1e-11.
+    const config = { surface: "quadratic", x0: 5, y0: 1, lr: 0.0400001, steps: 500 } as const;
+    expect(end(config).behaviour).toBe("shrinks");
+  });
+});
+
 describe("stationary points", () => {
   it.each([
     ["quadratic", 0, 0, "minimum"],

@@ -22,13 +22,14 @@ export const ENGLISH = {
   rule: "Update rule",
 
   prediction: "Prediction",
-  ask: "What will happen with these settings?",
+  ask: "What will these steps show?",
   behaviours: {
-    converges: "It settles smoothly",
-    "oscillates-converges": "It swings from side to side and settles",
-    diverges: "It moves away",
+    shrinks: "The steps get smaller, without swinging",
+    "oscillates-shrinks": "It swings from side to side, and the steps get smaller",
+    cycles: "It keeps swinging by the same amount",
+    grows: "The steps get larger",
     stationary: "It does not move",
-    undecided: "None of these can be seen in these steps",
+    undecided: "None of these is clear from these steps",
   } satisfies Record<Behaviour, string>,
   confidence: "Confidence, from 1 (a guess) to 5 (certain)",
   record: "Record prediction",
@@ -67,7 +68,8 @@ export const ENGLISH = {
     "step-limit": "The limit of steps was reached. The result is partial.",
     "time-limit": "The limit of computing time was reached. The result is partial.",
     "worker-start": "The computation could not be started in this browser.",
-    "worker-lost": "The computation did not answer and was restarted. Reset to run again.",
+    "worker-lost":
+      "The computation did not answer and was replaced. The values in the charts and the table stay, but you cannot go back to another step, because the history of the run is lost. Press Reset to start again.",
   } as Partial<Record<ErrorCode, string>>,
   otherError: "The computation failed.",
 
@@ -84,16 +86,24 @@ export const ENGLISH = {
     gy: "Slope in y",
     gradient: "Length of the gradient",
     update: "Length of the last move",
+    step: "Step",
+    firstLoss: "Loss at the start",
+    behaviour: "Behaviour",
+    near: "Near",
+    hidden: "Hidden part",
   } as Record<string, string>,
   undefined: "not defined",
   table: "Values of every step",
-  summary: (step: number, loss: string, gradient: string, behaviour: string | null) =>
-    `After ${step} steps the loss is ${loss} and the gradient has length ${gradient}.${behaviour ? ` ${behaviour}.` : ""}`,
+  start: (loss: string, gradient: string) =>
+    `At the start the loss is ${loss} and the gradient has length ${gradient}.`,
+  summary: (step: number, from: string, loss: string, gradient: string, behaviour: string) =>
+    `In ${step} steps the loss went from ${from} to ${loss}. The gradient now has length ${gradient}. ${behaviour}.`,
   near: {
-    minimum: "The path is near a minimum.",
-    saddle: "The path is near a saddle point, not a minimum.",
-    unclear: "The second derivatives do not say what kind of point this is.",
+    minimum: "The last point is within 0.1 of a minimum.",
+    saddle: "The last point is within 0.1 of a saddle point, which is not a minimum.",
   } as Record<string, string>,
+  hidden:
+    "The steps became small, but one part of the movement does not shrink with this learning rate. Try more steps.",
   compare: (right: boolean) => (right ? "Your prediction agrees." : "Your prediction differs."),
   computed: (id: string, version: string) =>
     `Computed in this browser by ${id}, version ${version}.`,
@@ -104,6 +114,7 @@ export const ENGLISH = {
   importFailed: (field: string) => `The file was not imported. Invalid: ${field}.`,
   readOnly: (reason: string) => `The file can only be read: ${reason}.`,
   imported: "Imported values. They are not verified until you run the experiment here.",
+  importedHidden: "Record your own prediction to see the imported values.",
   confirmed: "The run in this browser gives the imported result.",
   notConfirmed: "The run in this browser gives another result than the file.",
 };

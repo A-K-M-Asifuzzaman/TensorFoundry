@@ -31,19 +31,25 @@ export type GradientDescentConfig = {
 export const RANGES = { start: [-10, 10], lr: [0.001, 0.1], steps: [1, 500] } as const;
 
 /**
- * - `stationary`: the gradient at the start is exactly zero, so nothing moves.
- * - `diverges`: a value stopped being finite, or the gradient is larger than at the start while
- *   the loss rose; on the saddle, whose loss has no lower bound, a larger gradient is enough.
- * - `oscillates-converges`, `converges`: the gradient fell to a tenth or less of its first length,
- *   with or without oscillation. This describes the steps that ran; it does not prove a limit.
- * - `undecided`: none of these.
+ * What was seen in the steps that ran. None of these words says what later steps would do, and none
+ * says that the path has reached a minimum.
  *
- * Oscillation means that one coordinate of the gradient changed its sign in three steps in a row.
+ * - `stationary`: the gradient at the start is exactly zero, so nothing moves.
+ * - `cycles`: in each of the last ten steps, one coordinate of the gradient changed its sign and
+ *   kept its size. The path jumps between two places, or one part of it does.
+ * - `grows`: a value stopped being finite, or the gradient is larger than at the start while
+ *   the loss rose; on the saddle, whose loss has no lower bound, a larger gradient is enough. The
+ *   path need not run away: in the valley it can also stay near the minimum and jump around it.
+ * - `shrinks`, `oscillates-shrinks`: the gradient, and with it each move, fell to a tenth or less of
+ *   its first length, and no part of it is kept or enlarged by steps of this size (see `holds`).
+ *   With oscillation, one coordinate changed its sign in three steps in a row.
+ * - `undecided`: none of these. The steps that ran are not enough to say more.
  */
 export const BEHAVIOURS = [
-  "converges",
-  "oscillates-converges",
-  "diverges",
+  "shrinks",
+  "oscillates-shrinks",
+  "cycles",
+  "grows",
   "stationary",
   "undecided",
 ] as const;
@@ -65,6 +71,9 @@ export type GradientDescentState = {
   readonly turnsX: number;
   readonly turnsY: number;
   readonly mostTurns: number;
+  /** Sign changes in a row that kept the size. */
+  readonly keptX: number;
+  readonly keptY: number;
 };
 
 type Point = { readonly loss: number; readonly gx: number; readonly gy: number };
@@ -110,6 +119,28 @@ export function classify(surface: Surface, x: number, y: number): "minimum" | "s
   return determinant > 0 && a > 0 ? "minimum" : "unclear";
 }
 
+/** Where the gradient is exactly zero. */
+const STATIONARY = {
+  quadratic: [[0, 0]],
+  valley: [[1, 1]],
+  saddle: [[0, 0]],
+  "two-minima": [
+    [-1, 0],
+    [0, 0],
+    [1, 0],
+  ],
+} as const satisfies Record<Surface, readonly (readonly [number, number])[]>;
+/** Distance up to which a path counts as near such a point. Starts range from -10 to 10. */
+export const NEAR = 0.1;
+
+/** The closest point where the gradient is zero. */
+function target(surface: Surface, x: number, y: number) {
+  const away = ([a, b]: readonly [number, number]) => length(x - a, y - b);
+  const points: readonly (readonly [number, number])[] = STATIONARY[surface];
+  const point = points.reduce((best, next) => (away(next) < away(best) ? next : best));
+  return { point, distance: away(point) };
+}
+
 /** Length of a vector without overflow in the squares. Math.hypot may differ between engines. */
 function length(a: number, b: number): number {
   const largest = Math.max(Math.abs(a), Math.abs(b));
@@ -119,12 +150,62 @@ function length(a: number, b: number): number {
   return largest * Math.sqrt(p * p + q * q);
 }
 
-const turned = (before: number, now: number, turns: number) =>
-  (before > 0 && now < 0) || (before < 0 && now > 0) ? turns + 1 : 0;
+/** Smaller parts of a gradient cannot be seen or are rounding errors, so their signs are ignored. */
+const noise = (firstGradient: number) => 1e-9 * firstGradient + 1e-12;
+/** Relative difference up to which two sizes count as equal. 500 steps then change it by 0.05%. */
+const SAME = 1e-6;
+const CYCLE = 10;
+
+function turns(before: number, now: number, floor: number): boolean {
+  return Math.min(Math.abs(before), Math.abs(now)) > floor && before > 0 !== now > 0;
+}
+
+const keeps = (before: number, now: number) =>
+  Math.abs(Math.abs(now) - Math.abs(before)) <= SAME * Math.abs(before);
+
+/**
+ * Whether steps of this size keep or enlarge a part of the gradient instead of shrinking it. Near a
+ * point the surface is close to a parabola with the curvatures k1 and k2 along two directions, and a
+ * step multiplies the part of the gradient along each by 1 - lr k. The part shrinks only if that is
+ * between -1 and 1. A step above 2/k makes it grow, and so does a negative k, as on a saddle. Either
+ * can stay hidden for many steps while the other part is larger.
+ *
+ * The curvatures are taken at the last point and at the stationary point that is closest to it: in
+ * the valley they grow on the way to the minimum, so a step can be short enough here and too long
+ * there.
+ */
+function holds(
+  { x, y, gx, gy, firstGradient }: GradientDescentState,
+  { surface, lr }: GradientDescentConfig,
+): boolean {
+  const { point } = target(surface, x, y);
+  return [[x, y] as const, point].some((at) => {
+    const [a, b, c] = curvature(surface, ...at);
+    // Eigenvalues and one eigenvector (u, v) of the matrix [a b; b c].
+    const half = (a - c) / 2;
+    const root = length(half, b);
+    const middle = (a + c) / 2;
+    const [u, v] = half >= 0 ? [half + root, b] : [b, root - half];
+    const size = length(u, v) || 1;
+    const parts: [curvature: number, part: number][] =
+      b === 0
+        ? [
+            [a, gx],
+            [c, gy],
+          ]
+        : [
+            [middle + root, (gx * u + gy * v) / size],
+            [middle - root, (gy * u - gx * v) / size],
+          ];
+    return parts.some(
+      ([k, part]) => Math.abs(part) > noise(firstGradient) && Math.abs(1 - lr * k) >= 1,
+    );
+  });
+}
 
 export const gradientDescent: Kernel<GradientDescentConfig, GradientDescentState> = {
   id: "PL-04",
-  version: "1.0.0",
+  version: "1.1.0",
 
   parseConfig(value) {
     const c = fields(value, ["surface", "x0", "y0", "lr", "steps"]);
@@ -151,6 +232,8 @@ export const gradientDescent: Kernel<GradientDescentConfig, GradientDescentState
       turnsX: 0,
       turnsY: 0,
       mostTurns: 0,
+      keptX: 0,
+      keptY: 0,
     };
   },
 
@@ -158,8 +241,9 @@ export const gradientDescent: Kernel<GradientDescentConfig, GradientDescentState
     const x = state.x - lr * state.gx;
     const y = state.y - lr * state.gy;
     const next = evaluate(surface, x, y);
-    const turnsX = turned(state.gx, next.gx, state.turnsX);
-    const turnsY = turned(state.gy, next.gy, state.turnsY);
+    const floor = noise(state.firstGradient);
+    const turnsX = turns(state.gx, next.gx, floor) ? state.turnsX + 1 : 0;
+    const turnsY = turns(state.gy, next.gy, floor) ? state.turnsY + 1 : 0;
     const step = state.step + 1;
     return {
       state: {
@@ -173,6 +257,8 @@ export const gradientDescent: Kernel<GradientDescentConfig, GradientDescentState
         turnsX,
         turnsY,
         mostTurns: Math.max(state.mostTurns, turnsX, turnsY),
+        keptX: turnsX && keeps(state.gx, next.gx) ? state.keptX + 1 : 0,
+        keptY: turnsY && keeps(state.gy, next.gy) ? state.keptY + 1 : 0,
       },
       events: [
         { term: "gradient", line: "gradient", values: { gx: state.gx, gy: state.gy } },
@@ -195,35 +281,43 @@ export const gradientDescent: Kernel<GradientDescentConfig, GradientDescentState
     };
   },
 
-  summary(state, { surface }, failed) {
-    const { step, x, y, loss } = state;
-    const gradient = length(state.gx, state.gy);
-    const behaviour = describe(state, surface, gradient, failed);
-    const settled = behaviour !== "diverges" && behaviour !== "undecided";
+  summary(state, config, failed) {
+    const { step, x, y, loss, firstLoss } = state;
+    const { point, distance } = target(config.surface, x, y);
+    const behaviour = describe(state, config, failed);
     return {
       step,
       x,
       y,
+      firstLoss,
       loss,
-      gradient,
+      gradient: length(state.gx, state.gy),
       behaviour,
-      // Kind of the stationary point that the run is close to after its last step.
-      near: settled ? classify(surface, x, y) : null,
+      // The steps became small, but not for good: see `holds`.
+      hidden: behaviour === "undecided" && isSmall(state) ? "part-does-not-shrink" : null,
+      // Kind of the stationary point that the last point is close to, whatever the path did.
+      near: distance <= NEAR ? classify(config.surface, ...point) : null,
     };
   },
 };
 
+const isSmall = ({ gx, gy, firstGradient }: GradientDescentState) =>
+  length(gx, gy) <= firstGradient / 10;
+
 function describe(
-  { loss, firstLoss, firstGradient, mostTurns }: GradientDescentState,
-  surface: Surface,
-  gradient: number,
+  state: GradientDescentState,
+  config: GradientDescentConfig,
   failed: boolean,
 ): Behaviour {
-  if (failed) return "diverges";
+  const { loss, firstLoss, firstGradient, mostTurns, keptX, keptY } = state;
+  const gradient = length(state.gx, state.gy);
+  if (failed) return "grows";
   if (firstGradient === 0) return "stationary";
-  if (gradient > firstGradient && (loss > firstLoss || surface === "saddle")) return "diverges";
-  if (gradient <= firstGradient / 10) {
-    return mostTurns >= 3 ? "oscillates-converges" : "converges";
+  if (Math.max(keptX, keptY) >= CYCLE) return "cycles";
+  const grew = gradient > firstGradient * (1 + SAME);
+  if (grew && (loss > firstLoss || config.surface === "saddle")) return "grows";
+  if (isSmall(state) && !holds(state, config)) {
+    return mostTurns >= 3 ? "oscillates-shrinks" : "shrinks";
   }
   return "undecided";
 }

@@ -99,6 +99,10 @@ export const format = (value: number | string | null | undefined, text: LabText)
     : value.toExponential(4);
 };
 
+/** A text by a name that may come from a file. Inherited names such as "constructor" have none. */
+const own = (texts: Readonly<Record<string, string>>, name: string): string | undefined =>
+  Object.hasOwn(texts, name) ? texts[name] : undefined;
+
 export type LabProps = {
   createWorker: () => WorkerLike;
   text?: LabText;
@@ -334,7 +338,14 @@ export function GradientDescentLab({
           />
         </p>
         {importError !== null && <p role="alert">{text.importFailed(importError)}</p>}
-        {imported && <ImportedResult {...imported} view={view} text={text} />}
+        {imported && (
+          <ImportedResult
+            {...imported}
+            view={view}
+            text={text}
+            hide={imported.found.kernel !== null && locked}
+          />
+        )}
       </fieldset>
     </article>
   );
@@ -380,7 +391,7 @@ function PredictionForm(props: {
       {recorded ? (
         <p>
           {text.recorded(
-            text.behaviours[recorded.value as Behaviour] ?? recorded.value,
+            own(text.behaviours, recorded.value) ?? recorded.value,
             recorded.confidence,
           )}
         </p>
@@ -456,19 +467,22 @@ function Result(props: {
 
   const behaviour = summary?.behaviour as Behaviour | undefined;
   const near = typeof summary?.near === "string" ? text.near[summary.near] : undefined;
+  const hidden = summary?.hidden ? text.hidden : undefined;
   const finished =
     step === furthest && (status === "completed" || status === "failed") && behaviour;
   const guess = hypothesisKey === null ? null : predictionFor(gate, hypothesisKey);
   const sentence =
-    !busy && summary && behaviour
-      ? text.summary(
-          step,
-          format(summary.loss, text),
-          format(summary.gradient, text),
-          // At step 0 this could give away the answer to the prediction.
-          step > 0 ? text.behaviours[behaviour] : null,
-        )
-      : "";
+    busy || !summary || !behaviour
+      ? ""
+      : step === 0 // Nothing about the behaviour: it could give away the answer to the prediction.
+        ? text.start(format(summary.loss, text), format(summary.gradient, text))
+        : text.summary(
+            step,
+            format(summary.firstLoss, text),
+            format(summary.loss, text),
+            format(summary.gradient, text),
+            text.behaviours[behaviour],
+          );
   return (
     <section aria-labelledby={`${id}result`}>
       <h3 id={`${id}result`}>{text.result}</h3>
@@ -483,7 +497,7 @@ function Result(props: {
       )}
       {/* Only a run at rest is announced, so a screen reader is not flooded while it computes. */}
       <p aria-live="polite">
-        {sentence} {finished && near}{" "}
+        {sentence} {finished && hidden} {finished && near}{" "}
         {finished && guess && !gate.exploring && text.compare(guess.value === behaviour)}
       </p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem" }}>
@@ -540,6 +554,8 @@ function ImportedResult(props: {
   after: number;
   view: SessionView;
   text: LabText;
+  /** The values would answer a prediction that the learner has not made yet. */
+  hide: boolean;
 }) {
   const { text, view } = props;
   const { record, reason } = props.found;
@@ -564,13 +580,17 @@ function ImportedResult(props: {
             : text.notConfirmed
           : text.imported}
       </p>
-      <ul>
-        {Object.entries(summary).map(([name, value]) => (
-          <li key={name}>
-            {text.metrics[name] ?? name}: {format(value, text)}
-          </li>
-        ))}
-      </ul>
+      {props.hide ? (
+        <p>{text.importedHidden}</p>
+      ) : (
+        <ul>
+          {Object.entries(summary).map(([name, value]) => (
+            <li key={name}>
+              {own(text.metrics, name) ?? name}: {format(value, text)}
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

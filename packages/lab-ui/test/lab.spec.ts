@@ -21,7 +21,10 @@ async function open(page: Page, address = "/") {
   return problems;
 }
 
-async function predict(page: Page, what = "It swings from side to side and settles") {
+async function predict(
+  page: Page,
+  what = "It swings from side to side, and the steps get smaller",
+) {
   await page.getByRole("radio", { name: what }).check();
   await button(page, "Record prediction").click();
   await expect(page.getByText(`Recorded: ${what}. Confidence 3.`)).toBeVisible();
@@ -43,13 +46,14 @@ test("a prediction, a run and its result, with real numbers", async ({ page }) =
   await predict(page);
   await button(page, "Run").click();
   await shows(page, "Completed");
-  await shows(page, "Computed in this browser by PL-04, version 1.0.0.");
+  await shows(page, "Computed in this browser by PL-04, version 1.1.0.");
   await expect(metric(page, "x")).toHaveText("1.171194");
   await expect(metric(page, "y")).toHaveText("0.003171");
   await expect(metric(page, "Loss")).toHaveText("0.685974");
-  await shows(page, "After 20 steps the loss is 0.685974");
+  await shows(page, "In 20 steps the loss went from 25 to 0.685974");
   await shows(page, "Your prediction agrees.");
-  await shows(page, "The path is near a minimum.");
+  // x is still 1.17, and a small slope alone does not make that a minimum.
+  await expect(result(page)).not.toContainText("of a minimum");
 
   // The table and both pictures show every step of the kernel.
   await page.getByText("Values of every step").click();
@@ -149,7 +153,7 @@ test("asks for a prediction once for each hypothesis", async ({ page }) => {
 test("explains divergence, and does not call a saddle a minimum", async ({ page }) => {
   await open(page);
   await set(page, { Surface: "Two minima", "Start x": "10", "Learning rate": "0.1", Steps: "500" });
-  await predict(page, "It moves away");
+  await predict(page, "The steps get larger");
   await button(page, "Run").click();
   await shows(page, "Stopped by an error");
   await expect(result(page).getByRole("alert")).toContainText("too large for a float64");
@@ -162,7 +166,60 @@ test("explains divergence, and does not call a saddle a minimum", async ({ page 
   await expect(result(page)).not.toContainText("It does not move"); // not before the prediction
   await predict(page, "It does not move");
   await button(page, "Run").click();
-  await shows(page, "near a saddle point, not a minimum");
+  await shows(page, "within 0.1 of a saddle point, which is not a minimum");
+});
+
+test("says when small steps will not stay small, only after the run", async ({ page }) => {
+  await open(page);
+  const hidden = "one part of the movement does not shrink";
+  await set(page, { Surface: "Saddle", "Start y": "0.001", Steps: "50" });
+  await shows(page, "At the start the loss is 12.");
+  await expect(result(page)).not.toContainText(hidden);
+  await predict(page, "None of these is clear from these steps");
+  await button(page, "Run").click();
+  await shows(page, hidden);
+  await shows(page, "Your prediction agrees.");
+  await set(page, { Steps: "150" });
+  await button(page, "Run").click();
+  await shows(page, "The steps get larger");
+  await expect(result(page)).not.toContainText(hidden);
+});
+
+test("an imported file does not answer a prediction that is still open", async ({ page }) => {
+  await open(page);
+  await predict(page);
+  await button(page, "Run").click();
+  await shows(page, "Completed");
+  const download = page.waitForEvent("download");
+  await button(page, "Export this experiment").click();
+  const text = await readFile(await (await download).path(), "utf8");
+  const record = JSON.parse(text);
+  const choose = (content: string) =>
+    page.getByLabel("Import an experiment").setInputFiles({
+      name: "a.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(content),
+    });
+  const files = page.getByRole("group", { name: "Files" });
+
+  await page.reload();
+  await shows(page, "Ready");
+  await choose(JSON.stringify({ ...record, prediction: null, mode: "exploration" }));
+  await expect(files).toContainText("Record your own prediction to see the imported values.");
+  await expect(files).not.toContainText("oscillates-shrinks");
+  await predict(page);
+  await expect(files).toContainText("Behaviour: oscillates-shrinks");
+
+  // The name of an inherited property is shown as it is, not as a piece of JavaScript.
+  await page.reload();
+  await shows(page, "Ready");
+  await choose(
+    JSON.stringify({ ...record, prediction: { ...record.prediction, value: "constructor" } }),
+  );
+  await expect(page.getByText("Recorded: constructor. Confidence 3.")).toBeVisible();
+
+  await choose(text.replace('"seed": 42', '"seed": 42, "seed": 43'));
+  await expect(page.getByText("The file was not imported. Invalid: seed.")).toBeVisible();
 });
 
 test("refuses invalid numbers, keeps nothing that does not belong to them", async ({ page }) => {
@@ -194,7 +251,7 @@ test("exports a record, and an import is verified by a new run", async ({ page }
     lab: "PL-04",
     seed: 42,
     config: { surface: "quadratic", x0: 5, y0: 1, lr: 0.07, steps: 20 },
-    prediction: { value: "oscillates-converges", confidence: 3 },
+    prediction: { value: "oscillates-shrinks", confidence: 3 },
     mode: "prediction",
     result: { label: "computed", end: "completed", steps: 20 },
   });
@@ -234,7 +291,7 @@ test("exports a record, and an import is verified by a new run", async ({ page }
   await expect(page.getByText("The file was not imported. Invalid: config.lr.")).toBeVisible();
   await expect(page.getByLabel("Learning rate")).toHaveValue("0.07"); // the work stays
 
-  await choose(text.replace('"kernelVersion": "1.0.0"', '"kernelVersion": "9.0.0"'));
+  await choose(text.replace('"kernelVersion": "1.1.0"', '"kernelVersion": "9.0.0"'));
   await expect(page.getByText("The file can only be read: version 9.0.0")).toBeVisible();
 
   await choose("[".repeat(2_000_000));
@@ -265,14 +322,16 @@ test("every control works with the keyboard alone", async ({ page, browserName }
   await type("Learning rate", "0.1");
   await type("Steps", "400");
   await type("Seed", "1");
-  await go(page.getByLabel("It settles smoothly"));
+  await go(page.getByLabel("The steps get smaller, without swinging"));
   await page.keyboard.press("Space");
-  await expect(page.getByLabel("It settles smoothly")).toBeChecked();
+  await expect(page.getByLabel("The steps get smaller, without swinging")).toBeChecked();
   await go(page.getByLabel("Confidence"));
   await page.keyboard.type("5");
   await go(button(page, "Record prediction"));
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Recorded: It settles smoothly. Confidence 5.")).toBeVisible();
+  await expect(
+    page.getByText("Recorded: The steps get smaller, without swinging. Confidence 5."),
+  ).toBeVisible();
 
   await page.getByLabel("Surface").focus();
   await go(button(page, "Run"));

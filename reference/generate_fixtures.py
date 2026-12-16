@@ -18,29 +18,39 @@ FOLDER = Path(__file__).parent / "fixtures"
 SEED = 20261215
 NOTE = "precomputed by: uv run --locked python reference/generate_fixtures.py"
 
-# name, surface, x0, y0, lr, steps, expected behaviour, kind of point that the run ends near.
-# The expectations are written by hand from theory. They are not read from either program.
+# name, surface, x0, y0, lr, steps, expected behaviour, kind of point within 0.1 of the last point.
+# The expectations are written by hand from theory. They are not read from either program, and
+# tests/test_gradient_descent.py checks each one against the exact run and what follows it.
 CASES = [
-    ("reference of document 09", "quadratic", 5, 1, 0.07, 20, "oscillates-converges", "minimum"),
-    ("oscillates and settles", "quadratic", 5, 1, 0.07, 100, "oscillates-converges", "minimum"),
-    ("smooth", "quadratic", 5, 1, 0.03, 200, "converges", "minimum"),
+    ("reference of document 09", "quadratic", 5, 1, 0.07, 20, "oscillates-shrinks", None),
+    ("the same, longer", "quadratic", 5, 1, 0.07, 100, "oscillates-shrinks", "minimum"),
+    ("smooth", "quadratic", 5, 1, 0.03, 200, "shrinks", "minimum"),
     ("just below 2/L", "quadratic", 0, 1, 0.0799, 500, "undecided", None),
-    ("exactly 2/L", "quadratic", 0, 1, 0.08, 500, "undecided", None),
-    ("just above 2/L", "quadratic", 0, 1, 0.0801, 500, "diverges", None),
-    ("far above 2/L", "quadratic", 5, 1, 0.1, 500, "diverges", None),
+    ("exactly 2/L", "quadratic", 0, 1, 0.08, 500, "cycles", None),
+    ("exactly 2/L, hidden by a larger x", "quadratic", 10, 0.02, 0.08, 40, "cycles", None),
+    ("exactly 2/L, but nothing in y", "quadratic", 10, 0, 0.08, 60, "shrinks", "minimum"),
+    ("just above 2/L", "quadratic", 0, 1, 0.0801, 500, "grows", None),
+    ("above 2/L, hidden by a larger x", "quadratic", 10, 0.002, 0.081, 40, "undecided", None),
+    ("far above 2/L", "quadratic", 5, 1, 0.1, 500, "grows", None),
     ("starts at the minimum", "quadratic", 0, 0, 0.07, 50, "stationary", "minimum"),
-    ("smallest step", "quadratic", 10, 10, 0.001, 500, "converges", "minimum"),
-    ("valley, settles", "valley", -0.5, 0.5, 0.03, 500, "converges", "minimum"),
+    ("smallest step, still far away", "quadratic", 10, 10, 0.001, 500, "shrinks", None),
+    ("valley, below 2/L", "valley", -0.5, 0.5, 0.03, 500, "shrinks", "minimum"),
     ("valley, starts at the minimum", "valley", 1, 1, 0.03, 50, "stationary", "minimum"),
-    ("valley, overflows", "valley", 10, -10, 0.1, 500, "diverges", None),
+    ("valley, just below 2/L", "valley", 1.05, 1.05, 0.039, 150, "oscillates-shrinks", "minimum"),
+    ("valley, above 2/L, early", "valley", 1.05, 1.05, 0.041, 100, "undecided", "minimum"),
+    ("valley, above 2/L, later", "valley", 1.05, 1.05, 0.041, 150, "undecided", "minimum"),
+    ("valley, overflows", "valley", 10, -10, 0.1, 500, "grows", None),
     ("saddle, starts exactly on it", "saddle", 0, 0, 0.1, 50, "stationary", "saddle"),
-    ("saddle, slides into it", "saddle", 1, 0, 0.1, 200, "converges", "saddle"),
-    ("saddle, leaves it", "saddle", 1, 0.001, 0.1, 200, "diverges", None),
-    ("two minima, right", "two-minima", 2, 1, 0.1, 300, "converges", "minimum"),
-    ("two minima, left", "two-minima", -2, 1, 0.1, 300, "converges", "minimum"),
+    ("saddle, slides into it", "saddle", 1, 0, 0.1, 200, "shrinks", "saddle"),
+    ("saddle, leaves it", "saddle", 1, 0.001, 0.1, 200, "grows", None),
+    ("saddle, before it leaves", "saddle", 5, 0.001, 0.07, 50, "undecided", None),
+    ("two minima, right", "two-minima", 2, 1, 0.1, 300, "shrinks", "minimum"),
+    ("two minima, left", "two-minima", -2, 1, 0.1, 300, "shrinks", "minimum"),
     ("two minima, starts on the saddle", "two-minima", 0, 0, 0.1, 50, "stationary", "saddle"),
-    ("two minima, ridge leads to saddle", "two-minima", 0, 2, 0.1, 300, "converges", "saddle"),
-    ("two minima, overflows", "two-minima", 10, 1, 0.1, 500, "diverges", None),
+    ("two minima, ridge leads to saddle", "two-minima", 0, 2, 0.1, 300, "shrinks", "saddle"),
+    ("two minima, before it leaves", "two-minima", 0.001, 5, 0.1, 45, "undecided", "saddle"),
+    ("two minima, after it left", "two-minima", 0.001, 5, 0.1, 300, "shrinks", "minimum"),
+    ("two minima, overflows", "two-minima", 10, 1, 0.1, 500, "grows", None),
 ]
 
 
