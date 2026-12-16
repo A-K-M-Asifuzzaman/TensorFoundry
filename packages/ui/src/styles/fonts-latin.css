@@ -2,7 +2,9 @@
 
 @font-face {
   font-family: "Anek Latin Fallback";
-  src: local("Helvetica Neue"), local("Arial");
+  src:
+    local("Helvetica Neue"), local("Arial"), local("Liberation Sans"), local("Roboto"),
+    local("DejaVu Sans"), local("FreeSans");
   ascent-override: 96%;
   descent-override: 26%;
   line-gap-override: 0%;
@@ -11,7 +13,9 @@
 
 @font-face {
   font-family: "Noto Serif Fallback";
-  src: local("Georgia"), local("Times New Roman");
+  src:
+    local("Georgia"), local("Times New Roman"), local("Liberation Serif"), local("Noto Serif"),
+    local("DejaVu Serif"), local("FreeSerif");
   ascent-override: 102%;
   descent-override: 28%;
   line-gap-override: 0%;
@@ -20,7 +24,9 @@
 
 @font-face {
   font-family: "JetBrains Mono Fallback";
-  src: local("Menlo"), local("Consolas"), local("Courier New");
+  src:
+    local("Menlo"), local("Consolas"), local("Courier New"), local("Liberation Mono"),
+    local("DejaVu Sans Mono"), local("FreeMono");
   ascent-override: 98%;
   descent-override: 26%;
   line-gap-override: 0%;
