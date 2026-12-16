@@ -8,18 +8,27 @@
   ascent-override: 96%;
   descent-override: 26%;
   line-gap-override: 0%;
-  size-adjust: 97%;
+  size-adjust: 93%;
 }
 
 @font-face {
   font-family: "Noto Serif Fallback";
-  src:
-    local("Georgia"), local("Times New Roman"), local("Liberation Serif"), local("Noto Serif"),
-    local("DejaVu Serif"), local("FreeSerif");
-  ascent-override: 102%;
+  src: local("Georgia");
+  ascent-override: 100%;
   descent-override: 28%;
   line-gap-override: 0%;
-  size-adjust: 103%;
+  size-adjust: 107%;
+}
+
+/* Metric-matched fallback for Linux/Times-metric serifs (~18% narrower than Noto Serif) */
+@font-face {
+  font-family: "Noto Serif Linux Fallback";
+  src:
+    local("Liberation Serif"), local("Times New Roman"), local("DejaVu Serif"), local("FreeSerif");
+  ascent-override: 92%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  size-adjust: 118%;
 }
 
 @font-face {
@@ -30,7 +39,7 @@
   ascent-override: 98%;
   descent-override: 26%;
   line-gap-override: 0%;
-  size-adjust: 99%;
+  size-adjust: 100%;
 }
 
 @font-face {

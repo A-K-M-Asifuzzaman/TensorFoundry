@@ -47,10 +47,10 @@
 | Route | HTML (gzip) | CSS (gzip) | JS (gzip, QR-04 `<= 300,000 B`) | Requested Font Bytes (Owner Budget) | Measured Desktop / Mobile `360 × 800` Delayed-Font CLS (`<= 0.10`) |
 | --- | --- | --- | --- | --- | --- |
 | `/` (status) | 758 B | 0 B | **0 B** | **0 B** (`0 B`) | `0.0000` / `0.0000` |
-| `/en/workspace/` | 6,976 B | 6,336 B | **101,680 B** (33.9%) | **76,196 B** (`<= 120,000 B`; **0 B** Bengali) | `0.0314` / **`0.0028`** |
-| `/bn/workspace/` | 7,996 B | 6,336 B | **101,680 B** (33.9%) | **226,132 B** (`<= 250,000 B`) | `0.0155` / **`0.0002`** (down from `0.2248`) |
-| `/en/design-system/` | 11,011 B | 6,336 B | **101,680 B** (33.9%) | **454,392 B** (`<= 460,000 B`) | `0.0164` / **`0.0134`** |
-| `/bn/design-system/` | 11,990 B | 6,336 B | **101,680 B** (33.9%) | **454,392 B** (`<= 460,000 B`) | `0.0344` / **`0.0154`** |
+| `/en/workspace/` | 6,974 B | 6,353 B | **101,680 B** (33.9%) | **76,196 B** (`<= 120,000 B`; **0 B** Bengali) | `0.0314` / **`0.0028`** |
+| `/bn/workspace/` | 7,996 B | 6,353 B | **101,680 B** (33.9%) | **226,132 B** (`<= 250,000 B`) | `0.0155` / **`0.0002`** (down from `0.2248`) |
+| `/en/design-system/` | 11,011 B | 6,353 B | **101,680 B** (33.9%) | **454,392 B** (`<= 460,000 B`) | `0.0164` / **`0.0134`** |
+| `/bn/design-system/` | 11,990 B | 6,353 B | **101,680 B** (33.9%) | **454,392 B** (`<= 460,000 B`) | `0.0344` / **`0.0154`** |
 
 Bangla long-reading lesson cold-load font budget (`<= 400,000 B`; note loading UI + reading + mono subsets together totals `417,696 B`) is carried into **P04** as a mandatory planning and measurement gate when the first complete Bangla lesson route is built.
 
