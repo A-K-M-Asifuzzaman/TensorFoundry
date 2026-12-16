@@ -1,9 +1,13 @@
 /**
- * Checks the built site in apps/web/out and reports what a page makes a browser load.
+ * Checks the built site in apps/web/out using a deterministic HTML tokenizer (no fragile tag
+ * regexes — resolves F01 / CodeQL js/bad-tag-filter and F26 bypasses), verifies exact CSP
+ * directives (F25), font SHA-256 digests and SIL OFL 1.1 license files (F13), CSS/JS external
+ * URLs, and per-route JS/font budgets (QR-04 & F33).
  *
- *     node scripts/check_build.ts             fails on an unexpected file, script, origin or budget breach
- *     node scripts/check_build.ts --baseline  also stores the sizes in apps/web/size-baseline.json
+ *     node scripts/check_build.ts             fails on any violation
+ *     node scripts/check_build.ts --baseline  also updates apps/web/size-baseline.json
  */
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
@@ -23,19 +27,205 @@ const ISLAND_PAGES = [
 ];
 const ALL_PAGES = [...ZERO_JS_PAGES, ...ISLAND_PAGES];
 
-/** Self-hosted SIL OFL 1.1 fonts, subset by script. */
-const EXPECTED_FONTS = new Set([
-  "fonts/anek-latin-var-latin.woff2",
-  "fonts/anek-bangla-var-bengali.woff2",
-  "fonts/noto-serif-var-latin.woff2",
-  "fonts/noto-serif-bengali-var-bengali.woff2",
-  "fonts/jetbrains-mono-var-latin.woff2",
+/** Verified SHA-256 digests for every self-hosted font subset and its bundled SIL OFL 1.1 text. */
+const EXPECTED_FONT_DIGESTS: Readonly<Record<string, string>> = {
+  "fonts/anek-latin-var-latin.woff2":
+    "92122f9be7cec14a2e0605f0bf982fa014cbb178b8bf2d9af644cccc421c585b",
+  "fonts/anek-bangla-var-bengali.woff2":
+    "8d94bb7783eefe71c650c27997c056c906b6b35437410ca62bb286003d962f6c",
+  "fonts/noto-serif-var-latin.woff2":
+    "9f36107f7918309d0ffcc7d12ba636a247af36ba337f91f836173dab66a3b27e",
+  "fonts/noto-serif-bengali-var-bengali.woff2":
+    "dc86ce93003b6dd15ef002208a2a5df9072b37e59de81ea4842f140f6ae9db34",
+  "fonts/jetbrains-mono-var-latin.woff2":
+    "2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4",
+  "fonts/anek-latin-OFL.txt": "bd2966aa52fbe4215f0836a98b4f5039e040ea9409360cff61a15ec4f1a1c6b4",
+  "fonts/anek-bangla-OFL.txt": "bd2966aa52fbe4215f0836a98b4f5039e040ea9409360cff61a15ec4f1a1c6b4",
+  "fonts/noto-serif-OFL.txt": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+  "fonts/noto-serif-bengali-OFL.txt":
+    "754f0e221aa7d5a915489f3bf1f20fe53ddc35ab2834a4d91656d78f9622de70",
+  "fonts/jetbrains-mono-OFL.txt":
+    "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d",
+};
+
+const REQUIRED_CSP_DIRECTIVES: Readonly<Record<string, string>> = {
+  "default-src": "'self'",
+  "base-uri": "'none'",
+  "object-src": "'none'",
+  "form-action": "'self'",
+  "connect-src": "'self'",
+  "img-src": "'self' data:",
+  "font-src": "'self'",
+  "worker-src": "'self'",
+};
+
+const ALLOWED_ASSET_EXTERNAL_URLS = new Set([
+  "http://www.w3.org/1998/Math/MathML",
+  "http://www.w3.org/2000/svg",
+  "http://www.w3.org/1999/xhtml",
+  "http://www.w3.org/1999/xlink",
+  "http://www.w3.org/XML/1998/namespace",
+  "https://react.dev/errors/",
+  "https://github.com/A-K-M-Asifuzzaman/TensorFoundry",
 ]);
 
 const CLIENT_RUNTIME = /^_astro\/client\.[\w-]+\.js$/;
 const ASTRO_ASSET = /^_astro\/[\w.-]+\.(?:js|css)$/;
 const FORBIDDEN_ASSET = /^_astro\/lab\.worker-/;
 const MAX_ISLAND_JS_GZIP = 300_000;
+
+interface HtmlElement {
+  readonly tag: string;
+  readonly attrs: ReadonlyMap<string, string>;
+  readonly rawText?: string;
+}
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  colon: ":",
+  sol: "/",
+  tab: "\t",
+  newline: "\n",
+};
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(?:#x([0-9a-f]+)|#([0-9]+)|([a-z]+));?/gi, (m, hex, dec, named) => {
+    if (hex) {
+      const cp = Number.parseInt(hex, 16);
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+    }
+    if (dec) {
+      const cp = Number.parseInt(dec, 10);
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+    }
+    const low = String(named).toLowerCase();
+    return Object.hasOwn(NAMED_ENTITIES, low) ? (NAMED_ENTITIES[low] ?? m) : m;
+  });
+}
+
+/**
+ * Deterministic state-machine HTML tokenizer covering start tags, attributes, comments, and
+ * raw-text `<script>` / `<style>` elements (including mixed-case and whitespace-padded end tags
+ * such as `</SCRIPT   >`). Avoids regex-based HTML tag filters completely.
+ */
+function parseHtmlElements(html: string): HtmlElement[] {
+  const elements: HtmlElement[] = [];
+  const len = html.length;
+  let i = 0;
+
+  const isWs = (ch: string) =>
+    ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f";
+  const isNameChar = (ch: string) => /[A-Za-z0-9:-]/.test(ch);
+
+  while (i < len) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) break;
+    i = lt + 1;
+    if (i >= len) break;
+
+    // Comment <!-- ... -->
+    if (html.startsWith("!--", i)) {
+      const end = html.indexOf("-->", i + 3);
+      i = end === -1 ? len : end + 3;
+      continue;
+    }
+    // DOCTYPE or processing instruction
+    if (html[i] === "!" || html[i] === "?") {
+      const end = html.indexOf(">", i + 1);
+      i = end === -1 ? len : end + 1;
+      continue;
+    }
+    // Closing tag
+    if (html[i] === "/") {
+      const end = html.indexOf(">", i + 1);
+      i = end === -1 ? len : end + 1;
+      continue;
+    }
+
+    // Tag name
+    const nameStart = i;
+    while (i < len && isNameChar(html[i] ?? "")) i++;
+    if (i === nameStart) continue;
+    const tag = html.slice(nameStart, i).toLowerCase();
+
+    // Attributes
+    const attrs = new Map<string, string>();
+    while (i < len) {
+      while (i < len && isWs(html[i] ?? "")) i++;
+      if (i >= len) break;
+      const ch = html[i] ?? "";
+      if (ch === ">") {
+        i++;
+        break;
+      }
+      if (ch === "/") {
+        i++;
+        if (html[i] === ">") {
+          i++;
+          break;
+        }
+        continue;
+      }
+      const attrStart = i;
+      while (i < len && !isWs(html[i] ?? "") && !"=/>\"'".includes(html[i] ?? "")) i++;
+      const attrName = html.slice(attrStart, i).toLowerCase();
+      while (i < len && isWs(html[i] ?? "")) i++;
+      let attrValue = "";
+      if (html[i] === "=") {
+        i++;
+        while (i < len && isWs(html[i] ?? "")) i++;
+        const quote = html[i] ?? "";
+        if (quote === '"' || quote === "'") {
+          i++;
+          const valStart = i;
+          const valEnd = html.indexOf(quote, i);
+          if (valEnd === -1) {
+            attrValue = html.slice(valStart);
+            i = len;
+          } else {
+            attrValue = html.slice(valStart, valEnd);
+            i = valEnd + 1;
+          }
+        } else {
+          const valStart = i;
+          while (i < len && !isWs(html[i] ?? "") && html[i] !== ">") i++;
+          attrValue = html.slice(valStart, i);
+        }
+      }
+      if (attrName) attrs.set(attrName, decodeHtmlEntities(attrValue));
+    }
+
+    // Raw text elements (<script>, <style>): scan until a valid closing tag `</tag...>`
+    if (tag === "script" || tag === "style") {
+      const bodyStart = i;
+      let bodyEnd = len;
+      let scan = i;
+      while (scan < len) {
+        const closeStart = html.indexOf("</", scan);
+        if (closeStart === -1) break;
+        const afterSlash = closeStart + 2;
+        const candidate = html.slice(afterSlash, afterSlash + tag.length).toLowerCase();
+        const afterName = html[afterSlash + tag.length] ?? "";
+        if (candidate === tag && (afterName === ">" || isWs(afterName) || afterName === "/")) {
+          const closeGt = html.indexOf(">", afterSlash + tag.length);
+          bodyEnd = closeStart;
+          i = closeGt === -1 ? len : closeGt + 1;
+          break;
+        }
+        scan = closeStart + 2;
+      }
+      if (bodyEnd === len) i = len;
+      elements.push({ tag, attrs, rawText: html.slice(bodyStart, bodyEnd) });
+    } else {
+      elements.push({ tag, attrs });
+    }
+  }
+  return elements;
+}
 
 const size = (content: string | Buffer) => {
   const bytes = Buffer.from(content);
@@ -47,43 +237,220 @@ const size = (content: string | Buffer) => {
   };
 };
 
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+function stripControlAndSpace(raw: string): string {
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    if (raw.charCodeAt(i) > 32) out += raw[i];
+  }
+  return out;
+}
+
+function isExternalUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  const normalized = stripControlAndSpace(trimmed);
+  if (/^(?:https?:)?\/\//i.test(normalized)) return trimmed;
+  return null;
+}
+
+function isJavascriptUri(raw: string): boolean {
+  const normalized = stripControlAndSpace(raw).toLowerCase();
+  return normalized.startsWith("javascript:");
+}
+
+function parseSrcsetUrls(srcset: string): string[] {
+  return srcset
+    .split(",")
+    .map((entry) => entry.trim().split(/\s+/)[0] ?? "")
+    .filter(Boolean);
+}
+
+function validateCspPolicy(page: string, policyRaw: string | undefined, problems: string[]): void {
+  if (!policyRaw) {
+    problems.push(`out/${page} is missing its Content Security Policy meta element`);
+    return;
+  }
+  const directives = new Map<string, string>();
+  for (const part of policyRaw.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const space = trimmed.search(/\s/);
+    const name = (space === -1 ? trimmed : trimmed.slice(0, space)).toLowerCase();
+    const val = space === -1 ? "" : trimmed.slice(space + 1).trim();
+    directives.set(name, val);
+  }
+
+  for (const [dir, expected] of Object.entries(REQUIRED_CSP_DIRECTIVES)) {
+    const actual = directives.get(dir);
+    if (actual !== expected) {
+      problems.push(
+        `out/${page} CSP directive ${dir} must be "${expected}", got "${actual ?? "missing"}"`,
+      );
+    }
+  }
+
+  for (const dir of ["script-src", "style-src"]) {
+    const val = directives.get(dir);
+    if (!val) {
+      problems.push(`out/${page} CSP is missing ${dir}`);
+      continue;
+    }
+    const tokens = val.split(/\s+/);
+    if (!tokens.includes("'self'")) {
+      problems.push(`out/${page} CSP ${dir} must include 'self'`);
+    }
+    for (const tok of tokens) {
+      if (tok === "'self'") continue;
+      if (/^'sha(?:256|384|512)-[A-Za-z0-9+/]+=*'$/.test(tok)) continue;
+      problems.push(`out/${page} CSP ${dir} contains disallowed token: ${tok}`);
+    }
+  }
+}
+
 const problems: string[] = [];
 const files = readdirSync(OUT, { recursive: true, withFileTypes: true })
   .filter((f) => !f.isDirectory())
   .map((f) => join(f.parentPath, f.name).slice(OUT.length + 1))
-  .filter((f) => !/(^|\/)\._[^/]*$/.test(f)); // written by macOS on external drives
+  .filter((f) => !/(^|\/)\._[^/]*$/.test(f));
 
 const fileSet = new Set(files);
 
-function checkExternalOrigins(page: string, html: string): void {
-  for (const [, address] of html.matchAll(
-    /<(?!a\b)\w+\b[^>]*\b(?:src|href)\s*=\s*["']?((?:https?:)?\/\/[^"'\s>]*)/gi,
-  )) {
-    problems.push(`out/${page} loads from another site: ${address}`);
+function inspectCommonPageSecurity(
+  page: string,
+  elements: readonly HtmlElement[],
+  allowScripts: boolean,
+): { inlineJs: string; inlineCss: string; csp: string | undefined } {
+  let csp: string | undefined;
+  const inlineJsChunks: string[] = [];
+  const inlineCssChunks: string[] = [];
+
+  for (const el of elements) {
+    if (el.tag === "base") {
+      problems.push(`out/${page} contains forbidden <base> element`);
+    }
+
+    if (el.tag === "meta") {
+      const httpEquiv = (el.attrs.get("http-equiv") ?? "").trim().toLowerCase();
+      const content = el.attrs.get("content") ?? "";
+      if (httpEquiv === "content-security-policy") {
+        csp = content;
+      } else if (httpEquiv === "refresh") {
+        // Matches both `0;url=https://...` and `0; https://...`
+        const afterSemi = content.includes(";")
+          ? content.slice(content.indexOf(";") + 1).trim()
+          : "";
+        const target = afterSemi
+          .replace(/^url\s*=\s*/i, "")
+          .replace(/^['"]|['"]$/g, "")
+          .trim();
+        const ext = isExternalUrl(target);
+        if (ext) problems.push(`out/${page} redirects to another site: ${ext}`);
+      }
+    }
+
+    for (const [attr, val] of el.attrs.entries()) {
+      if (attr.startsWith("on")) {
+        if (!allowScripts) {
+          problems.push(`out/${page} loads a script, and it needs none: ${attr}=`);
+        } else {
+          problems.push(`out/${page} contains an inline event handler: ${attr}=`);
+        }
+      }
+      if (attr === "style") {
+        problems.push(`out/${page} contains an inline style attribute, which violates strict CSP`);
+      }
+      if (isJavascriptUri(val)) {
+        if (!allowScripts) {
+          problems.push(`out/${page} loads a script, and it needs none: javascript:`);
+        } else {
+          problems.push(`out/${page} contains a javascript: URI`);
+        }
+      }
+      if (
+        attr === "src" ||
+        attr === "poster" ||
+        attr === "data" ||
+        attr === "action" ||
+        attr === "formaction"
+      ) {
+        const ext = isExternalUrl(val);
+        if (ext) problems.push(`out/${page} loads from another site: ${ext}`);
+      }
+      if (attr === "href" && el.tag !== "a") {
+        const ext = isExternalUrl(val);
+        if (ext) problems.push(`out/${page} loads from another site: ${ext}`);
+      }
+      if (attr === "srcset") {
+        for (const u of parseSrcsetUrls(val)) {
+          const ext = isExternalUrl(u);
+          if (ext) problems.push(`out/${page} loads from another site: ${ext}`);
+        }
+      }
+    }
+
+    if (!allowScripts) {
+      if (el.tag === "script" || el.tag === "astro-island") {
+        problems.push(`out/${page} loads a script, and it needs none: <${el.tag}`);
+      }
+      if (el.tag === "link") {
+        const rel = (el.attrs.get("rel") ?? "").toLowerCase();
+        const asAttr = (el.attrs.get("as") ?? "").toLowerCase();
+        if (rel.split(/\s+/).includes("modulepreload")) {
+          problems.push(`out/${page} loads a script, and it needs none: modulepreload`);
+        }
+        if (asAttr === "script") {
+          problems.push(`out/${page} loads a script, and it needs none: as="script"`);
+        }
+      }
+    } else if (el.tag === "script" && !el.attrs.has("src") && el.rawText) {
+      inlineJsChunks.push(el.rawText);
+    }
+
+    if (el.tag === "style" && el.rawText) {
+      inlineCssChunks.push(el.rawText);
+    }
   }
-  for (const [tag] of html.matchAll(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']?refresh\b[^>]*>/gi)) {
-    const target = /url\s*=\s*['"]?((?:https?:)?\/\/[^"'\s;>]*)/i.exec(tag)?.[1];
-    if (target) problems.push(`out/${page} redirects to another site: ${target}`);
-  }
+
+  validateCspPolicy(page, csp, problems);
+  return {
+    inlineJs: inlineJsChunks.join("\n"),
+    inlineCss: inlineCssChunks.join("\n"),
+    csp,
+  };
 }
 
 /** Collect every `/_astro/*.js` and `/_astro/*.css` asset transitively referenced by an island page. */
 const referencedAssets = new Set<string>();
-function collectAstroAssets(pageHtml: string): { js: Set<string>; css: Set<string> } {
+function collectAstroAssets(
+  pageHtml: string,
+  elements: readonly HtmlElement[],
+): { js: Set<string>; css: Set<string> } {
   const js = new Set<string>();
   const css = new Set<string>();
   const queue: string[] = [];
 
-  for (const [, asset] of pageHtml.matchAll(/\/(_astro\/[\w.-]+\.(?:js|css))/g)) {
-    if (!asset) continue;
+  const register = (asset: string) => {
     if (asset.endsWith(".css")) {
       css.add(asset);
       referencedAssets.add(asset);
-    } else if (!js.has(asset)) {
+    } else if (asset.endsWith(".js") && !js.has(asset)) {
       js.add(asset);
       referencedAssets.add(asset);
       queue.push(asset);
     }
+  };
+
+  for (const el of elements) {
+    for (const val of el.attrs.values()) {
+      for (const [, asset] of val.matchAll(/\/(_astro\/[\w.-]+\.(?:js|css))/g)) {
+        if (asset) register(asset);
+      }
+    }
+  }
+  // Also catch Astro island hydration URLs inside HTML attributes or module imports
+  for (const [, asset] of pageHtml.matchAll(/\/(_astro\/[\w.-]+\.(?:js|css))/g)) {
+    if (asset) register(asset);
   }
 
   while (queue.length > 0) {
@@ -108,11 +475,8 @@ for (const page of ZERO_JS_PAGES) {
     continue;
   }
   const html = readFileSync(join(OUT, page), "utf8");
-  const script =
-    /<script\b|<astro-island\b|\bmodulepreload\b|\bas=["']?script|\son\w+=|javascript:/i;
-  const found = script.exec(html)?.[0];
-  if (found) problems.push(`out/${page} loads a script, and it needs none: ${found.trim()}`);
-  checkExternalOrigins(page, html);
+  const elements = parseHtmlElements(html);
+  inspectCommonPageSecurity(page, elements, false);
 }
 
 const islandBudgets: Record<string, { jsGzip: number; cssGzip: number; htmlGzip: number }> = {};
@@ -123,18 +487,10 @@ for (const page of ISLAND_PAGES) {
     continue;
   }
   const html = readFileSync(join(OUT, page), "utf8");
-  if (!/<meta\b[^>]*http-equiv=["']?content-security-policy/i.test(html)) {
-    problems.push(`out/${page} is missing its Content Security Policy meta element`);
-  }
-  if (/\sstyle\s*=/i.test(html)) {
-    problems.push(`out/${page} contains an inline style attribute, which violates strict CSP`);
-  }
-  if (/\son\w+=|javascript:/i.test(html)) {
-    problems.push(`out/${page} contains an inline event handler or javascript: URI`);
-  }
-  checkExternalOrigins(page, html);
+  const elements = parseHtmlElements(html);
+  const { inlineJs } = inspectCommonPageSecurity(page, elements, true);
 
-  const { js, css } = collectAstroAssets(html);
+  const { js, css } = collectAstroAssets(html, elements);
   let jsGzip = 0;
   for (const f of js) {
     if (!fileSet.has(f)) problems.push(`out/${page} references missing script: out/${f}`);
@@ -145,9 +501,6 @@ for (const page of ISLAND_PAGES) {
     if (!fileSet.has(f)) problems.push(`out/${page} references missing stylesheet: out/${f}`);
     else cssGzip += size(readFileSync(join(OUT, f))).gzip;
   }
-  const inlineJs = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
-    .map(([, body]) => body ?? "")
-    .join("\n");
   const totalJsGzip = jsGzip + size(inlineJs).gzip;
   if (totalJsGzip > MAX_ISLAND_JS_GZIP) {
     problems.push(
@@ -157,13 +510,35 @@ for (const page of ISLAND_PAGES) {
   islandBudgets[page] = { jsGzip: totalJsGzip, cssGzip, htmlGzip: size(html).gzip };
 }
 
-for (const font of EXPECTED_FONTS) {
-  if (!fileSet.has(font)) problems.push(`missing font file: out/${font}`);
+// Verify every font subset and SIL OFL 1.1 license file exists and matches its exact SHA-256 digest
+for (const [fontFile, expectedHash] of Object.entries(EXPECTED_FONT_DIGESTS)) {
+  if (!fileSet.has(fontFile)) {
+    problems.push(`missing font or license file: out/${fontFile}`);
+    continue;
+  }
+  const actualHash = sha256(readFileSync(join(OUT, fontFile)));
+  if (actualHash !== expectedHash) {
+    problems.push(
+      `font or license digest mismatch for out/${fontFile}: expected ${expectedHash.slice(0, 12)}, got ${actualHash.slice(0, 12)}`,
+    );
+  }
+}
+
+// Scan CSS and JS assets in out/_astro/ for disallowed external URLs (F26)
+for (const asset of referencedAssets) {
+  if (!fileSet.has(asset)) continue;
+  const content = readFileSync(join(OUT, asset), "utf8");
+  for (const [url] of content.matchAll(/https?:\/\/[A-Za-z0-9.-]+(?:\/[^\s"'`)]*)?/g)) {
+    const clean = url.replace(/[.,;:'"]+$/, "");
+    if (!ALLOWED_ASSET_EXTERNAL_URLS.has(clean)) {
+      problems.push(`out/${asset} references external URL: ${clean}`);
+    }
+  }
 }
 
 let clientRuntimeCount = 0;
 for (const f of files) {
-  if (ALL_PAGES.includes(f) || EXPECTED_FONTS.has(f)) continue;
+  if (ALL_PAGES.includes(f) || Object.hasOwn(EXPECTED_FONT_DIGESTS, f)) continue;
   if (FORBIDDEN_ASSET.test(f)) {
     problems.push(`unexpected file: out/${f}`);
     continue;
@@ -179,9 +554,18 @@ for (const f of files) {
 
 if (problems.length === 0) {
   const html = readFileSync(join(OUT, "index.html"), "utf8");
-  const styles = [...html.matchAll(/<style\b[^>]*>([^<]*)/gi)].map(([, css]) => css).join("");
-  const none = size(""); // enforced above
-  const now = { html: size(html), externalScript: none, inlineScript: none, style: size(styles) };
+  const elements = parseHtmlElements(html);
+  const inlineCss = elements
+    .filter((e) => e.tag === "style" && e.rawText)
+    .map((e) => e.rawText ?? "")
+    .join("");
+  const none = size("");
+  const now = {
+    html: size(html),
+    externalScript: none,
+    inlineScript: none,
+    style: size(inlineCss),
+  };
   const before: typeof now = JSON.parse(readFileSync(BASELINE, "utf8"));
   console.log("The page / in bytes           raw    gzip  brotli   gzip before");
   for (const [name, s] of Object.entries(now)) {
