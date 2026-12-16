@@ -254,9 +254,14 @@ function isExternalUrl(raw: string): string | null {
   return null;
 }
 
-function isJavascriptUri(raw: string): boolean {
+const UNSAFE_URI_SCHEMES = ["javascript:", "vbscript:", "data:"] as const;
+
+function unsafeUriScheme(raw: string): string | null {
   const normalized = stripControlAndSpace(raw).toLowerCase();
-  return normalized.startsWith("javascript:");
+  for (const scheme of UNSAFE_URI_SCHEMES) {
+    if (normalized.startsWith(scheme)) return scheme;
+  }
+  return null;
 }
 
 function parseSrcsetUrls(srcset: string): string[] {
@@ -360,11 +365,12 @@ function inspectCommonPageSecurity(
       if (attr === "style") {
         problems.push(`out/${page} contains an inline style attribute, which violates strict CSP`);
       }
-      if (isJavascriptUri(val)) {
+      const badScheme = unsafeUriScheme(val);
+      if (badScheme) {
         if (!allowScripts) {
-          problems.push(`out/${page} loads a script, and it needs none: javascript:`);
+          problems.push(`out/${page} loads a script, and it needs none: ${badScheme}`);
         } else {
-          problems.push(`out/${page} contains a javascript: URI`);
+          problems.push(`out/${page} contains a disallowed URI scheme: ${badScheme}`);
         }
       }
       if (
