@@ -1,6 +1,6 @@
 /**
  * A page for tests and for trying the laboratory by hand: `pnpm --filter @tensorfoundry/lab-ui dev`.
- * It is not part of the site. `?slow` makes every step take 2 ms.
+ * It is not part of the site. `?slow` makes every step take 5 ms.
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

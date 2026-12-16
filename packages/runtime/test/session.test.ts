@@ -70,6 +70,8 @@ const KERNELS = [walk, faulty, gradientDescent] as unknown as Kernel[];
 const W = walk as unknown as Kernel;
 const F = faulty as unknown as Kernel;
 const WALK = { points: 20, noise: 0.5, steps: 300 };
+/** No machine finishes a run under these limits before the test has acted. */
+const ENDLESS: Limits = { ...LIMITS, steps: 1_000_000 };
 const open: Session[] = [];
 afterEach(() => {
   for (const session of open.splice(0)) session.dispose();
@@ -174,8 +176,8 @@ describe("a session", () => {
   });
 
   it("pauses between two steps, resumes, and reports progress while running", async () => {
-    const { s } = session();
-    s.init(F, { steps: 3000, work: 20_000 }, 1);
+    const { s } = session(() => wire(ENDLESS));
+    s.init(F, { work: 20_000 }, 1);
     await rest(s);
     s.run();
     await until(s, () => s.view.status === "running" && s.view.furthest > 0);
@@ -183,7 +185,6 @@ describe("a session", () => {
     const paused = await until(s, () => s.view.status === "paused");
     expect(paused.state?.step).toBe(paused.step);
     expect(paused.rows.length).toBe(2 * (paused.furthest + 1));
-    expect(paused.step).toBeLessThan(3000);
     await new Promise((r) => setTimeout(r, 50));
     expect(s.view.step).toBe(paused.step);
     s.run();
@@ -220,8 +221,8 @@ describe("a session", () => {
   });
 
   it("sends at most one unacknowledged update, and at most 30 a second", async () => {
-    const { s, wires } = session();
-    s.init(F, { steps: 100_000, work: 20_000 }, 1);
+    const { s, wires } = session(() => wire(ENDLESS));
+    s.init(F, { work: 20_000 }, 1);
     await rest(s);
     const w = wires[0] as Wire;
     let updates = 0;
@@ -247,10 +248,10 @@ describe("a session", () => {
 
   it("draws once for many changes in one frame", async () => {
     const frames: (() => void)[] = [];
-    const { s } = session(undefined, { nextFrame: (draw) => frames.push(draw) });
+    const { s } = session(() => wire(ENDLESS), { nextFrame: (draw) => frames.push(draw) });
     let drawn = 0;
     s.subscribe(() => drawn++);
-    s.init(F, { steps: 100_000, work: 20_000 }, 1);
+    s.init(F, { work: 20_000 }, 1);
     await new Promise((r) => setTimeout(r, 50));
     expect(frames.length).toBe(1);
     expect(s.view.status).toBe("idle"); // nothing changes between two frames

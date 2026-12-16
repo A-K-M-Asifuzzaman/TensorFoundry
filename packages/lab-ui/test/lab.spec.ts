@@ -99,7 +99,7 @@ test("steps, seeks, resets and runs again to the same result", async ({ page }) 
   await expect(page.getByText("Recorded:")).toBeVisible(); // the prediction stays
 });
 
-test("pauses, resumes and cancels a run that takes a second", async ({ page }) => {
+test("pauses, resumes and cancels a run that takes seconds", async ({ page }) => {
   await open(page, "/?slow");
   await set(page, { Steps: "500" });
   await predict(page);
