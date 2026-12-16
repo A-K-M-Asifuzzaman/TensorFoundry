@@ -6,7 +6,7 @@ TensorFoundry is a greenfield, web-first interactive AI engineering education pr
 
 ## Project status
 
-**P00, the research and specification, and P01, the engineering foundation, are accepted.** P02, the numerical runtime, is built and waits for its independent review.
+**P00, the research and specification, and P01, the engineering foundation, are accepted.** P02, the numerical runtime, is built, reviewed and corrected, and waits for a second review of the corrections.
 
 What exists today: one static status page; an engine that runs, replays and records experiments in the browser; one algorithm on it, gradient descent, with a plain test page; and the checks that guard them. The site has no laboratories, lessons, accounts or mentor yet, and no learning outcome has been measured.
 

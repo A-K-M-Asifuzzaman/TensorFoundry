@@ -1,10 +1,12 @@
 # P02 acceptance record
 
-**Phase:** numerical kernel and experiment runtime. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, not started. **Approver:** repository owner. **Pull request:** [#6](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6).
+**Phase:** numerical kernel and experiment runtime. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, [accept with conditions](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6#issuecomment-7758946975); the second review has not started. **Approver:** repository owner. **Pull request:** [#6](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6).
 
-**State: built, waiting for the independent review. Not accepted.** The author's checks pass. Two things are the owner's to decide: acceptance, after the review, and [Next.js or Astro](../benchmarks/P02-FRAMEWORK-COMPARISON.md), before P03.
+**State: reviewed and corrected, waiting for the targeted second review. Not accepted.** The audit P02-R01 found 2 major and 4 minor defects and 1 note. [P02-C01](P02-C01-REMEDIATION.md) says what was corrected and what is still open.
 
-The evidence was produced on commit `33b24cc`. Later commits on the branch change documents only; their CI result is in the pull request.
+**Two decisions of the owner** become final with the acceptance: Astro with React as the framework, moved in a [phase of its own](../planning/19-IMPLEMENTATION-ROADMAP.md#framework-migration); and the trial of the kernel guide by a person as a condition of P06 instead of P02.
+
+This page is the record that was audited, with the evidence of commit `33b24cc`. Corrected since then: the acceptance list, the known limitations, and notes marked **P02-C01**. The current counts, times and checks are in [P02-C01](P02-C01-REMEDIATION.md#checks), on commit `87abd78`.
 
 ## Acceptance list
 
@@ -12,7 +14,7 @@ From the [roadmap](../planning/19-IMPLEMENTATION-ROADMAP.md#p02-numerical-kernel
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
-| Run, pause, step, seek, cancel, export and import work in a test page | Met | 11 page tests in each of three engines, also with the keyboard alone |
+| Run, pause, step, seek, cancel, export and import work in a test page | Met | 13 page tests in each of three engines, also with the keyboard alone |
 | The restore test passes, and fails without the generator's state | Met | [Below](#replay) |
 | PL-04 passes all references | Met | [Below](#pl-04) |
 | Replay is exact on one build, and in tolerance across three engines | Met | [Below](#replay) |
@@ -21,9 +23,9 @@ From the [roadmap](../planning/19-IMPLEMENTATION-ROADMAP.md#p02-numerical-kernel
 | No main-thread task over 50 ms | Met in Chromium | 0 such tasks. Firefox and WebKit do not report tasks; their longest pause between page timers was 4.0 ms |
 | Trace within 32 MB | Met | At most 24.3 MB in the largest run. Stored values only; [see the limits](#known-limitations) |
 | Guide to writing a kernel; ADR-0004 updated | Met | [Guide](../kernel-development.md), [ADR-0004](../adr/0004-deterministic-experiments.md) |
-| A second person can add a kernel using only the guide | **Not shown** | Nobody has tried. The reviewer is asked to |
+| A second person can add a kernel using only the guide | **Not met as written** | An AI agent did it in the audit, without a change in the core of the runtime. No person has tried. [Proposed for P06](P02-C01-REMEDIATION.md#f07-what-still-needs-people) |
 | The same laboratory page measured in Next.js and Astro | Met | [Comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md) |
-| Gemini review and owner approval | **Open** | |
+| Gemini review and owner approval | **Open** | First review: accept with conditions. Second review and approval: not yet |
 
 ## Findings of the P01 audit
 
@@ -59,6 +61,8 @@ Public contracts, each with a version: the kernel interface, the messages betwee
 | 80 gradients against exact values, and against central differences | Central differences agree within 1e-6 |
 | 1,000 generated runs | The kernel's statements about the behaviour agree with the computed path |
 
+**P02-C01:** the audit showed that these statements claimed too much: three runs were called converging and were not. Version 1.1.0 describes only what was observed, and is tested by [continuing the runs](P02-C01-REMEDIATION.md#f03-what-the-laboratory-says).
+
 The tolerance is `1e-10 · |reference| + 1e-14 · size`. The first part is the one of document 09. The second is needed near zero, where a relative error means nothing. Tested as well: learning rates at and above 2/L, starts on a saddle and at a minimum, and overflow, which ends the run and keeps the last finite step.
 
 ## Replay
@@ -72,7 +76,7 @@ A small stochastic kernel that exists only for tests uses all three streams and 
 
 ## Cancelling and old answers
 
-Every message carries a run and a request number. Tests with random orders of commands (6 seeds, 400 commands each) and with real workers check that an answer from an old run, an old request or a replaced worker never reaches the page. The self-test removes this check, and the tests notice.
+Every message carries a run and a request number. Tests with random orders of commands (6 seeds, 400 commands each) and with real workers check that an answer from an old run, an old request or a replaced worker never reaches the page. The self-test removes this check, and the tests notice. **P02-C01:** that was true for runs, but not for requests of the same run. Both are planted now.
 
 ## Hostile input
 
@@ -83,6 +87,8 @@ Every message carries a run and a request number. Tests with random orders of co
 | Random messages to the worker | 10,000 | Refused |
 
 Files over 1 MB are refused before they are parsed. Unknown fields are refused. An imported summary is shown as not verified until the run is computed again, and an unknown kernel version can only be read. The fuzz tests use fixed seeds, so a failure can be repeated; they do not search for new cases over time.
+
+**P02-C01:** the audit found that a repeated name was accepted with its last value. It is refused now, and so are names such as `constructor`.
 
 ## Performance
 
@@ -157,6 +163,7 @@ After the correction, 20 repetitions of all page tests passed: 660 of 660.
 
 ## Known limitations
 
+- **No person has added a kernel with the guide.**
 - **No person has used the page with a screen reader.** axe found no violation in three states of the page, and it finds only part of the problems.
 - The 32 MB limit counts stored values. Browsers add memory that a page cannot measure.
 - Bit equality between engines is promised for `+ - * /` and the square root only.

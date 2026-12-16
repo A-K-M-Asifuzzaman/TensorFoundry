@@ -76,12 +76,14 @@ These small tests answer questions that could change the plan. Each has an owner
 
 ## Conditions from the audits
 
-The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01 audit](../phases/P01-R01-INDEPENDENT-AUDIT.md), left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md) and [P02](../phases/P02-C01-REMEDIATION.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
 
 | Phase | Condition |
 | --- | --- |
 | P01, at the latest P02 | The planning validator fails if P03, P05 or P10 no longer comes before P17, and if an identifier has an unexpected form, such as three digits, in any planning document or ADR |
-| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md); the choice is open |
+| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. The owner proposes Astro with React. The choice is final when the owner accepts P02, and it is carried out in [P02-M01](#framework-migration) |
+| P06, before its first laboratory | A person who did not build the runtime adds a kernel using only the [guide](../kernel-development.md), and the result is recorded. In P02 only an AI agent did this ([audit P02-R01](../phases/P02-C01-REMEDIATION.md#register), F07) |
+| Before any public release | A person uses a laboratory with a screen reader, and the result is recorded. Automated checks and AI agents do not replace this |
 | P07 | **PL-16, outliers.** A score above 30 is not proof of separation. On x=[0,1,2,3,4,100], y=[0,0,1,0,1,1] a finite answer exists, although scores reach 106. Report "probably separated except for ties" only if Newton's method ends without its *coefficients* settling, by a singular matrix or after 50 steps. Do not use a small gradient as the sign of convergence: on separated data the gradient also goes to zero |
 | P07 | **PL-22, fixture.** Fold accuracy is too coarse to find a wrong penalty: C = 1, 2 and 10 give the same five accuracies on seed 0. The fixture test also compares the F statistics within 1e-10, and the weights and probabilities of every fold within 1e-6. The text separates the standard error of a share, √(p(1−p)/M), from that of a mean over seeds |
 | P09 | The runner page terminates the worker after any single message above a fixed size, 64 KB as the starting value, in addition to the limits for each second. The abuse tests include one very large message |
@@ -101,6 +103,20 @@ The first audit suggested these. They are recorded, not promised: addresses that
 | After P10 | Do guests finish lessons? | Improve lessons before building accounts |
 | After P14 | Does the mentor pass? | Run the pilot without it |
 | After P17 | Are all pilot conditions met? | Do not recruit |
+
+## Framework migration
+
+P02-M01 is a separate phase between P02 and P03. **Status:** not started. It starts only after the owner accepts P02, and P03 starts only after P02-M01 is accepted. Claude builds it, Gemini reviews it.
+
+| Part | Content |
+| --- | --- |
+| Goal | Move only `apps/web` from Next.js to static Astro with React islands, in its own pull request |
+| Decision | A new ADR supersedes ADR-0001 when the migration is accepted. Until then ADR-0001 is in force, and it stays readable after that |
+| Required correction, audit finding P02-F05 | The Astro build imports `cookie` from a folder above the repository if one exists there, and then fails. A test places a decoy package above the repository and builds there |
+| Also adapted | The check of the exported files, the size baseline, and addresses that end with a slash |
+| Not included | Lessons, design, laboratories, and any change of `packages/kernels` or `packages/runtime` |
+| Evidence | The [comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md), its raw results and its scripts are named in the new ADR before the benchmark folder is deleted |
+| Done when | Every CI job and the self-test pass, and the page works the same in three browsers |
 
 ## Phases
 
@@ -122,7 +138,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 
 ### P02: Numerical kernel and experiment runtime
 
-**Status:** built, waiting for the independent review. Results are in the [P02 record](../phases/P02-ACCEPTANCE.md).
+**Status:** reviewed (audit P02-R01: accept with conditions) and corrected, waiting for the targeted second review. Not accepted. Results are in the [P02 record](../phases/P02-ACCEPTANCE.md) and the [P02-C01 remediation](../phases/P02-C01-REMEDIATION.md).
 
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
 - **Dependencies:** P01
@@ -136,7 +152,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Performance acceptance:** No main-thread task over 50 ms; trace within 32 MB.
 - **Documentation:** Guide to writing a kernel; ADR-0004 updated with browser evidence.
 - **Rollback strategy:** Revert; record schema is versioned from the start.
-- **Definition of done:** A second person can add a kernel using only the guide.
+- **Definition of done:** A second person can add a kernel using only the guide. **Not met as written:** no person has tried. An AI agent that did not write the runtime added a random kernel with its own Python reference, ran it in real workers in three browsers, and changed nothing in the core of the runtime. The owner proposes to accept this as the technical demonstration for P02, and to require the trial by a person before P06 (see [the conditions](#conditions-from-the-audits)). This takes effect when the owner accepts P02.
 
 ### P03: Design system and accessibility foundation
 
