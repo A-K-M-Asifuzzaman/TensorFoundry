@@ -1,10 +1,21 @@
 # P02 acceptance record
 
-**Phase:** numerical kernel and experiment runtime. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, [accept with conditions](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6#issuecomment-7758946975); the second review has not started. **Approver:** repository owner. **Pull request:** [#6](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6).
+**Phase:** numerical kernel and experiment runtime. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, [P02-R01](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6#issuecomment-7758946975), accept with conditions, and [P02-R02](P02-R02-FINAL-INDEPENDENT-AUDIT.md), accept. **Approver:** repository owner. **Pull request:** [#6](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6).
 
-**State: reviewed and corrected, waiting for the targeted second review. Not accepted.** The audit P02-R01 found 2 major and 4 minor defects and 1 note. [P02-C01](P02-C01-REMEDIATION.md) says what was corrected and what is still open.
+**State: accepted on 2026-12-16.** The final independent audit [P02-R02](P02-R02-FINAL-INDEPENDENT-AUDIT.md) of commit `77efa99` gave ACCEPT with no open technical blocker, and the owner approved P02 and its merge into `dev`.
 
-**Two decisions of the owner** become final with the acceptance: Astro with React as the framework, moved in a [phase of its own](../planning/19-IMPLEMENTATION-ROADMAP.md#framework-migration); and the trial of the kernel guide by a person as a condition of P06 instead of P02.
+## Acceptance by the owner
+
+Decided by the repository owner on 2026-12-16:
+
+| Decision | Meaning |
+| --- | --- |
+| P02 is accepted | Findings F01, F02, F03, F04 and F06 are closed. Pull request #6 may be merged into `dev` |
+| Astro with React is the framework after Next.js | It is introduced in the separate phase [P02-M01](../planning/19-IMPLEMENTATION-ROADMAP.md#framework-migration), which must also correct F05. ADR-0001 stays in force until that phase is accepted |
+| **The scope of acceptance is changed** | The roadmap asked that a second person can add a kernel using only the guide. **No person has done this, and the criterion has not passed.** The owner accepts the kernels EX-01 and EX-02, added by an AI agent, as the technical demonstration for P02. The trial by a person must now happen before the first laboratory of P06 |
+| Still required | Measurements on a real phone by the end of P04; a test with a screen reader by a person before any public release |
+
+## About this record
 
 This page is the record that was audited, with the evidence of commit `33b24cc`. Corrected since then: the acceptance list, the known limitations, and notes marked **P02-C01**. The current counts, times and checks are in [P02-C01](P02-C01-REMEDIATION.md#checks), on commit `87abd78`.
 
@@ -23,9 +34,9 @@ From the [roadmap](../planning/19-IMPLEMENTATION-ROADMAP.md#p02-numerical-kernel
 | No main-thread task over 50 ms | Met in Chromium | 0 such tasks. Firefox and WebKit do not report tasks; their longest pause between page timers was 4.0 ms |
 | Trace within 32 MB | Met | At most 24.3 MB in the largest run. Stored values only; [see the limits](#known-limitations) |
 | Guide to writing a kernel; ADR-0004 updated | Met | [Guide](../kernel-development.md), [ADR-0004](../adr/0004-deterministic-experiments.md) |
-| A second person can add a kernel using only the guide | **Not met as written** | An AI agent did it in the audit, without a change in the core of the runtime. No person has tried. [Proposed for P06](P02-C01-REMEDIATION.md#f07-what-still-needs-people) |
+| A second person can add a kernel using only the guide | **Not met as written; moved to P06 by the owner** | An AI agent did it in the audit, without a change in the core of the runtime. No person has tried. [Decision](#acceptance-by-the-owner) |
 | The same laboratory page measured in Next.js and Astro | Met | [Comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md) |
-| Gemini review and owner approval | **Open** | First review: accept with conditions. Second review and approval: not yet |
+| Gemini review and owner approval | Met | [P02-R02](P02-R02-FINAL-INDEPENDENT-AUDIT.md): ACCEPT; owner's approval of 2026-12-16 |
 
 ## Findings of the P01 audit
 

@@ -76,13 +76,16 @@ These small tests answer questions that could change the plan. Each has an owner
 
 ## Conditions from the audits
 
-The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md) and [P02](../phases/P02-C01-REMEDIATION.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md) and [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
 
 | Phase | Condition |
 | --- | --- |
 | P01, at the latest P02 | The planning validator fails if P03, P05 or P10 no longer comes before P17, and if an identifier has an unexpected form, such as three digits, in any planning document or ADR |
-| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. The owner proposes Astro with React. The choice is final when the owner accepts P02, and it is carried out in [P02-M01](#framework-migration) |
-| P06, before its first laboratory | A person who did not build the runtime adds a kernel using only the [guide](../kernel-development.md), and the result is recorded. In P02 only an AI agent did this ([audit P02-R01](../phases/P02-C01-REMEDIATION.md#register), F07) |
+| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. On 2026-12-16 the owner chose Astro with React. It is carried out in [P02-M01](#framework-migration) |
+| P04 | **PL-04, long run near the limit.** The narrow valley from (1.05, 1.05) with learning rate 0.039 over 500 steps gets a test of its own. It passes if the kernel and a float64 loop in Python agree bit for bit, or within a bound derived for this case. The general tolerance of the fixtures is not changed ([audit P02-R02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md#the-narrow-valley-over-500-steps)) |
+| P04 | A test shows that a failed jump to another step keeps the snapshots, not only the state |
+| P04, at its end | PL-04, PL-06, PL-22 and PL-24 are measured on a real phone |
+| P06, before its first laboratory | A person who did not build the runtime adds a kernel using only the [guide](../kernel-development.md), and the result is recorded. In P02 only an AI agent did this. The owner moved this condition here from P02 on 2026-12-16 ([decision](../phases/P02-ACCEPTANCE.md#acceptance-by-the-owner)) |
 | Before any public release | A person uses a laboratory with a screen reader, and the result is recorded. Automated checks and AI agents do not replace this |
 | P07 | **PL-16, outliers.** A score above 30 is not proof of separation. On x=[0,1,2,3,4,100], y=[0,0,1,0,1,1] a finite answer exists, although scores reach 106. Report "probably separated except for ties" only if Newton's method ends without its *coefficients* settling, by a singular matrix or after 50 steps. Do not use a small gradient as the sign of convergence: on separated data the gradient also goes to zero |
 | P07 | **PL-22, fixture.** Fold accuracy is too coarse to find a wrong penalty: C = 1, 2 and 10 give the same five accuracies on seed 0. The fixture test also compares the F statistics within 1e-10, and the weights and probabilities of every fold within 1e-6. The text separates the standard error of a share, √(p(1−p)/M), from that of a mean over seeds |
@@ -106,7 +109,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 
 ## Framework migration
 
-P02-M01 is a separate phase between P02 and P03. **Status:** not started. It starts only after the owner accepts P02, and P03 starts only after P02-M01 is accepted. Claude builds it, Gemini reviews it.
+P02-M01 is a separate phase between P02 and P03. **Status:** approved by the owner on 2026-12-16, not started. P03 starts only after P02-M01 is accepted. Claude builds it, Gemini reviews it.
 
 | Part | Content |
 | --- | --- |
@@ -138,7 +141,7 @@ P02-M01 is a separate phase between P02 and P03. **Status:** not started. It sta
 
 ### P02: Numerical kernel and experiment runtime
 
-**Status:** reviewed (audit P02-R01: accept with conditions) and corrected, waiting for the targeted second review. Not accepted. Results are in the [P02 record](../phases/P02-ACCEPTANCE.md) and the [P02-C01 remediation](../phases/P02-C01-REMEDIATION.md).
+**Status:** accepted on 2026-12-16, after the [final audit](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md). Results are in the [P02 record](../phases/P02-ACCEPTANCE.md).
 
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
 - **Dependencies:** P01
@@ -152,7 +155,7 @@ P02-M01 is a separate phase between P02 and P03. **Status:** not started. It sta
 - **Performance acceptance:** No main-thread task over 50 ms; trace within 32 MB.
 - **Documentation:** Guide to writing a kernel; ADR-0004 updated with browser evidence.
 - **Rollback strategy:** Revert; record schema is versioned from the start.
-- **Definition of done:** A second person can add a kernel using only the guide. **Not met as written:** no person has tried. An AI agent that did not write the runtime added a random kernel with its own Python reference, ran it in real workers in three browsers, and changed nothing in the core of the runtime. The owner proposes to accept this as the technical demonstration for P02, and to require the trial by a person before P06 (see [the conditions](#conditions-from-the-audits)). This takes effect when the owner accepts P02.
+- **Definition of done:** A second person can add a kernel using only the guide. **Not met as written, and moved to P06 by the owner:** no person has tried. An AI agent that did not write the runtime added a random kernel with its own Python reference, ran it in real workers in three browsers, and changed nothing in the core of the runtime. The owner accepted this as the technical demonstration for P02 and requires the trial by a person before P06 (see [the conditions](#conditions-from-the-audits)).
 
 ### P03: Design system and accessibility foundation
 

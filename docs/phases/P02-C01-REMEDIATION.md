@@ -1,6 +1,8 @@
 # P02-C01: audit remediation record
 
-**Purpose:** answer the independent audit P02-R01. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Re-audit:** Gemini, not started. **Approver:** repository owner. **Pull request:** [#6](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6).
+**Purpose:** answer the independent audit P02-R01. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Re-audit:** Gemini, [P02-R02](P02-R02-FINAL-INDEPENDENT-AUDIT.md), accept. **Approval:** [P02 record](P02-ACCEPTANCE.md#acceptance-by-the-owner). **Approver:** repository owner. **Pull request:** [#6](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6).
+
+The rest of this record is kept as it was submitted for the re-audit, with one marked correction under F03.
 
 ## Result
 
@@ -77,7 +79,7 @@ The rule: steps count as shrinking if the gradient fell to a tenth **and** the s
 `computed` check on 20,000 random runs on the four surfaces (seed 11), each continued for 3,000 steps. The old version said "converges" for 8,524 of them, and in 460 the gradient later grew beyond 1.2 times its size. The new one says "shrinks" for 7,978, and this happened in none. A smaller form of this check is a permanent test.
 
 - 29 expectations on all four surfaces are written by hand from theory. The Python reference checks each with 60 digits and runs on past the end.
-- No tolerance was changed. One new valley case was shortened from 500 to 150 steps. At step 500 it runs at the edge of stability and differs from the reference by 1.42e-14, where 1.27e-14 is allowed. The limit was kept and the case was not.
+- No tolerance was changed. One new valley case was shortened from 500 to 150 steps. Over 500 steps it runs at the edge of stability and differs from the reference by 1.42e-14, where 1.17e-14 is allowed. (Corrected after the re-audit: this is at step 300. The text had named step 500 and a limit of 1.27e-14. [Details](P02-R02-FINAL-INDEPENDENT-AUDIT.md#the-narrow-valley-over-500-steps).) The limit was kept and the case was not.
 - The explanation appears only after the prediction. This now also holds for the values of an imported file, which were visible before.
 
 ## F04: trace and ownership

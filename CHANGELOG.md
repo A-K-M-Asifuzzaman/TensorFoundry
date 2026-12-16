@@ -9,7 +9,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - First laboratory algorithm, PL-04 gradient descent, with a separate Python reference and a plain test page.
 - Experiment records (`tf-experiment/1`) that can be exported and imported.
 - Guide to writing a kernel.
-- Comparison of the same laboratory page in Next.js and in Astro with React. The audit and the owner's proposal favour Astro; the move is the separate phase P02-M01.
+- Comparison of the same laboratory page in Next.js and in Astro with React. The owner chose Astro; the move is the separate phase P02-M01.
 - CI job `reference` with NumPy, SciPy and scikit-learn, and a check that kernels use no clock, network, page or other randomness.
 - Repository governance: contribution, security and agent rules, pull request template, editor and ignore settings.
 - P00 planning set: product, research, curriculum, laboratory, architecture, security, evaluation, pilot and roadmap documents.
@@ -22,6 +22,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - Planning validator: P03, P05 and P10 must come before P17, and identifiers in planning documents and ADRs must have the expected form. 12 more deliberate errors.
 
 ### Changed
+- P02 accepted after the final independent audit P02-R02. The trial of the kernel guide by a person, which P02 had asked for, has not happened; the owner moved it to before the first laboratory of P06.
 - PL-04 is version 1.1.0. It describes what the steps did and no longer says that a run converges. Records of version 1.0.0 can still be read, but not run again.
 - The values of an imported experiment stay hidden until the learner has made a prediction.
 - The kernel guide has a complete example that the tests run, and answers the questions of an independent contributor.

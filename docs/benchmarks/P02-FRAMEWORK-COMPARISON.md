@@ -2,7 +2,7 @@
 
 **For:** the repository owner, who decides before P03, and the independent reviewer. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5).
 
-**Since then.** The audit P02-R01 built and measured both again: the same 155,010 and 81,740 bytes of JavaScript, and 1,430 and 1,029 ms until the laboratory is ready (1,044 ms below). It recommends Astro with React as well. The owner proposes to follow this, with the acceptance of P02. The move is a phase of its own, [P02-M01](../planning/19-IMPLEMENTATION-ROADMAP.md#framework-migration), which must also correct a fault that the audit found in the Astro build (P02-F05). [ADR-0001](../adr/0001-local-first-static-web.md) (Next.js) stays in force until that phase is accepted. Nothing has been migrated.
+**Since then.** The audit P02-R01 built and measured both again: the same 155,010 and 81,740 bytes of JavaScript, and 1,430 and 1,029 ms until the laboratory is ready (1,044 ms below). It recommends Astro with React as well. On 2026-12-16 the owner chose Astro with React. The move is a phase of its own, [P02-M01](../planning/19-IMPLEMENTATION-ROADMAP.md#framework-migration), which must also correct a fault that the audit found in the Astro build (P02-F05). [ADR-0001](../adr/0001-local-first-static-web.md) (Next.js) stays in force until that phase is accepted. Nothing has been migrated.
 
 The numbers below are those of 2026-12-16, commit `33b24cc`. The laboratory changed later (P02-C01), and both sites were built and run again with it: 156,630 and 83,447 bytes of JavaScript, ready after 1,431 and 1,047 ms. The difference is the same.
 
