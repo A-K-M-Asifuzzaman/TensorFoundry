@@ -1,0 +1,21 @@
+{
+  "name": "@benchmark/next",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "typecheck": "next typegen && tsc"
+  },
+  "dependencies": {
+    "@benchmark/shared": "workspace:*",
+    "@tensorfoundry/lab-ui": "workspace:*",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

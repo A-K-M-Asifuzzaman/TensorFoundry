@@ -1,0 +1,10 @@
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+html:not([data-language="bn"]) .bn,
+html[data-language="bn"] .en {
+  display: none;
+}

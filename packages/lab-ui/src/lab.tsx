@@ -102,6 +102,8 @@ export const format = (value: number | string | null | undefined, text: LabText)
 export type LabProps = {
   createWorker: () => WorkerLike;
   text?: LabText;
+  /** Settings to start with. Others come from DEFAULTS. */
+  initial?: Partial<Form>;
   /** Predictions, if the page keeps them for several laboratories. */
   gate?: Gate;
   onGate?: (change: (gate: Gate) => Gate) => void;
@@ -110,12 +112,13 @@ export type LabProps = {
 export function GradientDescentLab({
   createWorker,
   text = ENGLISH,
+  initial,
   gate: outerGate,
   onGate,
 }: LabProps) {
   const id = useId();
   const [session, view] = useSession(createWorker);
-  const [form, setForm] = useState<Form>(DEFAULTS);
+  const [form, setForm] = useState<Form>({ ...DEFAULTS, ...initial });
   const [ownGate, setOwnGate] = useState<Gate>(EMPTY_GATE);
   const gate = outerGate ?? ownGate;
   const changeGate = onGate ?? setOwnGate;

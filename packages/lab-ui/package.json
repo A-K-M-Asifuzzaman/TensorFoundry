@@ -3,7 +3,9 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/worker.ts"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./worker": "./src/worker.ts"

@@ -1,7 +1,9 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!**/*.md", "!reference/fixtures"] },
+  "files": {
+    "includes": ["**", "!**/*.md", "!**/*.astro", "!reference/fixtures", "!**/results.json"]
+  },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "linter": {
     "domains": { "next": "recommended", "react": "recommended", "test": "recommended" },
