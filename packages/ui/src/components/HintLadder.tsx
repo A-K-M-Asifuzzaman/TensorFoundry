@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Locale, toLocaleDigits } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export interface HintLadderProps {
   readonly title: string;
@@ -32,9 +34,9 @@ export function HintLadder({
   const resetBtnRef = useRef<HTMLButtonElement>(null);
   const lastActionRef = useRef<"next" | "solution" | "hide" | null>(null);
 
-  // C4: Keep keyboard focus on an enabled control when Show next hint / Show full solution disables
-  // or when Hide hints unmounts itself.
-  useEffect(() => {
+  // C4: Keep keyboard focus synchronously on an enabled control when Show next hint /
+  // Show full solution disables or when Hide hints unmounts itself.
+  useIsomorphicLayoutEffect(() => {
     const action = lastActionRef.current;
     lastActionRef.current = null;
     if (action === null) return;

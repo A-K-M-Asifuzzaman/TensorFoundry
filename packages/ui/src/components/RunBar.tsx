@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { type Locale, toLocaleDigits } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export type RunStatus =
   "idle" | "running" | "computing-slow" | "limit-reached" | "display-limit" | "diverged";
@@ -61,10 +63,11 @@ export function RunBar({
   const wasBusyRef = useRef<boolean>(isBusy);
   const pendingFocusActionRef = useRef<"run" | "pause" | "step" | "back" | "reset" | null>(null);
 
-  // C4: Preserve keyboard focus across every RunBar transition (run start/end, display limit,
-  // Reset experiment, Back to step 0, last Next step) — treating BOTH document.body AND a
-  // newly disabled focused button inside RunBar as lost focus across Chromium, Firefox, WebKit.
-  useEffect(() => {
+  // C4: Preserve keyboard focus synchronously after DOM commit across every RunBar transition
+  // (run start/end, display limit, Reset experiment, Back to step 0, last Next step) — treating
+  // BOTH document.body AND a newly disabled focused button inside RunBar as lost focus across
+  // Chromium, Firefox, and WebKit with zero async post-paint race.
+  useIsomorphicLayoutEffect(() => {
     const wasBusy = wasBusyRef.current;
     wasBusyRef.current = isBusy;
     const action = pendingFocusActionRef.current;
