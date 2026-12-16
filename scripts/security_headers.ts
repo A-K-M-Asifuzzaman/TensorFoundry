@@ -3,6 +3,8 @@
  * compatible with static edge hosts (Cloudflare Pages, Netlify) and consumed directly by our
  * preview/test server (`scripts/preview_server.ts`) so Playwright tests verify real HTTP headers.
  */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 export const STATIC_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
   ["X-Content-Type-Options", "nosniff"],
@@ -108,4 +110,34 @@ export function resolveHeadersForPath(
     }
   }
   return out;
+}
+
+const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
+  ["404.html", "/404.html"],
+  ["index.html", "/"],
+  ["en/lessons/gradient-descent/index.html", "/en/lessons/gradient-descent/"],
+  ["bn/lessons/gradient-descent/index.html", "/bn/lessons/gradient-descent/"],
+];
+
+function extractMetaCsp(html: string): string | null {
+  const lower = html.toLowerCase();
+  const idx = lower.indexOf('http-equiv="content-security-policy"');
+  if (idx === -1) return null;
+  const tagStart = html.lastIndexOf("<meta", idx);
+  const tagEnd = html.indexOf(">", idx);
+  if (tagStart === -1 || tagEnd === -1) return null;
+  const tag = html.slice(tagStart, tagEnd + 1);
+  const contentMatch = /content="([^"]*)"/i.exec(tag);
+  return contentMatch?.[1] ?? null;
+}
+
+if (process.argv.includes("--write")) {
+  const outDir = join(import.meta.dirname, "../apps/web/out");
+  const specs: RouteHeaderSpec[] = [];
+  for (const [file, route] of PUBLIC_ROUTES) {
+    const full = join(outDir, file);
+    const metaCsp = existsSync(full) ? extractMetaCsp(readFileSync(full, "utf8")) : null;
+    specs.push({ route, csp: buildHttpCsp(metaCsp) });
+  }
+  writeFileSync(join(outDir, "_headers"), formatHeadersFile(specs), "utf8");
 }
