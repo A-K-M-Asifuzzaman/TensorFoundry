@@ -13,7 +13,7 @@
 | Final commit and its CI run | In the pull request. A file cannot contain its own commit hash |
 | Decision record | [ADR-0011](../adr/0011-astro-static-site.md), **Proposed**. It supersedes ADR-0001 when the owner accepts this phase |
 | Workspace | New clone on the internal disk, 121 GB free, SMART status Verified |
-| Pushes | Fast-forward only. `main` is unchanged; pull request #7 stays closed and unmerged |
+| Pushes | Fast-forward only, to this branch. This phase does not touch `main`: during the work the owner merged `dev`, with P02, into it (#9). Pull request #7 stays closed and unmerged |
 
 ## Versions
 
