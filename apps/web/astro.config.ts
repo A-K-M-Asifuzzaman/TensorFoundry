@@ -7,6 +7,11 @@ export default defineConfig({
   trailingSlash: "always",
   integrations: [react()],
   vite: {
+    // Astro renders the pages in this environment while it builds. By default Vite looks for each
+    // package from here upwards. One that it finds in a folder above the repository is not bundled,
+    // and the build then runs that foreign copy. `true` bundles what Astro itself installed. The
+    // option `ssr.noExternal` does not reach this environment (audit finding P02-F05).
+    environments: { prerender: { resolve: { noExternal: true } } },
     worker: { format: "es" },
   },
 });
