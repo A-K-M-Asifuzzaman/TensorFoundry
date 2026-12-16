@@ -571,13 +571,15 @@ def repository_cases(copy: Path) -> None:
         if WORD not in name:
             continue
         path = copy / file
-        before = path.read_text(encoding="utf-8") if path.exists() else ""
-        if before.count(old) != 1 and old:
-            sys.exit(f"{name}: the text to replace is not in {file} exactly once")
         path.parent.mkdir(parents=True, exist_ok=True)
         if new is None:
             path.unlink()
+        elif not old and path.suffix == ".woff2" and path.exists():
+            path.write_bytes(path.read_bytes() + new.encode("utf-8"))
         else:
+            before = path.read_text(encoding="utf-8") if path.exists() else ""
+            if before.count(old) != 1 and old:
+                sys.exit(f"{name}: the text to replace is not in {file} exactly once")
             path.write_text(before.replace(old, new) if old else before + new, encoding="utf-8")
         expect(name, command, copy, texts)
         sh("git checkout -q -- .", copy)
