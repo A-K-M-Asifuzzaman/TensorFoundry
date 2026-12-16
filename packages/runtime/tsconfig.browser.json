@@ -1,5 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "lib": ["es2024", "dom"], "types": [], "allowImportingTsExtensions": true },
-  "include": ["src/browser", "test", "vitest.config.ts"]
+  "compilerOptions": {
+    "lib": ["es2024", "dom"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src/browser", "test", "bench", "vitest.config.ts"]
 }

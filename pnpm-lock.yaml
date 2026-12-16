@@ -275,6 +275,9 @@ importers:
       playwright:
         specifier: 1.66.0
         version: 1.66.0
+      vite:
+        specifier: 8.4.2
+        version: 8.4.2(@types/node@26.6.12)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.2(@types/node@26.6.12))
