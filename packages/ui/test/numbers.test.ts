@@ -159,6 +159,71 @@ describe("Scientific number formatting and axis ticks (P03 numerical acceptance)
     expect(checked).toBeGreaterThanOrEqual(2400);
   });
 
+  it("preserves exact spikes, troughs, and missing-value gaps when downsampling 5,001+ points (P04 gate)", () => {
+    // 1) 5,001-point series (1 above MAX_PLOT_POINTS = 5,000) with a 900 spike at step 1 & -50 trough at step 3,333
+    const withSpike = Array.from({ length: 5_001 }, (_, i) => ({
+      x: i,
+      y: i === 1 ? 900 : i === 3_333 ? -50 : Math.sin(i * 0.01),
+    }));
+    const spikeSegs = splitFiniteSegments(withSpike, MAX_PLOT_POINTS);
+    expect(spikeSegs).toHaveLength(1);
+    const flatSpike = spikeSegs[0] ?? [];
+    expect(flatSpike.length).toBeLessThanOrEqual(MAX_PLOT_POINTS);
+    expect(flatSpike[0]?.x).toBe(0);
+    expect(flatSpike.at(-1)?.x).toBe(5_000);
+    expect(flatSpike.some((p) => p.x === 1 && p.y === 900)).toBe(true);
+    expect(flatSpike.some((p) => p.x === 3_333 && p.y === -50)).toBe(true);
+
+    // 2) 10,000-point series with two single-step missing-value gaps (NaN at 2,501 and null at 7,501)
+    const withGaps = Array.from({ length: 10_000 }, (_, i) => ({
+      x: i,
+      y:
+        i === 2_501
+          ? Number.NaN
+          : i === 7_501
+            ? null
+            : i === 500
+              ? 420
+              : i === 5_000
+                ? -310
+                : i === 9_000
+                  ? 777
+                  : 1,
+    }));
+    const gapSegs = splitFiniteSegments(withGaps, 1_000);
+    // Gaps MUST NEVER be swallowed: exactly 3 contiguous finite segments
+    expect(gapSegs).toHaveLength(3);
+    const totalGapPts = gapSegs.reduce((sum, seg) => sum + seg.length, 0);
+    expect(totalGapPts).toBeLessThanOrEqual(1_000);
+    expect(gapSegs[0]?.some((p) => p.x === 500 && p.y === 420)).toBe(true);
+    expect(gapSegs[1]?.some((p) => p.x === 5_000 && p.y === -310)).toBe(true);
+    expect(gapSegs[2]?.some((p) => p.x === 9_000 && p.y === 777)).toBe(true);
+    // Monotonic x within every segment and strictly separated across gaps
+    for (const seg of gapSegs) {
+      for (let i = 1; i < seg.length; i++) {
+        expect(seg[i]?.x).toBeGreaterThan(seg[i - 1]?.x ?? -1);
+      }
+    }
+    expect((gapSegs[0]?.at(-1)?.x ?? 0) < 2_501).toBe(true);
+    expect((gapSegs[1]?.[0]?.x ?? 0) > 2_501).toBe(true);
+    expect((gapSegs[1]?.at(-1)?.x ?? 0) < 7_501).toBe(true);
+    expect((gapSegs[2]?.[0]?.x ?? 0) > 7_501).toBe(true);
+
+    // 3) 20,000-point oscillating trajectory preserves global min, max, first, and last within 1,000 points
+    const oscillating = Array.from({ length: 20_000 }, (_, i) => ({
+      x: i,
+      y: (i % 2 === 0 ? 1 : -1) * (10 + (i === 12_345 ? 500 : i === 4_321 ? 600 : 0)),
+    }));
+    const oscSegs = splitFiniteSegments(oscillating, 1_000);
+    expect(oscSegs).toHaveLength(1);
+    const oscPts = oscSegs[0] ?? [];
+    expect(oscPts.length).toBeLessThanOrEqual(1_000);
+    expect(oscPts[0]?.x).toBe(0);
+    expect(oscPts.at(-1)?.x).toBe(19_999);
+    expect(Math.min(...oscPts.map((p) => p.y))).toBe(-610);
+    expect(Math.max(...oscPts.map((p) => p.y))).toBe(10);
+  });
+
   it("matches exact closed-form quadratic gradient descent for all stored specimen presets (F11, F17)", () => {
     // f(x, y) = (x^2 + 25 y^2)/2 from (5, 1): x_k = 5*(1 - lr)^k, y_k = (1 - 25*lr)^k
     for (const [lrKey, steps] of Object.entries(illustrativeGd.presets)) {

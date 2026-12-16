@@ -286,7 +286,7 @@ describe("a step that cannot be completed", () => {
     expect(goTo(e, 2).summary).toEqual({ step: 2 });
   });
 
-  it("of a seek back to the start leaves the shown step", () => {
+  it("of a seek back to the start leaves the shown step, snapshots, metrics, and events intact (P04 gate)", () => {
     let starts = 0;
     const changes = {
       ...walk,
@@ -298,9 +298,48 @@ describe("a step that cannot be completed", () => {
     const e = new Experiment(changes, WALK, 42);
     record(e, 10);
     const before = e.view();
-    e.trace.nearest = () => undefined; // no snapshot can be used
+    const beforeSnapshots = e.trace.count;
+    const beforeBytes = e.trace.bytes;
+    const beforeSpacing = e.trace.spacing;
+    const beforeRows = e.trace.rows(0, e.furthest);
+    const realNearest = e.trace.nearest.bind(e.trace);
+    const beforeKept = Array.from({ length: 11 }, (_, step) => deepCopy(realNearest(step) ?? null));
+
+    e.trace.nearest = () => undefined; // force fallback to init(step 0), which fails reproducibility
     expect(() => e.rewind(0)).toThrow("another result");
+    e.trace.nearest = realNearest;
+
     expect(e.view()).toEqual(before);
+    expect(e.view().events).toEqual(before.events);
+    expect(e.trace.count).toBe(beforeSnapshots);
+    expect(e.trace.bytes).toBe(beforeBytes);
+    expect(e.trace.spacing).toBe(beforeSpacing);
+    expect(e.trace.rows(0, e.furthest)).toEqual(beforeRows);
+    for (let step = 0; step <= 10; step++) {
+      expect(e.trace.nearest(step)).toEqual(beforeKept[step]);
+    }
+  });
+
+  it("of an out-of-range seek preserves existing snapshots, metrics, events, and last valid state (P04 gate)", () => {
+    const e = new Experiment(walk, WALK, 42);
+    record(e, 10);
+    const before = e.view();
+    const beforeSnapshots = e.trace.count;
+    const beforeBytes = e.trace.bytes;
+    const beforeSpacing = e.trace.spacing;
+    const beforeRows = e.trace.rows(0, e.furthest);
+    const beforeSnap5 = deepCopy(e.trace.nearest(5) ?? null);
+
+    for (const badTarget of [-1, 11, 2.5, Number.NaN]) {
+      expect(() => e.rewind(badTarget)).toThrow(RuntimeFailure);
+      expect(e.view()).toEqual(before);
+      expect(e.view().events).toEqual(before.events);
+      expect(e.trace.count).toBe(beforeSnapshots);
+      expect(e.trace.bytes).toBe(beforeBytes);
+      expect(e.trace.spacing).toBe(beforeSpacing);
+      expect(e.trace.rows(0, e.furthest)).toEqual(beforeRows);
+      expect(e.trace.nearest(5)).toEqual(beforeSnap5);
+    }
   });
 
   it("does not consume random numbers", () => {

@@ -235,45 +235,126 @@ export function finiteExtent(values: readonly number[]): readonly [number, numbe
 /**
  * Splits a series into contiguous finite segments so undefined/null/NaN/±Infinity values
  * create explicit visual gaps instead of ever being coerced or drawn as zero.
- * Safely decimates series larger than `maxPoints` using a stride loop (never spreading arrays).
+ *
+ * When total finite points exceed `maxPoints`, thins each finite segment using bucketed
+ * min/max downsampling: every contiguous missing-value gap is preserved as a separate
+ * segment, and every bucket preserves its exact minimum and maximum values (plus first/last
+ * endpoints) in original x-order so spikes and troughs are never dropped (P04 gate).
  */
 export function splitFiniteSegments(
   points: readonly DataPoint[],
   maxPoints = MAX_PLOT_POINTS,
 ): PlottablePoint[][] {
-  const segments: PlottablePoint[][] = [];
-  let current: PlottablePoint[] = [];
-  const stride = points.length > maxPoints ? Math.ceil(points.length / maxPoints) : 1;
+  const isFinitePt = (
+    pt: DataPoint | undefined,
+  ): pt is { readonly x: number; readonly y: number } =>
+    pt !== undefined && Number.isFinite(pt.x) && typeof pt.y === "number" && Number.isFinite(pt.y);
 
-  for (let index = 0; index < points.length; index += stride) {
-    const pt = points[index];
-    if (
-      pt !== undefined &&
-      Number.isFinite(pt.x) &&
-      typeof pt.y === "number" &&
-      Number.isFinite(pt.y)
-    ) {
-      current.push({ index, x: pt.x, y: pt.y });
-    } else if (current.length > 0) {
-      segments.push(current);
-      current = [];
+  // Pass 1: identify every contiguous finite run so no gap is ever swallowed
+  const runs: Array<{ readonly start: number; readonly end: number; readonly len: number }> = [];
+  let runStart = -1;
+  let totalFinite = 0;
+  for (let i = 0; i < points.length; i++) {
+    if (isFinitePt(points[i])) {
+      if (runStart === -1) runStart = i;
+      totalFinite++;
+    } else if (runStart !== -1) {
+      runs.push({ start: runStart, end: i - 1, len: i - runStart });
+      runStart = -1;
     }
   }
-  // Ensure the final point is included when striding
-  if (stride > 1 && points.length > 1) {
-    const lastIdx = points.length - 1;
-    if (lastIdx % stride !== 0) {
-      const last = points[lastIdx];
-      if (
-        last !== undefined &&
-        Number.isFinite(last.x) &&
-        typeof last.y === "number" &&
-        Number.isFinite(last.y)
-      ) {
-        current.push({ index: lastIdx, x: last.x, y: last.y });
+  if (runStart !== -1) {
+    runs.push({ start: runStart, end: points.length - 1, len: points.length - runStart });
+  }
+  if (runs.length === 0) return [];
+
+  const toPlottable = (index: number): PlottablePoint => {
+    const pt = points[index] as { readonly x: number; readonly y: number };
+    return { index, x: pt.x, y: pt.y };
+  };
+
+  // No thinning needed when total finite points fit inside maxPoints
+  if (totalFinite <= maxPoints) {
+    return runs.map((run) => {
+      const seg: PlottablePoint[] = [];
+      for (let i = run.start; i <= run.end; i++) seg.push(toPlottable(i));
+      return seg;
+    });
+  }
+
+  // Allocate per-run budgets proportionally while ensuring multi-point runs get >= 4 points when possible
+  const safeMax = Math.max(runs.length, maxPoints);
+  const budgets = runs.map((run) => {
+    if (run.len <= 2) return run.len;
+    const share = Math.floor((run.len / totalFinite) * safeMax);
+    return Math.min(run.len, Math.max(4, share));
+  });
+
+  // Trim excess proportionally if minimum-floor rounding pushed sum above safeMax
+  let budgetSum = budgets.reduce((a, b) => a + b, 0);
+  while (budgetSum > safeMax) {
+    let bestIdx = -1;
+    let bestVal = 2;
+    for (let i = 0; i < budgets.length; i++) {
+      const b = budgets[i] ?? 0;
+      if (b > bestVal) {
+        bestVal = b;
+        bestIdx = i;
       }
     }
+    if (bestIdx === -1) break;
+    budgets[bestIdx] = bestVal - 1;
+    budgetSum--;
   }
-  if (current.length > 0) segments.push(current);
-  return segments;
+
+  return runs.map((run, runIdx) => {
+    const budget = budgets[runIdx] ?? run.len;
+    if (run.len <= budget) {
+      const seg: PlottablePoint[] = [];
+      for (let i = run.start; i <= run.end; i++) seg.push(toPlottable(i));
+      return seg;
+    }
+    const seg: PlottablePoint[] = [toPlottable(run.start)];
+    const innerStart = run.start + 1;
+    const innerEnd = run.end - 1;
+    const innerLen = innerEnd - innerStart + 1;
+
+    if (budget <= 2) {
+      // Preserve at least the global extremum if budget === 3; for 2 emit endpoints
+      seg.push(toPlottable(run.end));
+      return seg;
+    }
+
+    const bucketCount = Math.max(1, Math.floor((budget - 2) / 2));
+    for (let b = 0; b < bucketCount; b++) {
+      const bStart = innerStart + Math.floor((b * innerLen) / bucketCount);
+      const bEnd = innerStart + Math.floor(((b + 1) * innerLen) / bucketCount) - 1;
+      if (bStart > bEnd) continue;
+      let minIdx = bStart;
+      let maxIdx = bStart;
+      let minY = (points[bStart] as { readonly y: number }).y;
+      let maxY = minY;
+      for (let i = bStart + 1; i <= bEnd; i++) {
+        const y = (points[i] as { readonly y: number }).y;
+        if (y < minY) {
+          minY = y;
+          minIdx = i;
+        }
+        if (y > maxY) {
+          maxY = y;
+          maxIdx = i;
+        }
+      }
+      if (minIdx === maxIdx) {
+        seg.push(toPlottable(minIdx));
+      } else if (minIdx < maxIdx) {
+        seg.push(toPlottable(minIdx), toPlottable(maxIdx));
+      } else {
+        seg.push(toPlottable(maxIdx), toPlottable(minIdx));
+      }
+    }
+
+    seg.push(toPlottable(run.end));
+    return seg;
+  });
 }

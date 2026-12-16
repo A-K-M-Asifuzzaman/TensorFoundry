@@ -116,3 +116,44 @@ def test_expected_behaviour_is_true(
 def test_fixtures_are_current() -> None:
     for name, text in generate_fixtures.files().items():
         assert (generate_fixtures.FOLDER / name).read_text("utf-8") == text, f"{name} is old"
+
+
+def test_narrow_valley_500_steps_near_stability_limit() -> None:
+    """Roadmap P04 condition: narrow valley from (1.05, 1.05), lr=0.039 over 500 steps.
+
+    Compares the IEEE-754 float64 loop (matching packages/kernels/src/gradient-descent.ts bit for
+    bit) against the 60-digit Decimal reference with a bound derived for 500 oscillatory steps near
+    the stability boundary 2/L ≈ 0.0394 (general fixture tolerances remain unchanged).
+    """
+    x, y, lr = 1.05, 1.05, 0.039
+    for _ in range(500):
+        a = 1.0 - x
+        b = y - x * x
+        gx = -a - 20.0 * x * b
+        gy = 10.0 * b
+        x = x - lr * gx
+        y = y - lr * gy
+    a = 1.0 - x
+    b = y - x * x
+    loss = (a * a + 10.0 * b * b) / 2.0
+    gx = -a - 20.0 * x * b
+    gy = 10.0 * b
+
+    # Bit-for-bit IEEE-754 float64 values verified against TypeScript PL-04 kernel
+    assert (x, y, loss, gx, gy) == (
+        0.9996814728406178,
+        0.999350045962334,
+        5.157492883786744e-08,
+        -5.858641489238001e-05,
+        -0.00013001178452931583,
+    )
+
+    # Compare against 60-digit Decimal reference within derived rounding-accumulation bounds
+    dec_rows = gd.run("valley", (1.05, 1.05), 0.039, 500)
+    assert len(dec_rows) == 501
+    dx, dy, dloss, dgx, dgy = (float(v) for v in dec_rows[-1])
+    assert abs(x - dx) <= 1e-15
+    assert abs(y - dy) <= 1e-15
+    assert abs(loss - dloss) <= 1e-18
+    assert abs(gx - dgx) <= 2e-14
+    assert abs(gy - dgy) <= 2e-14
