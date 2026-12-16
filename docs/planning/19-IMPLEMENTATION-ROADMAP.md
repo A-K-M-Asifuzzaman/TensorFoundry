@@ -76,12 +76,14 @@ These small tests answer questions that could change the plan. Each has an owner
 
 ## Conditions from the audits
 
-The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md) and [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md), [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) and [P02-M01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
 
 | Phase | Condition |
 | --- | --- |
 | P01, at the latest P02 | The planning validator fails if P03, P05 or P10 no longer comes before P17, and if an identifier has an unexpected form, such as three digits, in any planning document or ADR |
-| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. On 2026-12-16 the owner chose Astro with React. It is carried out in [P02-M01](#framework-migration) |
+| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. On 2026-12-16 the owner chose Astro with React. It was carried out in [P02-M01](#framework-migration) |
+| P03, **first work, before any new page or component** | **M01-F01, gaps in the check of the built site.** `scripts/check_build.ts` refuses more than one file that matches the unused React runtime, an address of another site in single quotes, and `<meta http-equiv="refresh">` to another site. Each of the three gets a planted fault in `scripts/self_test.py` ([audit P02-M01-R01](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md#findings)) |
+| P03 and P04, before the first code block | **M01-F02, code under the security policy.** Syntax highlighting writes no inline style, because the policy refuses it. A code block is tested in three engines with the policy switched on. P04 switches the policy on for the site with its first laboratory. The policy is not weakened for highlighting |
 | P04 | **PL-04, long run near the limit.** The narrow valley from (1.05, 1.05) with learning rate 0.039 over 500 steps gets a test of its own. It passes if the kernel and a float64 loop in Python agree bit for bit, or within a bound derived for this case. The general tolerance of the fixtures is not changed ([audit P02-R02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md#the-narrow-valley-over-500-steps)) |
 | P04 | A test shows that a failed jump to another step keeps the snapshots, not only the state |
 | P04, at its end | PL-04, PL-06, PL-22 and PL-24 are measured on a real phone |
@@ -109,16 +111,16 @@ The first audit suggested these. They are recorded, not promised: addresses that
 
 ## Framework migration
 
-P02-M01 is a separate phase between P02 and P03. **Status:** approved by the owner on 2026-12-16, not started. P03 starts only after P02-M01 is accepted. Claude builds it, Gemini reviews it.
+P02-M01 is a separate phase between P02 and P03. **Status:** approved by the owner on 2026-12-16 and **accepted** on the same day ([record](../phases/P02-M01-ACCEPTANCE.md), [audit](../phases/P02-M01-R01-INDEPENDENT-AUDIT.md)). Claude built it and Gemini reviewed it. P03 may start, and its first work is the condition M01-F01 [above](#conditions-from-the-audits).
 
 | Part | Content |
 | --- | --- |
 | Goal | Move only `apps/web` from Next.js to static Astro with React islands, in its own pull request |
-| Decision | A new ADR supersedes ADR-0001 when the migration is accepted. Until then ADR-0001 is in force, and it stays readable after that |
+| Decision | [ADR-0011](../adr/0011-astro-static-site.md) supersedes ADR-0001, which stays readable |
 | Required correction, audit finding P02-F05 | The Astro build imports `cookie` from a folder above the repository if one exists there, and then fails. A test places a decoy package above the repository and builds there |
 | Also adapted | The check of the exported files, the size baseline, and addresses that end with a slash |
 | Not included | Lessons, design, laboratories, and any change of `packages/kernels` or `packages/runtime` |
-| Evidence | The [comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md), its raw results and its scripts are named in the new ADR before the benchmark folder is deleted |
+| Evidence | The [comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md), its raw results and its scripts are archived in [benchmarks/p02-framework](../../benchmarks/p02-framework/README.md), outside the workspace, with the commit that repeats them |
 | Done when | Every CI job and the self-test pass, and the page works the same in three browsers |
 
 ## Phases

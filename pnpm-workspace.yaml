@@ -1,11 +1,15 @@
 packages:
   - apps/*
   - packages/*
-  # A disposable comparison (docs/benchmarks). Delete the folder once the framework is chosen.
-  - benchmarks/p02-framework/*
 
 engineStrict: true
 savePrefix: ""
 
 # A version must be public for 3 days before it can be installed, so that a hijacked release has time to be noticed.
 minimumReleaseAge: 4320
+
+overrides:
+  # astro > svgo 4.1.0 asks for css-what 7, which has three published weaknesses and no fixed release.
+  # 8.1.0 fixes them; version 8 only dropped CommonJS. Remove this once svgo asks for 8.1.0 itself:
+  # https://github.com/svg/svgo/pull/2357
+  css-what@7: 8.1.0

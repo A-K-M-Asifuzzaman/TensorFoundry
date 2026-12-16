@@ -1,14 +1,22 @@
 {
-  "firstLoad": {
-    "files": 5,
-    "raw": 459299,
-    "gzip": 136767,
-    "brotli": 116329
+  "html": {
+    "raw": 398,
+    "gzip": 288,
+    "brotli": 173
   },
-  "noModule": {
-    "files": 1,
-    "raw": 112594,
-    "gzip": 39520,
-    "brotli": 35158
+  "externalScript": {
+    "raw": 0,
+    "gzip": 0,
+    "brotli": 0
+  },
+  "inlineScript": {
+    "raw": 0,
+    "gzip": 0,
+    "brotli": 0
+  },
+  "style": {
+    "raw": 0,
+    "gzip": 0,
+    "brotli": 0
   }
 }
