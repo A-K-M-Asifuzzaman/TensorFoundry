@@ -16,7 +16,11 @@ Learners must replay and compare runs, and tests must compare browsers with Pyth
 Use xoshiro128** with separate streams for data, initialization and shuffling. Every snapshot stores the state of every stream, so that seeking does not change a run. Promise exact replay on the same browser build, and replay within a stated tolerance elsewhere.
 
 ## Evidence
-During P00, Python and JavaScript (Node.js 25) produced the same first five integers for seeds 0 and 42. During P00-C01 both languages also matched on 10,000 values for five seeds; the digests are in [document 09](../planning/09-PILOT-LAB-SPECIFICATIONS.md). No browser engine has been tested. P01 does that.
+During P00, Python and JavaScript (Node.js 25) produced the same first five integers for seeds 0 and 42. During P00-C01 both languages also matched on 10,000 values for five seeds; the digests are in [document 09](../planning/09-PILOT-LAB-SPECIFICATIONS.md). P01 repeated the digests in Chromium, Firefox and WebKit.
+
+P02 tested replay. A stochastic kernel ran 100 steps in a Web Worker and was sent to 100 random steps, to step 0 and to stored snapshots. Every state and every random stream equalled the first run bit for bit, in Node.js 26.15, Chromium 160, Firefox 162 and WebKit 27.2, each compared with itself. The same test fails if the streams are not restored, or if the second value of the Box-Muller method is kept outside the state. PL-04 uses only `+ - * /` and the square root, which IEEE 754 fixes; it agrees with the Python reference within 1e-10 in all of them. Bit equality between engines is not promised for `exp`, `log`, `sin` and `cos`.
+
+The three streams start from the first twelve outputs of splitmix32, four each for data, initialization and shuffling. Python computes the same states separately. The streams are not proven to never overlap; with 2^128 - 1 states, an overlap within a laboratory's few thousand draws is not a practical concern.
 
 ## Revisit when
 Cross-browser differences change a lesson's conclusion. The first remedy is a better-conditioned example, and the second is a project version of the function involved.

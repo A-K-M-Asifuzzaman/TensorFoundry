@@ -33,13 +33,16 @@ sequenceDiagram
 interface Kernel<Config, State> {
   id: string;                 // "PL-04"
   version: string;            // changes when any output can change
-  init(config: Config, rng: Rng): State;
-  step(state: State, rng: Rng): { state: State; events: KernelEvent[]; done: boolean };
-  metrics(state: State): Record<string, number>;
+  parseConfig(value: unknown): Config;             // a checked copy, or an error that names the field
+  dataPoints?(config: Config): number;             // for the limit below
+  init(config: Config, streams: Streams): State;   // streams: data, init and shuffle
+  step(state: State, config: Config, streams: Streams): { state: State; events: KernelEvent[]; done: boolean };
+  metrics(state: State, config: Config): Record<string, number | null>;   // null: not defined
+  summary(state: State, config: Config, failed: boolean): Record<string, number | string | null>;
 }
 ```
 
-State is plain serializable data. Configuration is validated against a schema before `init`, in the interface and again in the worker. An event names the equation term and code line that just ran, so the three views stay synchronized from one source.
+State is plain serializable data. Configuration is validated before `init`, in the interface and again in the worker. An event names the equation term and code line that just ran, so the three views stay synchronized from one source. P02 built this contract; the [guide to writing a kernel](../kernel-development.md) explains it.
 
 ## Stepping backwards
 
@@ -56,6 +59,7 @@ interface Snapshot<Config, State> {
   step: number;
   state: State;                                            // a deep copy, never a reference to live state
   rngStates: Record<"data" | "init" | "shuffle", [number, number, number, number]>;  // four u32 for each stream
+  events: KernelEvent[];                                   // shown only; no influence on the next step
 }
 ```
 
@@ -71,21 +75,21 @@ A kernel may keep no other state: no module variables, closures, cached normal v
 | Cancel | Ends the run, keeps the completed steps and marks the run "stopped". No partial step is shown |
 | Version or schema mismatch | The snapshot is thrown away and the run is recomputed from `init` |
 
-**Required test for P02.** Run a stochastic kernel to step 100 and keep every state. Seek to 20, run to 100 again, and compare all states and stream states for bit equality. Repeat for 100 random seek targets, for a seek to 0, and for a seek that lands on a snapshot. The same test must fail when `rngStates` is left out. A small version of that check, without a worker, is in [scripts/test_reference.py](../../scripts/test_reference.py).
+**Required test for P02.** Run a stochastic kernel to step 100 and keep every state. Seek to 20, run to 100 again, and compare all states and stream states for bit equality. Repeat for 100 random seek targets, for a seek to 0, and for a seek that lands on a snapshot. The same test must fail when `rngStates` is left out. P02 runs it in Node.js and in three browser engines ([experiment.test.ts](../../packages/runtime/test/experiment.test.ts)). A small version of that check, without a worker, is in [scripts/test_reference.py](../../scripts/test_reference.py).
 
 ## Worker messages
 
-Requests: `init`, `step`, `run`, `pause`, `seek`, `dispose`. Responses: `state`, `progress`, `done`, `error`. Each message carries a run ID. If a worker fails to respond to cancel within 500 ms, the shell terminates and restarts it.
+Requests: `init`, `step`, `run`, `pause`, `seek`, `cancel`, and `ack` for a received update. A reset is an `init` with the same values, and to dispose of a laboratory its worker is terminated. Answers: `hello` when the worker has started, `state`, and `refused` for a message that cannot be read. A `state` message is progress while its status is a busy one, and the final answer otherwise; the status says whether the run is completed, stopped, limited or failed. Each request and state carries a run ID and a request ID. If a worker does not answer `init` or `cancel` within 500 ms, the shell terminates and replaces it.
 
 | Concern | Rule |
 | --- | --- |
-| Chunks | A run is split into chunks of about 20 ms of work, measured with the clock by the worker host, not the kernel. After each chunk the host handles waiting messages. 20 ms is a design target until P02 measures it |
+| Chunks | A run is split into chunks of about 20 ms of work, measured with the clock by the worker host, not the kernel. After each chunk the host handles waiting messages. P02 measured chunks of 20 to 21 ms |
 | Drawing | The shell draws at most once per animation frame and uses only the newest state. Skipped frames are never queued. Every step stays available in the trace |
-| Progress messages | At most 30 a second, however fast the kernel runs |
+| Progress messages | At most 30 a second, and only one until the page acknowledges it, however fast the kernel runs |
 | Large arrays | Sent as transferred `Float64Array` buffers. The sender loses access after a transfer, so the host copies a buffer before sending it if the kernel or a snapshot still needs it |
 | Stale results | A message from an old run ID is ignored, and its buffers are released |
 
-P02 passes when a 5,000-step run causes no main-thread task over 50 ms and pause takes effect within 100 ms on the reference laptop. Phones are measured in P04.
+P02 passes when a 5,000-step run causes no main-thread task over 50 ms and pause takes effect within 100 ms on the reference laptop. [Both were measured](../phases/P02-ACCEPTANCE.md#performance). Phones are measured in P04.
 
 ## Prediction without fatigue
 
@@ -105,15 +109,21 @@ The prediction gate opens once for each *hypothesis*, not for each run. Changing
   "lab": "PL-04",
   "kernelVersion": "1.0.0",
   "seed": 42,
-  "config": { "surface": "quadratic", "curvature": 25, "lr": 0.07, "steps": 20 },
-  "dataset": { "kind": "generated", "id": "none" },
+  "config": { "surface": "quadratic", "x0": 5, "y0": 1, "lr": 0.07, "steps": 20 },
+  "dataset": { "kind": "none", "id": "none" },
   "prediction": { "kind": "choice", "value": "oscillates-converges", "confidence": 3 },
-  "summary": { "finalLoss": 0.685974 },
-  "environment": { "userAgentFamily": "recorded on export" }
+  "mode": "prediction",
+  "result": {
+    "label": "computed",
+    "end": "completed",
+    "steps": 20,
+    "summary": { "step": 20, "x": 1.1711943683129585, "y": 0.003171, "loss": 0.685974, "gradient": 1.173875, "behaviour": "oscillates-converges", "near": "minimum" }
+  },
+  "environment": { "userAgentFamily": "chromium" }
 }
 ```
 
-Importing a record validates its schema, size (1 MB or less) and ranges. An unknown kernel version opens read-only with an explanation. A record contains no name or account ID.
+Importing a record validates its schema, size (1 MB or less) and ranges. An unknown kernel version opens read-only with an explanation. An imported summary is shown as not verified until the run has been computed again. A record contains no name, account ID, date or free text; the browser is stored only as one of `chromium`, `firefox`, `webkit` and `other`.
 
 ## Honest display
 
@@ -149,4 +159,4 @@ SVG is the default, because it is accessible and easy to inspect. Canvas is used
 
 ## Default limits
 
-10,000 steps, 10 seconds of computation per run, 32 MB of trace and 5,000 data points. A laboratory may lower these. Raising them needs a measurement on the reference phone.
+10,000 steps, 10 seconds of computation per run, 32 MB of trace in at most 1,000 snapshots, and 5,000 data points. The 32 MB count the stored values; browsers add memory of their own that a page cannot measure. A laboratory may lower these. Raising them needs a measurement on the reference phone.
