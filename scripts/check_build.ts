@@ -365,7 +365,12 @@ function inspectCommonPageSecurity(
       if (attr === "style") {
         problems.push(`out/${page} contains an inline style attribute, which violates strict CSP`);
       }
-      const badScheme = unsafeUriScheme(val);
+      const isEmptyFavicon =
+        el.tag === "link" &&
+        attr === "href" &&
+        (el.attrs.get("rel") ?? "").toLowerCase() === "icon" &&
+        val.trim() === "data:,";
+      const badScheme = isEmptyFavicon ? null : unsafeUriScheme(val);
       if (badScheme) {
         if (!allowScripts) {
           problems.push(`out/${page} loads a script, and it needs none: ${badScheme}`);
