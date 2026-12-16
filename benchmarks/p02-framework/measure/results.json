@@ -51,7 +51,7 @@
   "next": {
    "count": 9,
    "raw": 9302,
-   "gzip": 2511
+   "gzip": 2512
   },
   "astro": {
    "count": 2,
@@ -73,12 +73,12 @@
   "next": {
    "cold": {
     "requests": 19,
-    "total": 175647,
-    "html": 8231,
-    "script": 154970,
+    "total": 175688,
+    "html": 8227,
+    "script": 155010,
     "scripts": 8,
     "worker": 7695,
-    "data": 4611,
+    "data": 4616,
     "css": 140,
     "prefetched": 6352
    },
@@ -94,12 +94,12 @@
    },
    "reload": {
     "requests": 7,
-    "total": 8690,
-    "html": 4079,
+    "total": 8693,
+    "html": 4077,
     "script": 0,
     "scripts": 0,
     "worker": 0,
-    "data": 4611,
+    "data": 4616,
     "css": 0
    },
    "files": {
@@ -108,134 +108,134 @@
       "path": "/lesson-1/index.html",
       "kind": "html",
       "status": 200,
-      "bytes": 4152,
-      "at": 11790.105625
+      "bytes": 4150,
+      "at": 12806.039291
      },
      {
       "path": "/_next/static/chunks/2nmh2g6cpqtce.css",
       "kind": "css",
       "status": 200,
       "bytes": 140,
-      "at": 11794.236708
+      "at": 12810.554916
      },
      {
       "path": "/_next/static/chunks/1lg8vzr4rdje7.js",
       "kind": "script",
       "status": 200,
       "bytes": 1979,
-      "at": 11794.41475
+      "at": 12810.675583
      },
      {
       "path": "/_next/static/chunks/2fy7o4bdalsy3.js",
       "kind": "script",
       "status": 200,
       "bytes": 7752,
-      "at": 11794.515167
+      "at": 12810.761958
      },
      {
       "path": "/_next/static/chunks/2n79v4pg5xsgo.js",
       "kind": "script",
       "status": 200,
       "bytes": 47658,
-      "at": 11794.737875
+      "at": 12811.085583
      },
      {
       "path": "/_next/static/chunks/3wh76jsrdlqgt.js",
       "kind": "script",
       "status": 200,
       "bytes": 72078,
-      "at": 11795.332083
+      "at": 12811.306916
      },
      {
       "path": "/_next/static/chunks/turbopack-2lihmh2pdnr2x.js",
       "kind": "script",
       "status": 200,
       "bytes": 4165,
-      "at": 11795.495125
+      "at": 12811.358666
      },
      {
       "path": "/_next/static/chunks/2fd3xpv9ifs5m.js",
       "kind": "script",
       "status": 200,
       "bytes": 3518,
-      "at": 11795.564458
+      "at": 12811.883625
      },
      {
       "path": "/_next/static/chunks/2_t3roythzsnn.js",
       "kind": "script",
       "status": 200,
       "bytes": 4218,
-      "at": 11795.734958
+      "at": 12811.960333
      },
      {
-      "path": "/_next/static/chunks/2fpbemcpbl600.js",
+      "path": "/_next/static/chunks/31_tkmortsesa.js",
       "kind": "script",
       "status": 200,
-      "bytes": 13602,
-      "at": 11795.798042
+      "bytes": 13642,
+      "at": 12812.000083
      },
      {
       "path": "/_next/static/chunks/turbopack-worker-1hrsqshz0gfey.js",
       "kind": "worker",
       "status": 200,
       "bytes": 597,
-      "at": 11836.527375
+      "at": 12855.265333
      },
      {
       "path": "/_next/static/chunks/turbopack-3hs73ibtkiqz-.js",
       "kind": "worker",
       "status": 200,
       "bytes": 175,
-      "at": 11841.973042
+      "at": 12861.074041
      },
      {
       "path": "/_next/static/chunks/2a2977pv00mv1.js",
       "kind": "worker",
       "status": 200,
       "bytes": 6923,
-      "at": 11842.649792
+      "at": 12861.79775
      },
      {
       "path": "/lesson-1/index.html",
       "kind": "html",
       "status": 304,
       "bytes": 0,
-      "at": 11845.823833
+      "at": 12864.215
      },
      {
       "path": "/lesson-2/index.html",
       "kind": "html",
       "status": 200,
-      "bytes": 4079,
-      "at": 11846.064625
+      "bytes": 4077,
+      "at": 12864.535166
      },
      {
       "path": "/lesson-1/__next._tree.txt",
       "kind": "data",
       "status": 200,
-      "bytes": 181,
-      "at": 11847.22225
+      "bytes": 182,
+      "at": 12865.75675
      },
      {
       "path": "/lesson-2/__next._tree.txt",
       "kind": "data",
       "status": 200,
-      "bytes": 181,
-      "at": 11847.284167
+      "bytes": 182,
+      "at": 12865.886583
      },
      {
       "path": "/lesson-1/__next.lesson-1.__PAGE__.txt",
       "kind": "data",
       "status": 200,
-      "bytes": 2157,
-      "at": 11848.614208
+      "bytes": 2159,
+      "at": 12866.932708
      },
      {
       "path": "/lesson-2/__next.lesson-2.__PAGE__.txt",
       "kind": "data",
       "status": 200,
-      "bytes": 2092,
-      "at": 11848.999875
+      "bytes": 2093,
+      "at": 12867.372625
      }
     ],
     "warm": []
@@ -244,9 +244,9 @@
   "astro": {
    "cold": {
     "requests": 5,
-    "total": 91815,
-    "html": 4266,
-    "script": 81700,
+    "total": 91857,
+    "html": 4268,
+    "script": 81740,
     "scripts": 3,
     "worker": 5849,
     "data": 0,
@@ -255,8 +255,8 @@
    },
    "warm": {
     "requests": 1,
-    "total": 4222,
-    "html": 4222,
+    "total": 4225,
+    "html": 4225,
     "script": 0,
     "scripts": 0,
     "worker": 0,
@@ -279,36 +279,36 @@
       "path": "/lesson-1/index.html",
       "kind": "html",
       "status": 200,
-      "bytes": 4266,
-      "at": 15150.648167
+      "bytes": 4268,
+      "at": 16247.515291
      },
      {
-      "path": "/_astro/client.DnuO7shi.js",
+      "path": "/_astro/client.YYDwiyBB.js",
       "kind": "script",
       "status": 200,
-      "bytes": 13096,
-      "at": 15156.84
+      "bytes": 13136,
+      "at": 16255.620458
      },
      {
       "path": "/_astro/client.DvmzhjqE.js",
       "kind": "script",
       "status": 200,
       "bytes": 65589,
-      "at": 15156.917833
+      "at": 16255.756625
      },
      {
       "path": "/_astro/react.LiK99acA.js",
       "kind": "script",
       "status": 200,
       "bytes": 3015,
-      "at": 15178.092208
+      "at": 16281.534833
      },
      {
       "path": "/_astro/lab.worker-BofEo-Jj.js",
       "kind": "worker",
       "status": 200,
       "bytes": 5849,
-      "at": 15194.250083
+      "at": 16298.981875
      }
     ],
     "warm": [
@@ -316,8 +316,8 @@
       "path": "/lesson-2/index.html",
       "kind": "html",
       "status": 200,
-      "bytes": 4222,
-      "at": 16757.441042
+      "bytes": 4225,
+      "at": 17856.135666
      }
     ]
    }
@@ -327,14 +327,14 @@
   "next": {
    "cold": {
     "requests": 19,
-    "total": 150548,
-    "html": 6806,
-    "script": 132886,
+    "total": 150584,
+    "html": 6812,
+    "script": 132895,
     "scripts": 8,
     "worker": 6903,
-    "data": 3859,
+    "data": 3880,
     "css": 94,
-    "prefetched": 5258
+    "prefetched": 5275
    },
    "warm": {
     "requests": 0,
@@ -348,12 +348,12 @@
    },
    "reload": {
     "requests": 7,
-    "total": 7219,
-    "html": 3360,
+    "total": 7246,
+    "html": 3366,
     "script": 0,
     "scripts": 0,
     "worker": 0,
-    "data": 3859,
+    "data": 3880,
     "css": 0
    },
    "files": {
@@ -363,133 +363,133 @@
       "kind": "html",
       "status": 200,
       "bytes": 3446,
-      "at": 18982.778542
+      "at": 20136.185333
      },
      {
       "path": "/_next/static/chunks/2nmh2g6cpqtce.css",
       "kind": "css",
       "status": 200,
       "bytes": 94,
-      "at": 18987.362417
+      "at": 20142.00025
      },
      {
       "path": "/_next/static/chunks/1lg8vzr4rdje7.js",
       "kind": "script",
       "status": 200,
       "bytes": 1666,
-      "at": 18987.450208
+      "at": 20142.141583
      },
      {
       "path": "/_next/static/chunks/2fy7o4bdalsy3.js",
       "kind": "script",
       "status": 200,
       "bytes": 6832,
-      "at": 18987.550417
+      "at": 20142.250208
      },
      {
       "path": "/_next/static/chunks/2n79v4pg5xsgo.js",
       "kind": "script",
       "status": 200,
       "bytes": 40200,
-      "at": 18987.669625
+      "at": 20142.399041
      },
      {
       "path": "/_next/static/chunks/3wh76jsrdlqgt.js",
       "kind": "script",
       "status": 200,
       "bytes": 61486,
-      "at": 18987.739458
+      "at": 20142.505166
      },
      {
       "path": "/_next/static/chunks/turbopack-2lihmh2pdnr2x.js",
       "kind": "script",
       "status": 200,
       "bytes": 3717,
-      "at": 18988.37425
+      "at": 20142.726875
      },
      {
       "path": "/_next/static/chunks/2fd3xpv9ifs5m.js",
       "kind": "script",
       "status": 200,
       "bytes": 3124,
-      "at": 18988.489333
+      "at": 20142.847916
      },
      {
       "path": "/_next/static/chunks/2_t3roythzsnn.js",
       "kind": "script",
       "status": 200,
       "bytes": 3792,
-      "at": 18988.515958
+      "at": 20143.2565
      },
      {
-      "path": "/_next/static/chunks/2fpbemcpbl600.js",
+      "path": "/_next/static/chunks/31_tkmortsesa.js",
       "kind": "script",
       "status": 200,
-      "bytes": 12069,
-      "at": 18988.54025
+      "bytes": 12078,
+      "at": 20143.364333
      },
      {
       "path": "/_next/static/chunks/turbopack-worker-1hrsqshz0gfey.js",
       "kind": "worker",
       "status": 200,
       "bytes": 488,
-      "at": 19029.221333
+      "at": 20189.903291
+     },
+     {
+      "path": "/lesson-2/index.html",
+      "kind": "html",
+      "status": 200,
+      "bytes": 3366,
+      "at": 20198.908791
      },
      {
       "path": "/lesson-1/index.html",
       "kind": "html",
       "status": 304,
       "bytes": 0,
-      "at": 19030.641292
-     },
-     {
-      "path": "/lesson-2/index.html",
-      "kind": "html",
-      "status": 200,
-      "bytes": 3360,
-      "at": 19030.844875
-     },
-     {
-      "path": "/lesson-1/__next._tree.txt",
-      "kind": "data",
-      "status": 200,
-      "bytes": 163,
-      "at": 19034.479042
-     },
-     {
-      "path": "/lesson-2/__next._tree.txt",
-      "kind": "data",
-      "status": 200,
-      "bytes": 163,
-      "at": 19034.999417
+      "at": 20199.125125
      },
      {
       "path": "/_next/static/chunks/turbopack-3hs73ibtkiqz-.js",
       "kind": "worker",
       "status": 200,
       "bytes": 156,
-      "at": 19036.155375
-     },
-     {
-      "path": "/lesson-1/__next.lesson-1.__PAGE__.txt",
-      "kind": "data",
-      "status": 200,
-      "bytes": 1798,
-      "at": 19036.311667
-     },
-     {
-      "path": "/lesson-2/__next.lesson-2.__PAGE__.txt",
-      "kind": "data",
-      "status": 200,
-      "bytes": 1735,
-      "at": 19037.03675
+      "at": 20199.404583
      },
      {
       "path": "/_next/static/chunks/2a2977pv00mv1.js",
       "kind": "worker",
       "status": 200,
       "bytes": 6259,
-      "at": 19037.155792
+      "at": 20200.248583
+     },
+     {
+      "path": "/lesson-2/__next._tree.txt",
+      "kind": "data",
+      "status": 200,
+      "bytes": 163,
+      "at": 20200.342666
+     },
+     {
+      "path": "/lesson-1/__next._tree.txt",
+      "kind": "data",
+      "status": 200,
+      "bytes": 163,
+      "at": 20200.514625
+     },
+     {
+      "path": "/lesson-2/__next.lesson-2.__PAGE__.txt",
+      "kind": "data",
+      "status": 200,
+      "bytes": 1746,
+      "at": 20202.201958
+     },
+     {
+      "path": "/lesson-1/__next.lesson-1.__PAGE__.txt",
+      "kind": "data",
+      "status": 200,
+      "bytes": 1808,
+      "at": 20202.532666
      }
     ],
     "warm": []
@@ -498,9 +498,9 @@
   "astro": {
    "cold": {
     "requests": 5,
-    "total": 80152,
+    "total": 80180,
     "html": 3538,
-    "script": 71243,
+    "script": 71271,
     "scripts": 3,
     "worker": 5371,
     "data": 0,
@@ -509,8 +509,8 @@
    },
    "warm": {
     "requests": 1,
-    "total": 3483,
-    "html": 3483,
+    "total": 3487,
+    "html": 3487,
     "script": 0,
     "scripts": 0,
     "worker": 0,
@@ -534,35 +534,35 @@
       "kind": "html",
       "status": 200,
       "bytes": 3538,
-      "at": 22352.0255
+      "at": 23580.10475
      },
      {
-      "path": "/_astro/client.DnuO7shi.js",
+      "path": "/_astro/client.YYDwiyBB.js",
       "kind": "script",
       "status": 200,
-      "bytes": 11807,
-      "at": 22358.557208
+      "bytes": 11835,
+      "at": 23588.77225
      },
      {
       "path": "/_astro/client.DvmzhjqE.js",
       "kind": "script",
       "status": 200,
       "bytes": 56735,
-      "at": 22358.676458
+      "at": 23588.928
      },
      {
       "path": "/_astro/react.LiK99acA.js",
       "kind": "script",
       "status": 200,
       "bytes": 2701,
-      "at": 22379.665292
+      "at": 23613.659708
      },
      {
       "path": "/_astro/lab.worker-BofEo-Jj.js",
       "kind": "worker",
       "status": 200,
       "bytes": 5371,
-      "at": 22395.879292
+      "at": 23631.499791
      }
     ],
     "warm": [
@@ -570,8 +570,8 @@
       "path": "/lesson-2/index.html",
       "kind": "html",
       "status": 200,
-      "bytes": 3483,
-      "at": 23955.643792
+      "bytes": 3487,
+      "at": 25188.573416
      }
     ]
    }
@@ -582,149 +582,149 @@
   "next": {
    "firstPaint": {
     "n": 15,
-    "min": 420,
-    "q1": 428,
-    "median": 432,
-    "q3": 434,
-    "max": 436
+    "min": 432,
+    "q1": 436,
+    "median": 440,
+    "q3": 444,
+    "max": 444
    },
    "largestPaint": {
     "n": 15,
-    "min": 420,
-    "q1": 428,
-    "median": 432,
-    "q3": 434,
-    "max": 436
+    "min": 432,
+    "q1": 436,
+    "median": 440,
+    "q3": 444,
+    "max": 444
    },
    "ready": {
     "n": 15,
-    "min": 1397.1000000014901,
-    "q1": 1413.699999999255,
-    "median": 1414.0999999977648,
-    "q3": 1421.7999999988824,
-    "max": 1447.3999999985099
+    "min": 1412.199999999255,
+    "q1": 1426.800000000745,
+    "median": 1429.800000000745,
+    "q3": 1444.5,
+    "max": 1451.800000000745
    },
    "blocked": {
     "n": 15,
-    "min": 35,
-    "q1": 36.5,
-    "median": 37,
-    "q3": 39,
-    "max": 39
+    "min": 41,
+    "q1": 42,
+    "median": 43,
+    "q3": 43.5,
+    "max": 46
    },
    "longestTask": {
     "n": 15,
-    "min": 85,
-    "q1": 86.5,
-    "median": 87,
-    "q3": 89,
-    "max": 89
+    "min": 91,
+    "q1": 92,
+    "median": 93,
+    "q3": 93.5,
+    "max": 96
    },
    "scriptCpu": {
     "n": 15,
-    "min": 50.857,
-    "q1": 53.07600000000001,
-    "median": 53.801,
-    "q3": 55.908500000000004,
-    "max": 58.574
+    "min": 55.25,
+    "q1": 57.3915,
+    "median": 58.047000000000004,
+    "q3": 58.8935,
+    "max": 64.03699999999999
    },
    "taskCpu": {
     "n": 15,
-    "min": 230.78099999999998,
-    "q1": 235.1765,
-    "median": 235.88,
-    "q3": 238.0075,
-    "max": 242.47199999999998
+    "min": 245.742,
+    "q1": 251.65549999999996,
+    "median": 253.276,
+    "q3": 254.3175,
+    "max": 256.963
    },
    "interaction": {
     "n": 15,
-    "min": 104,
-    "q1": 104,
-    "median": 104,
-    "q3": 104,
-    "max": 112
+    "min": 112,
+    "q1": 112,
+    "median": 112,
+    "q3": 112,
+    "max": 120
    },
    "navigation": {
     "n": 15,
-    "min": 73,
-    "q1": 74.5,
-    "median": 76,
-    "q3": 89.5,
+    "min": 74,
+    "q1": 75.5,
+    "median": 89,
+    "q3": 90.5,
     "max": 91
    }
   },
   "astro": {
    "firstPaint": {
     "n": 15,
-    "min": 280,
-    "q1": 288,
-    "median": 292,
-    "q3": 296,
-    "max": 300
+    "min": 296,
+    "q1": 298,
+    "median": 304,
+    "q3": 304,
+    "max": 308
    },
    "largestPaint": {
     "n": 15,
-    "min": 280,
-    "q1": 288,
-    "median": 292,
-    "q3": 296,
-    "max": 300
+    "min": 296,
+    "q1": 298,
+    "median": 304,
+    "q3": 304,
+    "max": 308
    },
    "ready": {
     "n": 15,
-    "min": 1013.9000000022352,
-    "q1": 1029.3999999985099,
-    "median": 1031.1000000014901,
-    "q3": 1031.8499999996275,
-    "max": 1049
+    "min": 1026.800000000745,
+    "q1": 1031.8499999996275,
+    "median": 1043.5,
+    "q3": 1045.6500000003725,
+    "max": 1063.199999999255
    },
    "blocked": {
     "n": 15,
-    "min": 35,
-    "q1": 37,
-    "median": 38,
-    "q3": 38,
-    "max": 39
+    "min": 41,
+    "q1": 42,
+    "median": 42,
+    "q3": 43.5,
+    "max": 46
    },
    "longestTask": {
     "n": 15,
-    "min": 85,
-    "q1": 87,
-    "median": 88,
-    "q3": 88,
-    "max": 89
+    "min": 91,
+    "q1": 92,
+    "median": 92,
+    "q3": 93.5,
+    "max": 96
    },
    "scriptCpu": {
     "n": 15,
-    "min": 51.126999999999995,
-    "q1": 52.531499999999994,
-    "median": 53.769,
-    "q3": 54.093,
-    "max": 55.315999999999995
+    "min": 54.517999999999994,
+    "q1": 56.33,
+    "median": 56.995,
+    "q3": 58.201,
+    "max": 62.516000000000005
    },
    "taskCpu": {
     "n": 15,
-    "min": 183.941,
-    "q1": 186.685,
-    "median": 187.92600000000002,
-    "q3": 189.1705,
-    "max": 192.094
+    "min": 194.61800000000002,
+    "q1": 197.5515,
+    "median": 199.50699999999998,
+    "q3": 203.857,
+    "max": 209.421
    },
    "interaction": {
     "n": 15,
-    "min": 104,
-    "q1": 104,
-    "median": 104,
-    "q3": 104,
+    "min": 112,
+    "q1": 112,
+    "median": 112,
+    "q3": 112,
     "max": 112
    },
    "navigation": {
     "n": 15,
     "min": 257,
-    "q1": 258,
-    "median": 272,
-    "q3": 275,
-    "max": 289
+    "q1": 267,
+    "median": 274,
+    "q3": 289.5,
+    "max": 291
    }
   }
  },
@@ -734,27 +734,27 @@
    "next": {
     "firstPaint": {
      "n": 15,
-     "min": 36,
-     "q1": 36,
-     "median": 36,
-     "q3": 36,
-     "max": 40
+     "min": 40,
+     "q1": 44,
+     "median": 44,
+     "q3": 44,
+     "max": 48
     },
     "largestPaint": {
      "n": 15,
-     "min": 36,
-     "q1": 36,
-     "median": 36,
-     "q3": 36,
-     "max": 40
+     "min": 40,
+     "q1": 44,
+     "median": 44,
+     "q3": 44,
+     "max": 48
     },
     "ready": {
      "n": 15,
-     "min": 74.80000000074506,
-     "q1": 82.15000000037253,
-     "median": 89.80000000074506,
-     "q3": 91,
-     "max": 91.79999999701977
+     "min": 96.19999999925494,
+     "q1": 98,
+     "median": 99.59999999776483,
+     "q3": 101,
+     "max": 103.39999999850988
     },
     "blocked": {
      "n": 15,
@@ -774,61 +774,61 @@
     },
     "scriptCpu": {
      "n": 15,
-     "min": 12.02,
-     "q1": 12.516,
-     "median": 13.043000000000001,
-     "q3": 13.165,
-     "max": 13.429
+     "min": 14.491999999999999,
+     "q1": 15.2815,
+     "median": 15.415999999999999,
+     "q3": 15.658999999999999,
+     "max": 16.722
     },
     "taskCpu": {
      "n": 15,
-     "min": 57.154,
-     "q1": 58.437,
-     "median": 59.296,
-     "q3": 59.671,
-     "max": 60.165000000000006
+     "min": 68.092,
+     "q1": 69.4345,
+     "median": 70.305,
+     "q3": 70.9865,
+     "max": 73.51100000000001
     },
     "interaction": {
      "n": 15,
      "min": 48,
-     "q1": 48,
-     "median": 48,
-     "q3": 48,
+     "q1": 56,
+     "median": 56,
+     "q3": 56,
      "max": 56
     },
     "navigation": {
      "n": 15,
-     "min": 59,
-     "q1": 76.5,
+     "min": 76,
+     "q1": 91,
      "median": 91,
      "q3": 92,
-     "max": 93
+     "max": 92
     }
    },
    "astro": {
     "firstPaint": {
      "n": 15,
      "min": 40,
-     "q1": 40,
-     "median": 40,
-     "q3": 40,
-     "max": 40
+     "q1": 44,
+     "median": 44,
+     "q3": 48,
+     "max": 48
     },
     "largestPaint": {
      "n": 15,
      "min": 40,
-     "q1": 40,
-     "median": 40,
-     "q3": 40,
-     "max": 40
+     "q1": 44,
+     "median": 44,
+     "q3": 48,
+     "max": 48
     },
     "ready": {
      "n": 15,
-     "min": 70.80000000074506,
-     "q1": 72.65000000037253,
-     "median": 74.19999999925494,
-     "q3": 74.55000000074506,
-     "max": 77.09999999776483
+     "min": 80.19999999925494,
+     "q1": 80.85000000149012,
+     "median": 83.30000000074506,
+     "q3": 84.45000000111759,
+     "max": 86.5
     },
     "blocked": {
      "n": 15,
@@ -848,35 +848,35 @@
     },
     "scriptCpu": {
      "n": 15,
-     "min": 12.525,
-     "q1": 12.626,
-     "median": 12.675,
-     "q3": 12.783999999999999,
-     "max": 13.082999999999998
+     "min": 13.870000000000001,
+     "q1": 14.2735,
+     "median": 14.45,
+     "q3": 14.606,
+     "max": 15.530000000000001
     },
     "taskCpu": {
      "n": 15,
-     "min": 46.161,
-     "q1": 46.3455,
-     "median": 46.641000000000005,
-     "q3": 47.218500000000006,
-     "max": 47.618
+     "min": 53.663000000000004,
+     "q1": 53.960499999999996,
+     "median": 54.16,
+     "q3": 54.495,
+     "max": 56.751999999999995
     },
     "interaction": {
      "n": 15,
      "min": 48,
-     "q1": 48,
-     "median": 48,
-     "q3": 48,
+     "q1": 56,
+     "median": 56,
+     "q3": 56,
      "max": 56
     },
     "navigation": {
      "n": 15,
-     "min": 73,
-     "q1": 77,
-     "median": 92,
+     "min": 75,
+     "q1": 91,
+     "median": 91,
      "q3": 92,
-     "max": 109
+     "max": 93
     }
    }
   },
@@ -885,27 +885,27 @@
    "next": {
     "firstPaint": {
      "n": 15,
-     "min": 35,
-     "q1": 39.5,
-     "median": 40,
-     "q3": 48.5,
-     "max": 54
+     "min": 38,
+     "q1": 46.5,
+     "median": 50,
+     "q3": 52.5,
+     "max": 56
     },
     "largestPaint": {
      "n": 15,
-     "min": 35,
-     "q1": 39.5,
-     "median": 40,
-     "q3": 48.5,
-     "max": 54
+     "min": 38,
+     "q1": 46.5,
+     "median": 50,
+     "q3": 52.5,
+     "max": 56
     },
     "ready": {
      "n": 15,
-     "min": 79,
-     "q1": 82,
-     "median": 85,
-     "q3": 89.5,
-     "max": 95
+     "min": 89,
+     "q1": 97.5,
+     "median": 100,
+     "q3": 101,
+     "max": 104
     },
     "interaction": {
      "n": 15,
@@ -917,37 +917,37 @@
     },
     "navigation": {
      "n": 15,
-     "min": 67,
-     "q1": 73.5,
-     "median": 74,
-     "q3": 78.5,
+     "min": 69,
+     "q1": 80.5,
+     "median": 82,
+     "q3": 83,
      "max": 91
     }
    },
    "astro": {
     "firstPaint": {
      "n": 15,
-     "min": 22,
-     "q1": 29,
-     "median": 31,
-     "q3": 35.5,
-     "max": 38
+     "min": 26,
+     "q1": 31.5,
+     "median": 35,
+     "q3": 37.5,
+     "max": 39
     },
     "largestPaint": {
      "n": 15,
-     "min": 22,
-     "q1": 29,
-     "median": 31,
-     "q3": 35.5,
-     "max": 38
+     "min": 26,
+     "q1": 31.5,
+     "median": 35,
+     "q3": 37.5,
+     "max": 39
     },
     "ready": {
      "n": 15,
-     "min": 64,
-     "q1": 70.5,
-     "median": 71,
-     "q3": 75,
-     "max": 82
+     "min": 73,
+     "q1": 81,
+     "median": 85,
+     "q3": 87,
+     "max": 89
     },
     "interaction": {
      "n": 15,
@@ -955,15 +955,15 @@
      "q1": 0,
      "median": 0,
      "q3": 0,
-     "max": 0
+     "max": 16
     },
     "navigation": {
      "n": 15,
-     "min": 100,
-     "q1": 107,
-     "median": 111,
-     "q3": 116,
-     "max": 117
+     "min": 105,
+     "q1": 115,
+     "median": 122,
+     "q3": 122.5,
+     "max": 158
     }
    }
   },
@@ -973,26 +973,26 @@
     "firstPaint": {
      "n": 15,
      "min": 45,
-     "q1": 45,
-     "median": 45,
+     "q1": 46,
+     "median": 46,
      "q3": 46,
-     "max": 47
+     "max": 49
     },
     "largestPaint": {
      "n": 15,
      "min": 45,
-     "q1": 45,
-     "median": 45,
+     "q1": 46,
+     "median": 46,
      "q3": 46,
-     "max": 47
+     "max": 49
     },
     "ready": {
      "n": 15,
-     "min": 89,
+     "min": 91,
      "q1": 92,
-     "median": 93,
-     "q3": 95.5,
-     "max": 109
+     "median": 96,
+     "q3": 106.5,
+     "max": 110
     },
     "interaction": {
      "n": 15,
@@ -1005,34 +1005,34 @@
     "navigation": {
      "n": 15,
      "min": 58,
-     "q1": 65.5,
+     "q1": 66,
      "median": 72,
      "q3": 73,
-     "max": 88
+     "max": 90
     }
    },
    "astro": {
     "firstPaint": {
      "n": 15,
-     "min": 22,
-     "q1": 27,
+     "min": 21,
+     "q1": 22,
      "median": 27,
      "q3": 27,
-     "max": 27
+     "max": 28
     },
     "largestPaint": {
      "n": 15,
-     "min": 22,
-     "q1": 27,
+     "min": 21,
+     "q1": 22,
      "median": 27,
      "q3": 27,
-     "max": 27
+     "max": 28
     },
     "ready": {
      "n": 15,
-     "min": 72,
-     "q1": 77,
-     "median": 78,
+     "min": 73,
+     "q1": 73.5,
+     "median": 77,
      "q3": 79,
      "max": 80
     },
@@ -1046,10 +1046,10 @@
     },
     "navigation": {
      "n": 15,
-     "min": 58,
-     "q1": 82.5,
-     "median": 88,
-     "q3": 98,
+     "min": 82,
+     "q1": 83.5,
+     "median": 89,
+     "q3": 106,
      "max": 107
     }
    }
