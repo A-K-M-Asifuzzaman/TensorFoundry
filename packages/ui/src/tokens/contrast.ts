@@ -123,13 +123,19 @@ export function auditThemeContrast(theme: ThemeName): ContrastCheck[] {
     ["error on error-surface", c.error, c.errorSurface, 4.5],
     ["ink on success-surface", c.ink, c.successSurface, 4.5],
     ["success on success-surface", c.success, c.successSurface, 4.5],
-    // CSP-safe syntax highlighting tokens on panel
+    // CSP-safe syntax highlighting tokens on panel AND active code line surface
     ["tok-keyword on panel", c.tokKeyword, c.panel, 4.5],
     ["tok-function on panel", c.tokFunction, c.panel, 4.5],
     ["tok-number on panel", c.tokNumber, c.panel, 4.5],
     ["tok-string on panel", c.tokString, c.panel, 4.5],
     ["tok-comment on panel", c.tokComment, c.panel, 4.5],
     ["tok-operator on panel", c.tokOperator, c.panel, 4.5],
+    ["tok-keyword on computed-surface (active line)", c.tokKeyword, c.computedSurface, 4.5],
+    ["tok-function on computed-surface (active line)", c.tokFunction, c.computedSurface, 4.5],
+    ["tok-number on computed-surface (active line)", c.tokNumber, c.computedSurface, 4.5],
+    ["tok-string on computed-surface (active line)", c.tokString, c.computedSurface, 4.5],
+    ["tok-comment on computed-surface (active line)", c.tokComment, c.computedSurface, 4.5],
+    ["tok-operator on computed-surface (active line)", c.tokOperator, c.computedSurface, 4.5],
   ];
 
   // Okabe-Ito marks (>= 3:1 non-text contrast on panel)

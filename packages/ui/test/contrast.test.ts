@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditAllThemesContrast, contrastRatio, mixSrgb } from "../src/tokens/contrast.ts";
 import {
@@ -7,7 +9,39 @@ import {
   RADII,
   SPACING_PX,
   THEME_COLORS,
+  type ThemeColors,
 } from "../src/tokens/tokens.ts";
+
+const CSS_VAR_TO_TOKEN: ReadonlyArray<readonly [string, keyof ThemeColors]> = [
+  ["--tf-bg", "background"],
+  ["--tf-panel", "panel"],
+  ["--tf-ink", "ink"],
+  ["--tf-ink-muted", "inkMuted"],
+  ["--tf-rule", "rule"],
+  ["--tf-computed", "computed"],
+  ["--tf-computed-surface", "computedSurface"],
+  ["--tf-prediction", "prediction"],
+  ["--tf-prediction-surface", "predictionSurface"],
+  ["--tf-error", "error"],
+  ["--tf-error-surface", "errorSurface"],
+  ["--tf-success", "success"],
+  ["--tf-success-surface", "successSurface"],
+  ["--tf-on-computed", "onComputed"],
+  ["--tf-tok-keyword", "tokKeyword"],
+  ["--tf-tok-function", "tokFunction"],
+  ["--tf-tok-number", "tokNumber"],
+  ["--tf-tok-string", "tokString"],
+  ["--tf-tok-comment", "tokComment"],
+  ["--tf-tok-operator", "tokOperator"],
+];
+
+function extractCssVars(cssBlock: string): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const match of cssBlock.matchAll(/(--tf-[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g)) {
+    if (match[1] && match[2]) vars[match[1]] = match[2].toUpperCase();
+  }
+  return vars;
+}
 
 describe("WCAG 2.2 AA design-system contrast tokens", () => {
   it("passes every text, interaction-state, syntax-token, rule, and Okabe-Ito pair in both themes", () => {
@@ -61,5 +95,27 @@ describe("WCAG 2.2 AA design-system contrast tokens", () => {
     });
     expect(RADII).toEqual({ surface: 0, control: 4 });
     expect(mixSrgb("#FFFFFF", "#000000", 0.5)).toBe("#808080");
+  });
+
+  it("matches every color custom property in tokens.css for both light and dark themes (F19)", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "../src/styles/tokens.css"), "utf8");
+    const rootBlock = /:root,\s*\[data-theme="light"\]\s*\{([^}]+)\}/.exec(css)?.[1] ?? "";
+    const darkBlock = /\[data-theme="dark"\]\s*\{([^}]+)\}/.exec(css)?.[1] ?? "";
+    const prefersDarkBlock =
+      /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*\{([^}]+)\}/.exec(
+        css,
+      )?.[1] ?? "";
+
+    const rootVars = extractCssVars(rootBlock);
+    const darkVars = extractCssVars(darkBlock);
+    const prefersDarkVars = extractCssVars(prefersDarkBlock);
+
+    for (const [cssVar, key] of CSS_VAR_TO_TOKEN) {
+      expect(rootVars[cssVar], `light ${cssVar}`).toBe(THEME_COLORS.light[key].toUpperCase());
+      expect(darkVars[cssVar], `dark ${cssVar}`).toBe(THEME_COLORS.dark[key].toUpperCase());
+      expect(prefersDarkVars[cssVar], `prefers-color-scheme dark ${cssVar}`).toBe(
+        THEME_COLORS.dark[key].toUpperCase(),
+      );
+    }
   });
 });
