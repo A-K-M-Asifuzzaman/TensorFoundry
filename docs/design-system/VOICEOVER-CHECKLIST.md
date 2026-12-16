@@ -1,6 +1,6 @@
-# macOS VoiceOver Manual Accessibility Testing Checklist (P03)
+# macOS VoiceOver Manual Accessibility Testing Checklist (P03 → Deferred to P04)
 
-**Status:** **PENDING HUMAN EXECUTION.** Automated `axe-core` WCAG 2.2 AA scans passed in Chromium, Firefox, and WebKit (both light and dark themes, English and Bangla), and automated keyboard/focus/occlusion/dialog regressions passed in all three engines. However, automated tools cannot verify real screen-reader comprehension, Bangla pronunciation, or MathML speech ergonomics. Do **not** mark the manual screen-reader requirement complete until a person completes this checklist and records the results below.
+**Status:** **DEFERRED TO P04 BY OWNER DECISION (NOT PASSED).** On 2026-12-16, the repository owner explicitly authorized deferring manual human screen-reader verification from P03 acceptance to the end of P04. Automated `axe-core` WCAG 2.2 AA scans passed in Chromium, Firefox, and WebKit (both light and dark themes, English and Bangla), and automated keyboard/focus/occlusion/dialog regressions (`C4`, `C5`, `C7`) passed in all three engines. However, automated tools cannot verify real screen-reader comprehension, Bangla pronunciation, or MathML speech ergonomics. **Never mark this checklist `PASSED` without genuine human execution.** Manual screen-reader verification remains **mandatory before P04 acceptance and public release**.
 
 ## 1. Quick Start Procedure for the Repository Owner (macOS)
 
@@ -30,8 +30,9 @@
   - [ ] Switching to `Draw` mode exposes numeric `Step 0 … Step 20` inputs; leaving a step field blank announces empty (omitted), never `0`.
   - [ ] Switching to `Type` mode and entering text displays your words beside the chart without claiming a drawn curve exists.
 - [ ] **Run Bar, Hypothesis Invalidation & Display Limit:**
-  - [ ] Changing `Seed` does **not** re-lock `Run 20 steps`; resetting (`Reset experiment`) does **not** re-lock `Run 20 steps`; switching to `η = 0.09` **does** invalidate the prior prediction and locks `Run 20 steps` until predicted.
+  - [ ] Changing `Seed` does **not** re-lock `Run 20 steps`; resetting (`Reset experiment`) does **not** re-lock `Run 20 steps`; switching to `η = 0.09` **does** invalidate the prior prediction and locks `Run 20 steps` until predicted; opening `Edit prediction` locks `Run 20 steps` until saved again.
   - [ ] Activating `Next step` updates `Step 1 / 20`, `Step 2 / 20` cleanly without losing focus.
+  - [ ] **When a run ends, focus stays on a control:** verify at normal run completion (step 20), at the `η = 0.09` display limit (step 14), after `Reset experiment`, after `Back` to step 0, after the final `Next step`, after the last `Show next hint`, after `Show full solution` / `Hide hints`, and after `Reset parameter` — focus always stays on an enabled control and never falls back to `document.body`.
   - [ ] Predicting and running `η = 0.09` stops at step 14 and announces the visualization display limit (`10,000`) while the State Inspector reads the actual finite step 14 values (`Loss f(x, y): 6463.2399`), never `—`.
 - [ ] **Chart & Step-Keyed Table Alternative:**
   - [ ] Chart `<svg role="img">` reads its title and plain-language summary.
@@ -62,7 +63,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **PENDING — Not yet executed by a human** |
+| Status | **DEFERRED TO P04 BY OWNER DECISION — NOT PASSED (mandatory before P04 acceptance and public release)** |
 | Tester | *(Owner / human reviewer name or handle)* |
 | Date | *(YYYY-MM-DD)* |
 | macOS & Safari / Chrome versions | *(Record exact versions)* |
