@@ -11,6 +11,14 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
+import {
+  buildHttpCsp,
+  formatHeadersFile,
+  parseHeadersFile,
+  type RouteHeaderSpec,
+  resolveHeadersForPath,
+  STATIC_SECURITY_HEADERS,
+} from "./security_headers.ts";
 
 const WEB = join(import.meta.dirname, "../apps/web");
 const OUT = join(WEB, "out");
@@ -18,12 +26,17 @@ const BASELINE = join(WEB, "size-baseline.json");
 
 /** Static pages that must load zero JavaScript. */
 const ZERO_JS_PAGES = ["404.html", "index.html"];
-/** Interactive pages with one React island under strict CSP (budget QR-04: <= 300,000 B gzip JS). */
+/** Public production interactive lesson pages (one React island + worker under strict CSP; QR-04 <= 300,000 B gzip JS). */
 const ISLAND_PAGES = [
-  "en/design-system/index.html",
-  "bn/design-system/index.html",
-  "en/workspace/index.html",
-  "bn/workspace/index.html",
+  "en/lessons/gradient-descent/index.html",
+  "bn/lessons/gradient-descent/index.html",
+];
+/** Unfinished development specimen routes MUST NEVER appear in public production builds (P04 gate). */
+const FORBIDDEN_SPECIMEN_PREFIXES = [
+  "en/design-system/",
+  "bn/design-system/",
+  "en/workspace/",
+  "bn/workspace/",
 ];
 const ALL_PAGES = [...ZERO_JS_PAGES, ...ISLAND_PAGES];
 
@@ -465,10 +478,8 @@ function inspectCommonPageSecurity(
   }
 
   validateCspPolicy(page, csp, problems);
-  if (allowScripts && !hasNoindex) {
-    problems.push(
-      `out/${page} development specimen is missing <meta name="robots" content="noindex">`,
-    );
+  if (allowScripts && hasNoindex) {
+    problems.push(`out/${page} production lesson page must not carry noindex`);
   }
   return {
     inlineJs: inlineJsChunks.join("\n"),
@@ -514,7 +525,7 @@ function collectAstroAssets(
     const current = queue.pop();
     if (!current || !fileSet.has(current)) continue;
     const code = readFileSync(join(OUT, current), "utf8");
-    for (const [, dep] of code.matchAll(/["']\.\/([\w.-]+\.js)["']/g)) {
+    for (const [, dep] of code.matchAll(/["'`](?:\.\/|\/_astro\/)([\w.-]+\.js)["'`]/g)) {
       const full = `_astro/${dep}`;
       if (fileSet.has(full) && !js.has(full)) {
         js.add(full);
@@ -526,6 +537,8 @@ function collectAstroAssets(
   return { js, css };
 }
 
+const routeHeaders: RouteHeaderSpec[] = [];
+
 for (const page of ZERO_JS_PAGES) {
   if (!fileSet.has(page)) {
     problems.push(`missing file: out/${page}`);
@@ -533,7 +546,9 @@ for (const page of ZERO_JS_PAGES) {
   }
   const html = readFileSync(join(OUT, page), "utf8");
   const elements = parseHtmlElements(html);
-  inspectCommonPageSecurity(page, elements, false);
+  const { csp } = inspectCommonPageSecurity(page, elements, false);
+  const route = page === "index.html" ? "/" : `/${page}`;
+  routeHeaders.push({ route, csp: buildHttpCsp(csp ?? null) });
 }
 
 const islandBudgets: Record<string, { jsGzip: number; cssGzip: number; htmlGzip: number }> = {};
@@ -545,7 +560,9 @@ for (const page of ISLAND_PAGES) {
   }
   const html = readFileSync(join(OUT, page), "utf8");
   const elements = parseHtmlElements(html);
-  const { inlineJs } = inspectCommonPageSecurity(page, elements, true);
+  const { inlineJs, csp } = inspectCommonPageSecurity(page, elements, true);
+  const route = `/${page.replace(/index\.html$/, "")}`;
+  routeHeaders.push({ route, csp: buildHttpCsp(csp ?? null) });
 
   const { js, css } = collectAstroAssets(html, elements);
   let jsGzip = 0;
@@ -565,6 +582,28 @@ for (const page of ISLAND_PAGES) {
     );
   }
   islandBudgets[page] = { jsGzip: totalJsGzip, cssGzip, htmlGzip: size(html).gzip };
+}
+
+// Generate and verify production HTTP security response headers (`apps/web/out/_headers` — P04 gate)
+const headersContent = formatHeadersFile(routeHeaders);
+writeFileSync(join(OUT, "_headers"), headersContent, "utf8");
+fileSet.add("_headers");
+if (!files.includes("_headers")) files.push("_headers");
+const parsedHeaders = parseHeadersFile(headersContent);
+for (const { route } of routeHeaders) {
+  const effective = resolveHeadersForPath(route, parsedHeaders);
+  const cspHeader = effective["content-security-policy"] ?? "";
+  if (!cspHeader.includes("frame-ancestors 'none'")) {
+    problems.push(`out/_headers for ${route} is missing frame-ancestors 'none'`);
+  }
+  if (/unsafe-inline|unsafe-eval/i.test(cspHeader)) {
+    problems.push(`out/_headers for ${route} must not allow unsafe-inline or unsafe-eval`);
+  }
+  for (const [name, expected] of STATIC_SECURITY_HEADERS) {
+    if (effective[name.toLowerCase()] !== expected) {
+      problems.push(`out/_headers for ${route} is missing required header ${name}: ${expected}`);
+    }
+  }
 }
 
 // Verify every font subset and SIL OFL 1.1 license file exists and matches its exact SHA-256 digest
@@ -601,7 +640,13 @@ for (const asset of referencedAssets) {
 
 let clientRuntimeCount = 0;
 for (const f of files) {
-  if (ALL_PAGES.includes(f) || Object.hasOwn(EXPECTED_FONT_DIGESTS, f)) continue;
+  if (f === "_headers" || ALL_PAGES.includes(f) || Object.hasOwn(EXPECTED_FONT_DIGESTS, f)) {
+    continue;
+  }
+  if (FORBIDDEN_SPECIMEN_PREFIXES.some((prefix) => f.startsWith(prefix))) {
+    problems.push(`unfinished development specimen must not be published in production: out/${f}`);
+    continue;
+  }
   if (FORBIDDEN_ASSET.test(f)) {
     problems.push(`unexpected file: out/${f}`);
     continue;
@@ -636,10 +681,10 @@ if (problems.length === 0) {
     const old = String(before[name as keyof typeof now]?.gzip ?? "-").padStart(14);
     console.log(name.padEnd(25) + cells + old);
   }
-  console.log("\nInteractive specimen pages (gzip bytes; QR-04 JS budget <= 300,000):");
+  console.log("\nPublic interactive lesson pages (gzip bytes; QR-04 JS budget <= 300,000):");
   for (const [page, b] of Object.entries(islandBudgets)) {
     console.log(
-      `  /${page.replace(/index\.html$/, "")}`.padEnd(25) +
+      `  /${page.replace(/index\.html$/, "")}`.padEnd(36) +
         `html=${String(b.htmlGzip).padStart(6)}  css=${String(b.cssGzip).padStart(6)}  js=${String(b.jsGzip).padStart(7)}`,
     );
   }

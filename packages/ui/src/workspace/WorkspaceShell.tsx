@@ -14,9 +14,12 @@ export interface WorkspaceShellProps {
   readonly title: string;
   readonly siteName: string;
   readonly switchLanguageHref: string;
-  readonly designSystemHref: string;
+  readonly designSystemHref?: string;
+  readonly badgeLabel?: string;
+  readonly badgeTone?: "precomputed" | "computed";
   readonly statusHref: string;
   readonly conceptSteps: readonly ConceptStep[];
+  readonly preGrid?: ReactNode;
   readonly visual: ReactNode;
   readonly runBar: ReactNode;
   readonly prediction: ReactNode;
@@ -127,8 +130,11 @@ export function WorkspaceShell({
   siteName,
   switchLanguageHref,
   designSystemHref,
+  badgeLabel,
+  badgeTone = "precomputed",
   statusHref,
   conceptSteps,
+  preGrid,
   visual,
   runBar,
   prediction,
@@ -236,7 +242,12 @@ export function WorkspaceShell({
             /
           </span>
           <h1 className="tf-workspace__heading">{title}</h1>
-          <span className="tf-badge tf-badge--precomputed">{t.devSpecimenBadge}</span>
+          <span
+            className={`tf-badge tf-badge--${badgeTone}`}
+            data-provenance={badgeTone === "computed" ? "computed" : undefined}
+          >
+            {badgeLabel ?? t.devSpecimenBadge}
+          </span>
         </div>
         <div className="tf-topbar__nav">
           <fieldset className="tf-segmented tf-fieldset-reset tf-workspace__panel-toggles">
@@ -260,9 +271,11 @@ export function WorkspaceShell({
               {t.toggleGuidance}
             </button>
           </fieldset>
-          <a className="tf-btn tf-btn--compact" href={designSystemHref}>
-            {t.navSpecimen}
-          </a>
+          {designSystemHref ? (
+            <a className="tf-btn tf-btn--compact" href={designSystemHref}>
+              {t.navSpecimen}
+            </a>
+          ) : null}
           <ThemeSwitcher locale={locale} theme={theme} onSelect={setTheme} />
           <a
             className="tf-btn tf-btn--compact"
@@ -275,25 +288,49 @@ export function WorkspaceShell({
         </div>
       </header>
 
-      <main
-        id="workspace-main"
-        className="tf-workspace__grid"
-        data-path-collapsed={pathCollapsed ? "true" : "false"}
-        data-guidance-collapsed={guidanceCollapsed ? "true" : "false"}
-      >
-        <aside className="tf-workspace__path">{renderPathNav(true)}</aside>
-        <div className="tf-workspace__center-col">
-          <div className="tf-workspace__visual">{visual}</div>
-          <div className="tf-workspace__runbar-slot">{runBar}</div>
-          <div className="tf-workspace__controls">{controls}</div>
-        </div>
-        <div className="tf-workspace__right-col">
-          <div className="tf-workspace__prediction-slot">{prediction}</div>
-          <aside className="tf-workspace__guidance" aria-label={t.guidance}>
-            {guidance}
-          </aside>
-        </div>
-      </main>
+      {preGrid ? (
+        <main id="workspace-main" className="tf-workspace__main">
+          <div className="tf-lesson-reading-band">{preGrid}</div>
+          <div
+            className="tf-workspace__grid"
+            data-path-collapsed={pathCollapsed ? "true" : "false"}
+            data-guidance-collapsed={guidanceCollapsed ? "true" : "false"}
+          >
+            <aside className="tf-workspace__path">{renderPathNav(true)}</aside>
+            <div className="tf-workspace__center-col">
+              <div className="tf-workspace__visual">{visual}</div>
+              <div className="tf-workspace__runbar-slot">{runBar}</div>
+              <div className="tf-workspace__controls">{controls}</div>
+            </div>
+            <div className="tf-workspace__right-col">
+              <div className="tf-workspace__prediction-slot">{prediction}</div>
+              <aside className="tf-workspace__guidance" aria-label={t.guidance}>
+                {guidance}
+              </aside>
+            </div>
+          </div>
+        </main>
+      ) : (
+        <main
+          id="workspace-main"
+          className="tf-workspace__grid"
+          data-path-collapsed={pathCollapsed ? "true" : "false"}
+          data-guidance-collapsed={guidanceCollapsed ? "true" : "false"}
+        >
+          <aside className="tf-workspace__path">{renderPathNav(true)}</aside>
+          <div className="tf-workspace__center-col">
+            <div className="tf-workspace__visual">{visual}</div>
+            <div className="tf-workspace__runbar-slot">{runBar}</div>
+            <div className="tf-workspace__controls">{controls}</div>
+          </div>
+          <div className="tf-workspace__right-col">
+            <div className="tf-workspace__prediction-slot">{prediction}</div>
+            <aside className="tf-workspace__guidance" aria-label={t.guidance}>
+              {guidance}
+            </aside>
+          </div>
+        </main>
+      )}
 
       <dialog
         id="concept-path-dialog"

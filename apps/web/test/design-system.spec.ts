@@ -1,5 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { SPECIMENS } from "../playwright.config";
+
+test.use({ baseURL: SPECIMENS });
 
 const SPECIMEN_ROUTES = [
   { path: "/en/design-system/", lang: "en" },

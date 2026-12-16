@@ -185,6 +185,13 @@
   --tf-shadow-floating: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
+/* Bangla routes prefer Bengali webfonts directly without requesting Latin UI/Serif webfonts,
+ * keeping Bangla long-reading cold-load fonts at 372,840 B (<= 400,000 B P04 budget). */
+:root:lang(bn) {
+  --tf-font-ui: "Anek Bangla", "Anek Bangla Fallback", system-ui, -apple-system, sans-serif;
+  --tf-font-serif: "Noto Serif Bengali", "Noto Serif Bengali Fallback", Georgia, serif;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root,
   [data-theme="light"],

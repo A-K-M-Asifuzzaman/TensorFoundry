@@ -107,6 +107,181 @@
   padding-inline: var(--tf-space-3);
 }
 
+/* ── P04 Live Lesson Extensions (zero inline styles, CSP-safe) ───────── */
+.tf-workspace__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tf-lesson-reading-band {
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule);
+  padding: var(--tf-space-4) var(--tf-space-5);
+}
+
+.tf-lesson-reading {
+  max-width: 72rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+}
+
+.tf-lesson-reading__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--tf-space-3);
+}
+
+.tf-lesson-callout {
+  padding: var(--tf-space-3);
+  border-inline-start: 3px solid var(--tf-computed);
+  background-color: var(--tf-bg);
+}
+
+.tf-lesson-callout--misconception {
+  border-inline-start-color: var(--tf-prediction);
+  background-color: var(--tf-prediction-surface);
+}
+
+.tf-lesson-callout__title {
+  margin: 0 0 var(--tf-space-1);
+  font-size: var(--tf-text-ui);
+  font-weight: 700;
+}
+
+.tf-lesson-callout p {
+  margin: 0;
+  font-family: var(--tf-font-serif);
+  font-size: var(--tf-text-body);
+  line-height: var(--tf-leading-body-en);
+}
+
+:lang(bn) .tf-lesson-callout p {
+  line-height: var(--tf-leading-body-bn);
+}
+
+.tf-lesson-details {
+  border-top: 1px solid var(--tf-rule-subtle);
+  padding-top: var(--tf-space-2);
+}
+
+.tf-lesson-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--tf-text-ui);
+  padding: var(--tf-space-1) 0;
+}
+
+.tf-lesson-details__body {
+  padding-top: var(--tf-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-lesson-visuals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+}
+
+.tf-live-run-stack,
+.tf-prediction-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-seek-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-2) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-top: 1px solid var(--tf-rule-subtle);
+}
+
+.tf-seek-bar__label {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  font-size: var(--tf-text-chart);
+  font-weight: 600;
+}
+
+.tf-seek-bar .tf-slider {
+  flex: 1 1 160px;
+}
+
+.tf-param-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--tf-space-3);
+}
+
+.tf-path-minimum {
+  fill: var(--tf-bg);
+  stroke: var(--tf-success);
+  stroke-width: 2;
+}
+
+.tf-path-saddle line {
+  stroke: var(--tf-error);
+  stroke-width: 2;
+}
+
+.tf-path-start {
+  fill: var(--tf-prediction);
+  stroke: var(--tf-bg);
+  stroke-width: 1.5;
+}
+
+.tf-record-panel,
+.tf-transfer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+  padding-top: var(--tf-space-3);
+  border-top: 1px solid var(--tf-rule);
+}
+
+.tf-record-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+}
+
+.tf-record-panel__controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-transfer-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-3);
+  border: 1px solid var(--tf-rule-subtle);
+  background-color: var(--tf-bg);
+}
+
+.tf-transfer-card__prompt {
+  font-weight: 600;
+  font-size: var(--tf-text-ui);
+  margin-bottom: var(--tf-space-1);
+}
+
+.tf-free-explore {
+  margin-top: var(--tf-space-1);
+}
+
 /* ── Provenance & Semantic Badges ───────────────────────────────────── */
 .tf-badge {
   display: inline-flex;
