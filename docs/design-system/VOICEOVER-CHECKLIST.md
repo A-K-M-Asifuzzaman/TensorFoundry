@@ -1,14 +1,15 @@
-# macOS VoiceOver Manual Accessibility Testing Checklist (P03 → Deferred to P04)
+# macOS VoiceOver Manual Accessibility Testing Checklist (P03 → P04)
 
-**Status:** **DEFERRED TO P04 BY OWNER DECISION (NOT PASSED).** On 2026-12-16, the repository owner explicitly authorized deferring manual human screen-reader verification from P03 acceptance to the end of P04. Automated `axe-core` WCAG 2.2 AA scans passed in Chromium, Firefox, and WebKit (both light and dark themes, English and Bangla), and automated keyboard/focus/occlusion/dialog regressions (`C4`, `C5`, `C7`) passed in all three engines. However, automated tools cannot verify real screen-reader comprehension, Bangla pronunciation, or MathML speech ergonomics. **Never mark this checklist `PASSED` without genuine human execution.** Manual screen-reader verification remains **mandatory before P04 acceptance and public release**.
+**Status:** **PENDING HUMAN EXECUTION (NOT PASSED).** On 2026-12-16, the repository owner deferred manual human screen-reader verification from P03 acceptance to the end of P04. In P04, automated `axe-core` WCAG 2.2 AA scans, keyboard traversal, focus preservation, and strict CSP checks pass across Chromium, Firefox, and WebKit on the live bilingual `L05` (`PL-04`) gradient descent lesson (`/en/lessons/gradient-descent/` and `/bn/lessons/gradient-descent/`) as well as the internal design-system specimens. However, automated tools cannot verify real screen-reader comprehension, Bangla pronunciation, or MathML speech ergonomics. **Never mark this checklist `PASSED` without genuine human execution.** Manual screen-reader verification remains **mandatory before final P04 acceptance and public release**.
 
 ## 1. Quick Start Procedure for the Repository Owner (macOS)
 
-1. Build and serve the static site locally:
+1. Build and serve the production static site locally with real HTTP security headers:
    ```bash
    pnpm build
-   pnpm --filter @tensorfoundry/web exec astro preview --host 127.0.0.1 --port 4173
+   node scripts/preview_server.ts --host 127.0.0.1 --port 4173 --root apps/web/out
    ```
+   *(If also inspecting internal development specimens excluded from production, build them separately with `pnpm --filter @tensorfoundry/web build:specimens` and serve `apps/web/test/specimens/out` on port `4175`.)*
 2. Open **Safari** (primary macOS VoiceOver engine) and **Chrome** (secondary check).
 3. Enable full Safari keyboard navigation: *Safari → Settings → Advanced → Press Tab to highlight each item on a webpage*.
 4. Start VoiceOver with `Cmd + F5` (or Touch ID triple-click). Standard keys: `VO` = `Control + Option`; move next/previous with `VO + Right / Left`; activate with `VO + Space`; open Rotor with `VO + U`.
@@ -59,11 +60,20 @@
 - [ ] Confirm the language switch links (`English` / `বাংলা`) carry `lang="en"` / `lang="bn"` and navigate cleanly via plain links.
 - [ ] On `/bn/design-system/`, confirm all four MathML spoken alternatives (update step, partial derivative fraction, summation + Hessian matrix, and wide Taylor expansion) read in natural Bangla.
 
+### E. Live Bilingual L05 / PL-04 Lesson (`/en/lessons/gradient-descent/` and `/bn/lessons/gradient-descent/`)
+- [ ] **Initial focus & reading order:** Loading `/en/lessons/gradient-descent/` starts cleanly at the top (does not jump down to `Run controls`); VoiceOver reads the heading (`L05 · PL-04 · Gradient descent on surfaces`), `Computed` badge, learning objective (`MA-05`), misconception callout, reading prose, and expandable Hessian derivation `<details>` in natural order.
+- [ ] **Live Web Worker run & scrub:** After saving a prediction and activating `Run 20 steps`, `Step 20 / 20` and the `State inspector` announce the live computed values (`1.1712`, `0.0032`, `0.6860`). Moving the `Scrub computed step` slider to `10` announces `10` and updates both the inspector and chart tables cleanly.
+- [ ] **2D path chart & table alternative:** The `2D path (x, y)` chart reads its plain-language summary and switches to a semantic `(Step, x, y)` table via `Table view`.
+- [ ] **Prediction edit lock & Free exploration:** Opening `Edit prediction` locks `Run 20 steps`; re-selecting the active surface or preset keeps `Run` locked; after 3 distinct predictions, the `Free exploration mode` checkbox is reachable and clearly described.
+- [ ] **Experiment record import alerts (`tf-experiment/1`):** Submitting malformed or duplicate-key JSON announces an immediate `alert` error; loading a valid record announces that its stored summary remains hidden until predicted and recomputed.
+- [ ] **Transfer exercises:** Both `L05` transfer `<fieldset>` questions announce their `<legend>` prompts, radio choices, `Check answer`, and result notice cleanly.
+- [ ] **Bangla live lesson (`/bn/lessons/gradient-descent/`):** Verify `<html lang="bn">`, Bengali numerals (`ধাপ ২০ / ২০`, `০.৬৮৬০`), Bangla callouts, Bangla transfer exercises, and the `English` switch link announce cleanly without untranslated English control labels.
+
 ## 3. Human Execution Sign-Off Record
 
 | Field | Value |
 | --- | --- |
-| Status | **DEFERRED TO P04 BY OWNER DECISION — NOT PASSED (mandatory before P04 acceptance and public release)** |
+| Status | **PENDING HUMAN EXECUTION — NOT PASSED (mandatory before final P04 acceptance and public release)** |
 | Tester | *(Owner / human reviewer name or handle)* |
 | Date | *(YYYY-MM-DD)* |
 | macOS & Safari / Chrome versions | *(Record exact versions)* |
