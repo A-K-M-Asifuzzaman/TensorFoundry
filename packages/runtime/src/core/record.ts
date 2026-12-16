@@ -5,6 +5,10 @@
  * has no field for a name, an account, a date or free text, so it cannot carry them by accident.
  * Everything in an imported record is untrusted: values are checked here, the configuration by the
  * kernel, and the summary counts for nothing until the run has been computed again.
+ *
+ * Names follow three rules. An object has exactly the fields that are listed here, or, in `config`
+ * and `summary`, short names of letters and digits. No name may appear twice in one object. No name
+ * may be one that JavaScript gives a meaning to, see RESERVED.
  */
 import { ConfigError, type Kernel, type Summary } from "@tensorfoundry/kernels";
 import type { Prediction } from "./prediction";
@@ -14,6 +18,22 @@ export const MAX_RECORD_BYTES = 1_000_000;
 const MAX_DEPTH = 4;
 const MAX_FIELDS = 32;
 const MAX_TEXT = 64;
+/** Everything that each object inherits, and `prototype`. A lookup with such a name finds a function. */
+const RESERVED: ReadonlySet<string> = new Set([
+  "__defineGetter__",
+  "__defineSetter__",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "__proto__",
+  "constructor",
+  "hasOwnProperty",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+  "prototype",
+  "toLocaleString",
+  "toString",
+  "valueOf",
+]);
 
 export const LABELS = ["computed", "precomputed", "illustrative"] as const;
 export const ENGINES = ["chromium", "firefox", "webkit", "other"] as const;
@@ -70,7 +90,7 @@ export function readRecord(source: string, kernels: readonly Kernel[]): Imported
   if (source.length > MAX_RECORD_BYTES || utf8Length(source) > MAX_RECORD_BYTES) {
     throw new RecordError("file", "is larger than 1 MB");
   }
-  checkDepth(source);
+  checkStructure(source);
   let value: unknown;
   try {
     value = JSON.parse(source);
@@ -195,6 +215,7 @@ function flat(value: unknown, path: string): Flat {
   if (entries.length > MAX_FIELDS) throw new RecordError(path, "has too many fields");
   for (const [key, v] of entries) {
     const at = `${path}.${key.slice(0, 40)}`;
+    if (RESERVED.has(key)) throw new RecordError(at, "is a reserved name");
     if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(key)) throw new RecordError(at, "is not a valid name");
     if (typeof v === "string") pattern(v, at, /^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/);
     else if (typeof v === "number") {
@@ -233,18 +254,49 @@ function utf8Length(source: string): number {
   return bytes;
 }
 
-/** Runs before JSON.parse, because some engines run out of stack on deeply nested text. */
-function checkDepth(source: string): void {
-  let depth = 0;
-  let inText = false;
+/**
+ * Follows the text once, before JSON.parse, for two things that cannot be seen afterwards:
+ *
+ * - A name that appears twice in one object. JSON.parse keeps the last value without a word, and
+ *   another program may keep the first, so the same file would mean two experiments (RFC 8259, 4).
+ * - Deep nesting, for which some engines run out of stack.
+ *
+ * Names are compared as JSON.parse reads them, so an escaped letter makes no difference. Whether the
+ * text is valid JSON is left to JSON.parse: for valid JSON this reading is exact, and everything
+ * else is refused there.
+ */
+function checkStructure(source: string): void {
+  // The objects and arrays around the current place. An array has no names.
+  const open: { readonly names: Set<string> | null; readonly path: string; last: string }[] = [];
+  let nameNext = false; // the next text is a name, because it follows "{" or a comma in an object
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
-    if (inText) {
-      if (c === "\\") i++;
-      else if (c === '"') inText = false;
-    } else if (c === '"') inText = true;
-    else if (c === "{" || c === "[") {
-      if (++depth > MAX_DEPTH) throw new RecordError("file", "is nested too deeply");
-    } else if (c === "}" || c === "]") depth--;
+    const inside = open.at(-1);
+    if (c === '"') {
+      const start = i++;
+      while (i < source.length && source[i] !== '"') i += source[i] === "\\" ? 2 : 1;
+      if (!nameNext || !inside?.names) continue;
+      nameNext = false;
+      const name = readName(source.slice(start, i + 1));
+      inside.last = `${inside.path}${name.slice(0, 40)}`;
+      if (inside.names.has(name)) throw new RecordError(inside.last, "appears more than once");
+      inside.names.add(name);
+    } else if (c === "{" || c === "[") {
+      if (open.length === MAX_DEPTH) throw new RecordError("file", "is nested too deeply");
+      nameNext = c === "{";
+      const path = inside?.names ? `${inside.last}.` : (inside?.path ?? "");
+      open.push({ names: nameNext ? new Set() : null, path, last: "" });
+    } else if (c === "}" || c === "]") {
+      nameNext = false;
+      open.pop();
+    } else if (c === ",") nameNext = Boolean(inside?.names);
+  }
+}
+
+function readName(quoted: string): string {
+  try {
+    return JSON.parse(quoted) as string;
+  } catch {
+    throw new RecordError("file", "is not valid JSON");
   }
 }

@@ -147,6 +147,14 @@ describe("an import is refused, and the field is named", () => {
     ["environment.userAgent", "Mozilla/5.0", "environment.userAgent"],
     ["email", "a@example.com", "email"],
     ["__proto__", { admin: true }, "__proto__"],
+    ["config.valueOf", 1, "config.valueOf"],
+    ["result.summary.constructor", 1, "result.summary.constructor"],
+    ["result.summary.prototype", 1, "result.summary.prototype"],
+    ["result.summary.__proto__", 1, "result.summary.__proto__"],
+    ["result.summary.toString", 1, "result.summary.toString"],
+    ["result.summary.hasOwnProperty", null, "result.summary.hasOwnProperty"],
+    ["result.constructor", {}, "result.constructor"],
+    ["toString", 1, "toString"],
   ])("%s = %s", (path, value, field) => {
     expect(problem(change(path, value))).toBe(field);
     expect(({} as Record<string, unknown>).admin).toBe(undefined);
@@ -169,6 +177,52 @@ describe("an import is refused, and the field is named", () => {
     expect(problem(text)).toBe("file");
   });
 
+  // Each text adds something to one place of a valid record.
+  it.each([
+    ["a second seed", '"seed": 42', '"seed": 42, "seed": 99', "seed"],
+    ["the same seed twice", '"seed": 42', '"seed": 42, "seed": 42', "seed"],
+    ["a name that comes back later", '"mode":', '"seed": 1, "mode":', "seed"],
+    ["a second learning rate", '"lr": 0.07', '"lr": 0.07, "lr": 0.09', "config.lr"],
+    ["an escaped letter", '"lr": 0.07', '"lr": 0.07, "\\u006cr": 0.09', "config.lr"],
+    ["an escape on the first name", '"lr": 0.07', '"l\\u0072": 0.07, "lr": 0.09', "config.lr"],
+    ["a second object", '"dataset":', '"config": {}, "dataset":', "config"],
+    ["a third level", '"step": 20', '"step": 20, "step": 21', "result.summary.step"],
+    ["equal names in a list", '"mode":', '"z": [0, {"a": 1, "a": 2}], "mode":', "z.a"],
+    ["an empty name", '"lr": 0.07', '"lr": 0.07, "": 1, "": 2', "config."],
+    [
+      "an escaped reserved name",
+      '"lr": 0.07',
+      '"lr": 0.07, "\\u005f_proto__": 1',
+      "config.__proto__",
+    ],
+    [
+      "constructor, escaped",
+      '"step": 20',
+      '"step": 20, "c\\u006fnstructor": 1',
+      "result.summary.constructor",
+    ],
+  ])("%s", (_, place, text, field) => {
+    expect(TEXT.split(place).length).toBe(2);
+    const changed = TEXT.replace(place, () => text);
+    expect(() => JSON.parse(changed)).not.toThrow(); // valid JSON, but not one clear meaning
+    expect(problem(changed)).toBe(field);
+  });
+
+  it("a reserved name also for a kernel that is not known here", () => {
+    const text = change("config.toString", 1).replace('"PL-04"', '"PL-99"');
+    expect(problem(text)).toBe("config.toString");
+  });
+
+  it("not for equal names in different objects, or for text that looks like a name", () => {
+    // `steps` and `kind` each occur in two objects of every record.
+    expect(TEXT.match(/"steps":/g)?.length).toBe(2);
+    expect(problem(TEXT)).toBe("accepted");
+    expect(problem(TEXT.replace('"lr"', '"\\u006cr"'))).toBe("accepted");
+    const tricky = TEXT.replace('"id": "none"', '"id": "\\",\\"id\\":{[\\\\"');
+    expect(problem(tricky)).toBe("dataset.id"); // refused for its value
+    expect(() => readRecord(tricky, KERNELS)).toThrow("unexpected form");
+  });
+
   it("a number too large for float64", () => {
     expect(problem(TEXT.replace('"x0": 5', '"x0": 1e999'))).toBe("config.x0");
   });
@@ -184,6 +238,82 @@ describe("an import is refused, and the field is named", () => {
     const many = Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`f${i}`, i]));
     expect(problem(change("config", many))).toBe("config");
   });
+});
+
+/** Writes random JSON and knows, because it wrote it, whether a name appears twice in an object. */
+function writeRandomJson(random: Rng): { text: string; twice: boolean } {
+  const below = (n: number) => Math.floor(random.uniform() * n);
+  const NAMES = [
+    "a",
+    "b",
+    "id",
+    '"',
+    "\\",
+    "{",
+    "}",
+    "[",
+    ",",
+    ":",
+    '","a":',
+    "é",
+    "__proto__",
+    "",
+  ];
+  let twice = false;
+  const space = () => ["", "", " ", "\n\t"][below(4)];
+  const quote = (name: string) => {
+    let out = "";
+    for (const c of name) {
+      const must = c === '"' || c === "\\";
+      const hex = `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
+      out +=
+        below(4) === 0
+          ? below(2)
+            ? hex
+            : hex.toUpperCase().replace("U", "u")
+          : must
+            ? `\\${c}`
+            : c;
+    }
+    return `"${out}"`;
+  };
+  const value = (depth: number): string => {
+    const kind = depth === 0 ? 3 + below(2) : below(depth < 4 ? 5 : 3);
+    if (kind < 2) return quote(NAMES[below(NAMES.length)] as string);
+    if (kind === 2) return ["1", "-0.5e3", "true", "null"][below(4)] as string;
+    const items: string[] = [];
+    const names = new Set<string>();
+    for (let n = below(6); n > 0; n--) {
+      if (kind === 3) items.push(value(depth + 1));
+      else {
+        const name = NAMES[below(NAMES.length)] as string;
+        twice ||= names.has(name);
+        names.add(name);
+        items.push(`${quote(name)}${space()}:${space()}${value(depth + 1)}`);
+      }
+    }
+    const inner = items.join(`${space()},${space()}`);
+    return kind === 3 ? `[${space()}${inner}]` : `{${inner}${space()}}`;
+  };
+  return { text: `${space()}${value(0)}${space()}`, twice };
+}
+
+it("20,000 random files: a name is reported as double exactly when it is", () => {
+  const random = new Rng(99);
+  const count = { twice: 0, once: 0 };
+  for (let i = 0; i < 20_000; i++) {
+    const { text, twice } = writeRandomJson(random);
+    JSON.parse(text);
+    let message = "accepted";
+    try {
+      readRecord(text, KERNELS);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    if (message.endsWith("appears more than once") !== twice) expect.fail(`${twice}: ${text}`);
+    count[twice ? "twice" : "once"]++;
+  }
+  expect(Math.min(count.twice, count.once)).toBeGreaterThan(1000);
 });
 
 describe("fuzzing with a fixed seed", () => {
