@@ -27,11 +27,11 @@ pnpm browsers             # Chromium, Firefox and WebKit; on Linux add --with-de
 
 | Command | Does |
 | --- | --- |
-| `pnpm check` | Format, lint and types for TypeScript and Python, the purity of numerical code, and the checks of the planning documents |
+| `pnpm check` | Format, lint and types for TypeScript, Astro pages and Python, the purity of numerical code, and the checks of the planning documents |
 | `pnpm test` | Unit tests in Node.js and Python |
 | `pnpm test:reference` | The full scientific reference: every published value again, and second methods, with pinned NumPy, SciPy and scikit-learn. Run it before a release; CI runs it for every change |
-| `pnpm test:e2e` | Kernels, runtime and the laboratory test page in three browser engines; then builds the site and tests it in them |
-| `pnpm build` | Static site in `apps/web/out`, a check of its file list, and the size report |
+| `pnpm test:e2e` | Kernels, runtime and the laboratory test page in three browser engines; then builds the site and tests it in them, and a laboratory inside an Astro test page |
+| `pnpm build` | Static site in `apps/web/out`, a check of its files and scripts, and the size report |
 | `pnpm format` | Corrects format and simple lint errors |
 | `pnpm check:deps` | Known vulnerabilities in the locked packages |
 | `pnpm check:secrets` | Scans the whole Git history for secrets. It fails in a shallow clone, because older commits would be missed |
@@ -40,17 +40,17 @@ pnpm browsers             # Chromium, Firefox and WebKit; on Linux add --with-de
 | `pnpm --filter @tensorfoundry/lab-ui dev` | Test page of the laboratory. Add `?slow` to the address to have time to press Pause |
 | `pnpm --filter @tensorfoundry/runtime bench` | Measures speed, pauses, memory of the trace and recovery in three engines |
 
-Next.js collects anonymous usage data unless told otherwise. CI turns it off. To do the same, set `NEXT_TELEMETRY_DISABLED=1`.
+Astro collects anonymous usage data unless told otherwise. CI turns it off. To do the same, set `ASTRO_TELEMETRY_DISABLED=1`.
 
 ## Structure and boundaries
 
 | Path | Holds | Rule |
 | --- | --- | --- |
-| `apps/web/` | The site. `site.ts` holds the working title, in one place | Static export only: no server actions, middleware or route handlers ([ADR-0001](adr/0001-local-first-static-web.md)) |
+| `apps/web/` | The site, in Astro. `site.ts` holds the working title, in one place. `test/island/` is a test page with a laboratory, built apart from the site. [How to build on it](astro-integration.md) | Static output only: no adapter, server islands, actions or middleware. A page without an island loads no script ([ADR-0011](adr/0011-astro-static-site.md), proposed) |
 | `packages/kernels/` | Numerical code in TypeScript: the random generator, its streams, the kernel contract and PL-04. [How to write a kernel](kernel-development.md) | No DOM, no React, no network, no `Math.random()` ([ADR-0002](adr/0002-numerical-runtime.md), [ADR-0004](adr/0004-deterministic-experiments.md)) |
 | `packages/runtime/` | Runs, stops, replays and records experiments. `src/core` is pure; `src/browser` holds the worker and the page's side | No React and no framework. `src/core` follows the rules for kernels |
 | `packages/lab-ui/` | A plain laboratory in React, to test the runtime | Not part of the site; the design comes in P03 |
-| `benchmarks/` | The [comparison of Next.js and Astro](benchmarks/P02-FRAMEWORK-COMPARISON.md) | Not part of the site. Deleted after the owner's choice |
+| `benchmarks/` | The [comparison of Next.js and Astro](benchmarks/P02-FRAMEWORK-COMPARISON.md) | [Archived](../benchmarks/p02-framework/README.md). Not in the workspace: not installed, built or updated |
 | `reference/` | The same algorithms in Python, written separately | Never translated line by line from the kernel: a copied mistake would pass |
 | `scripts/` | Checks that CI and contributors run | Python standard library or Node.js only |
 | `.github/` | CI | Actions pinned by commit SHA |
@@ -75,11 +75,17 @@ It is made for mistakes, not for an attacker: code can still build a name from t
 - **Unit tests** are beside the code in `test/` (Vitest) or `reference/tests/` (pytest).
 - **Browser tests of kernels** use Vitest Browser Mode. It loads the module in real engines from its own server, so the site needs no test page.
 - **Page tests** use Playwright and axe on the exported files, served as a static host would. Automated accessibility checks find only part of the problems; a person must also check with a screen reader before release.
-- **A new page** fails `pnpm build` until its files are added to the list in `scripts/check_build.ts`. This is how a test page is kept out of the site.
+- **A new page** fails `pnpm build` until its files are added to the list in `scripts/check_build.ts`. This is how a test page is kept out of the site. The check also refuses any script on these pages.
 - **No focused or skipped tests.** Lint refuses `.only` and `.skip`, and the test runs fail if a test was focused or skipped while running. A skip that is really needed, for example for a feature that one engine lacks, goes into `scripts/allowed-skips.json` as `"full test name": "reason"`, in the same pull request, so that a reviewer sees it. The list is empty today.
 - **The light reference run** inside `pnpm check` prints `SKIP` for the two tests that need NumPy, SciPy and scikit-learn. Only `pnpm test:reference`, where a skip is a failure, shows that the published values are right.
 - **Python** belongs in `reference/` or `scripts/`. Anywhere else it would escape the type checker, so `pnpm check` refuses it.
 - **A new check** needs a fault in `scripts/self_test.py` that it must catch.
+
+## Packages from outside the repository
+
+Node.js and Vite look for a package in `node_modules` here and then in every folder above. If a folder above your clone has a `node_modules`, for example in your home folder, a build could pick up a package from there. In the first Astro version this happened and broke the build (audit finding P02-F05).
+
+`environments.prerender.resolve.noExternal: true` in `apps/web/astro.config.ts` prevents it: the build bundles the packages that Astro itself installed, found from Astro's own place. Keep this line. `pnpm self-test` builds below a folder with foreign copies of every installed package, and checks that the build fails again without the line. `node-linker`, hoisting and pnpm's isolation are unchanged.
 
 ## Continuous integration
 
@@ -111,6 +117,8 @@ If you add a job, add it to `needs` in `ci.yml` **and** to `JOBS` in `scripts/ga
 
 | Change | Steps |
 | --- | --- |
+| Astro | `astro`, `@astrojs/react` and `@astrojs/check` together. Then look at the `overrides` in `pnpm-workspace.yaml`: the reason to remove each one is written beside it |
+| TypeScript | The root uses 7. `apps/web` stays on 6 until `@astrojs/check` supports 7 |
 | Package | `pnpm add -E NAME@VERSION --filter PROJECT`, or `uv add --dev NAME==VERSION`; commit the lockfile |
 | Node.js or Python | Change the version file, and `engines` or `requires-python`. Python must stay on the line that [Pyodide](https://pyodide.org/en/stable/project/changelog.html) uses |
 | pnpm | `pnpm self-update VERSION`, which also writes the hash |
@@ -128,7 +136,8 @@ If you add a job, add it to `needs` in `ci.yml` **and** to `JOBS` in `scripts/ga
 | `ERR_PNPM_OUTDATED_LOCKFILE`, or `The lockfile needs to be updated` | A manifest changed without its lockfile. Run `pnpm install` or `uv lock` and commit the result |
 | A package version is too new to install | The three-day delay. Wait, or choose the version before it |
 | `Executable doesn't exist`, from Playwright | Run `pnpm browsers` |
-| Port 4173 is in use | The page tests use it. Stop the other program |
+| Port 4173 or 4174 is in use | The page tests use both. Stop the other program |
 | `unexpected file: out/...` | A new page or public file. Add it to `scripts/check_build.ts` if it belongs in the site |
+| `out/... loads a script, and it needs none` | A `<script>` or a `client:` instruction on a page that should have neither. A real laboratory page needs its own rule in `scripts/check_build.ts` |
 | A test file does not appear in `git status` | A global ignore rule. This repository overrides one for `test/`; check with `git check-ignore -v FILE` |
 | `._name` files on an external macOS drive | Written by macOS and ignored by Git. They can be deleted |
