@@ -407,9 +407,9 @@ CASES: list[tuple[str, str, str, str | None, str, list[str]]] = [
         "altered font bytes in the production site (F26)",
         "apps/web/public/fonts/jetbrains-mono-var-latin.woff2",
         "",
-        None,
+        "X",
         "pnpm build",
-        ["missing font or license file: out/fonts/jetbrains-mono-var-latin.woff2"],
+        ["font or license digest mismatch for out/fonts/jetbrains-mono-var-latin.woff2"],
     ),
     (
         "weakened CSP allowing unsafe-inline (F25/F26)",

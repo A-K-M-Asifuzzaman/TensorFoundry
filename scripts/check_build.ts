@@ -77,6 +77,8 @@ const MAX_ISLAND_JS_GZIP = 300_000;
 interface HtmlElement {
   readonly tag: string;
   readonly attrs: ReadonlyMap<string, string>;
+  /** Full ordered list of attribute occurrences so duplicate attributes cannot smuggle values. */
+  readonly attrList: ReadonlyArray<readonly [string, string]>;
   readonly rawText?: string;
 }
 
@@ -127,10 +129,16 @@ function parseHtmlElements(html: string): HtmlElement[] {
     i = lt + 1;
     if (i >= len) break;
 
-    // Comment <!-- ... -->
+    // Comment <!-- ... --> (handles HTML5 abrupt-closing <!--> and <!--->)
     if (html.startsWith("!--", i)) {
-      const end = html.indexOf("-->", i + 3);
-      i = end === -1 ? len : end + 3;
+      if (html[i + 3] === ">") {
+        i += 4;
+      } else if (html.startsWith("->", i + 3)) {
+        i += 5;
+      } else {
+        const end = html.indexOf("-->", i + 3);
+        i = end === -1 ? len : end + 3;
+      }
       continue;
     }
     // DOCTYPE or processing instruction
@@ -152,8 +160,9 @@ function parseHtmlElements(html: string): HtmlElement[] {
     if (i === nameStart) continue;
     const tag = html.slice(nameStart, i).toLowerCase();
 
-    // Attributes
+    // Attributes (store every occurrence in attrList so duplicate attributes are all checked)
     const attrs = new Map<string, string>();
+    const attrList: Array<readonly [string, string]> = [];
     while (i < len) {
       while (i < len && isWs(html[i] ?? "")) i++;
       if (i >= len) break;
@@ -172,6 +181,11 @@ function parseHtmlElements(html: string): HtmlElement[] {
       }
       const attrStart = i;
       while (i < len && !isWs(html[i] ?? "") && !"=/>\"'".includes(html[i] ?? "")) i++;
+      // Guard against infinite loops on stray quotes or '=' such as <p "x">
+      if (i === attrStart) {
+        i++;
+        continue;
+      }
       const attrName = html.slice(attrStart, i).toLowerCase();
       while (i < len && isWs(html[i] ?? "")) i++;
       let attrValue = "";
@@ -196,7 +210,11 @@ function parseHtmlElements(html: string): HtmlElement[] {
           attrValue = html.slice(valStart, i);
         }
       }
-      if (attrName) attrs.set(attrName, decodeHtmlEntities(attrValue));
+      if (attrName) {
+        const decoded = decodeHtmlEntities(attrValue);
+        if (!attrs.has(attrName)) attrs.set(attrName, decoded);
+        attrList.push([attrName, decoded]);
+      }
     }
 
     // Raw text elements (<script>, <style>): scan until a valid closing tag `</tag...>`
@@ -219,9 +237,9 @@ function parseHtmlElements(html: string): HtmlElement[] {
         scan = closeStart + 2;
       }
       if (bodyEnd === len) i = len;
-      elements.push({ tag, attrs, rawText: html.slice(bodyStart, bodyEnd) });
+      elements.push({ tag, attrs, attrList, rawText: html.slice(bodyStart, bodyEnd) });
     } else {
-      elements.push({ tag, attrs });
+      elements.push({ tag, attrs, attrList });
     }
   }
   return elements;
@@ -250,7 +268,8 @@ function stripControlAndSpace(raw: string): string {
 function isExternalUrl(raw: string): string | null {
   const trimmed = raw.trim();
   const normalized = stripControlAndSpace(trimmed);
-  if (/^(?:https?:)?\/\//i.test(normalized)) return trimmed;
+  // Matches http://, https://, http:/, https:/, //, /\, \/ and \\ host prefixes
+  if (/^(?:https?:[/\\]+|[/\\]{2})/i.test(normalized)) return trimmed;
   return null;
 }
 
@@ -283,7 +302,11 @@ function validateCspPolicy(page: string, policyRaw: string | undefined, problems
     const space = trimmed.search(/\s/);
     const name = (space === -1 ? trimmed : trimmed.slice(0, space)).toLowerCase();
     const val = space === -1 ? "" : trimmed.slice(space + 1).trim();
-    directives.set(name, val);
+    if (directives.has(name)) {
+      problems.push(`out/${page} CSP contains duplicate directive: ${name}`);
+    } else {
+      directives.set(name, val);
+    }
   }
 
   for (const [dir, expected] of Object.entries(REQUIRED_CSP_DIRECTIVES)) {
@@ -327,6 +350,7 @@ function inspectCommonPageSecurity(
   allowScripts: boolean,
 ): { inlineJs: string; inlineCss: string; csp: string | undefined } {
   let csp: string | undefined;
+  let hasNoindex = false;
   const inlineJsChunks: string[] = [];
   const inlineCssChunks: string[] = [];
 
@@ -337,8 +361,15 @@ function inspectCommonPageSecurity(
 
     if (el.tag === "meta") {
       const httpEquiv = (el.attrs.get("http-equiv") ?? "").trim().toLowerCase();
+      const metaName = (el.attrs.get("name") ?? "").trim().toLowerCase();
       const content = el.attrs.get("content") ?? "";
+      if (metaName === "robots" && /\bnoindex\b/i.test(content)) {
+        hasNoindex = true;
+      }
       if (httpEquiv === "content-security-policy") {
+        if (csp !== undefined) {
+          problems.push(`out/${page} contains duplicate Content Security Policy meta element`);
+        }
         csp = content;
       } else if (httpEquiv === "refresh") {
         // Matches both `0;url=https://...` and `0; https://...`
@@ -354,7 +385,7 @@ function inspectCommonPageSecurity(
       }
     }
 
-    for (const [attr, val] of el.attrs.entries()) {
+    for (const [attr, val] of el.attrList) {
       if (attr.startsWith("on")) {
         if (!allowScripts) {
           problems.push(`out/${page} loads a script, and it needs none: ${attr}=`);
@@ -364,6 +395,9 @@ function inspectCommonPageSecurity(
       }
       if (attr === "style") {
         problems.push(`out/${page} contains an inline style attribute, which violates strict CSP`);
+      }
+      if (attr === "srcdoc") {
+        problems.push(`out/${page} contains forbidden srcdoc attribute`);
       }
       const isEmptyFavicon =
         el.tag === "link" &&
@@ -383,16 +417,23 @@ function inspectCommonPageSecurity(
         attr === "poster" ||
         attr === "data" ||
         attr === "action" ||
-        attr === "formaction"
+        attr === "formaction" ||
+        attr === "xlink:href"
       ) {
         const ext = isExternalUrl(val);
         if (ext) problems.push(`out/${page} loads from another site: ${ext}`);
+      }
+      if (attr === "ping") {
+        for (const u of val.trim().split(/\s+/).filter(Boolean)) {
+          const ext = isExternalUrl(u);
+          if (ext) problems.push(`out/${page} loads from another site: ${ext}`);
+        }
       }
       if (attr === "href" && el.tag !== "a") {
         const ext = isExternalUrl(val);
         if (ext) problems.push(`out/${page} loads from another site: ${ext}`);
       }
-      if (attr === "srcset") {
+      if (attr === "srcset" || attr === "imagesrcset") {
         for (const u of parseSrcsetUrls(val)) {
           const ext = isExternalUrl(u);
           if (ext) problems.push(`out/${page} loads from another site: ${ext}`);
@@ -424,6 +465,11 @@ function inspectCommonPageSecurity(
   }
 
   validateCspPolicy(page, csp, problems);
+  if (allowScripts && !hasNoindex) {
+    problems.push(
+      `out/${page} development specimen is missing <meta name="robots" content="noindex">`,
+    );
+  }
   return {
     inlineJs: inlineJsChunks.join("\n"),
     inlineCss: inlineCssChunks.join("\n"),
@@ -543,6 +589,12 @@ for (const asset of referencedAssets) {
     const clean = url.replace(/[.,;:'"]+$/, "");
     if (!ALLOWED_ASSET_EXTERNAL_URLS.has(clean)) {
       problems.push(`out/${asset} references external URL: ${clean}`);
+    }
+  }
+  if (asset.endsWith(".css")) {
+    for (const [, protoRel] of content.matchAll(/url\(\s*['"]?(\/\/[^)'"\s]+)/gi)) {
+      if (protoRel)
+        problems.push(`out/${asset} references protocol-relative external URL: ${protoRel}`);
     }
   }
 }
