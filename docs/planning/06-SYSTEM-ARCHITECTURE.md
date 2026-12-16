@@ -7,7 +7,7 @@ The laboratories run in the learner's browser. A small server exists only for th
 ```mermaid
 flowchart TB
   subgraph Browser
-    UI[Next.js pages and lesson shell]
+    UI[Astro pages with React islands]
     K[Kernel worker]
     UI <--> K
     subgraph SB[Separate sandbox site]
@@ -37,7 +37,7 @@ Nothing is built before the stage that needs it.
 
 | Technology | Decision | Reason | Record |
 | --- | --- | --- | --- |
-| Next.js and TypeScript | Use, with static export for public pages | Shared React shell, strong typing for kernels, cheap hosting | [ADR-0001](../adr/0001-local-first-static-web.md) |
+| Astro and TypeScript, with React for interactive parts | Use, static output only. Selected by the owner; replaces Next.js when P02-M01 is accepted | Reading pages need no JavaScript, laboratory pages about half as much | [ADR-0011](../adr/0011-astro-static-site.md), proposed; [ADR-0001](../adr/0001-local-first-static-web.md) until then |
 | Web Workers | Use | Keeps controls responsive during computation | [ADR-0002](../adr/0002-numerical-runtime.md) |
 | Own TypeScript kernels | Use | Labs need inspectable float64 steps, not tensor throughput | [ADR-0002](../adr/0002-numerical-runtime.md) |
 | TensorFlow.js | Do not use | Last release found is 4.22.0, October 2024; hides the steps we teach | [ADR-0002](../adr/0002-numerical-runtime.md) |
@@ -56,7 +56,7 @@ Nothing is built before the stage that needs it.
 ## Repository layout (created in P01 and later, not now)
 
 ```text
-apps/web/          Next.js site, lesson shell and views
+apps/web/          Astro site, lesson layouts and React islands
 packages/kernels/  Algorithms, random generator, worker protocol
 services/api/      FastAPI service (P11)
 content/           Lessons, items, glossary, concept graph

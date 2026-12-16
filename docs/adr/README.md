@@ -14,3 +14,4 @@ Each record states a decision, the options considered and what would change it. 
 | [0008](0008-language-model-access.md) | Optional mentor behind a small provider interface | Proposed |
 | [0009](0009-adaptive-baseline.md) | Rules and simple knowledge tracing before learned models | Proposed |
 | [0010](0010-content-as-files.md) | Content as validated files in Git | Proposed |
+| [0011](0011-astro-static-site.md) | Astro with React islands for the static learning platform | Proposed. Selected by the owner; supersedes 0001 when the migration P02-M01 is accepted |
