@@ -189,7 +189,9 @@
  * keeping Bangla long-reading cold-load fonts at 372,840 B (<= 400,000 B P04 budget). */
 :root:lang(bn) {
   --tf-font-ui: "Anek Bangla", "Anek Bangla Fallback", system-ui, -apple-system, sans-serif;
-  --tf-font-serif: "Noto Serif Bengali", "Noto Serif Bengali Fallback", Georgia, serif;
+  --tf-font-serif:
+    "Noto Serif Bengali", "Noto Serif Bengali Fallback", "Noto Serif Bengali Linux Fallback",
+    Georgia, serif;
 }
 
 @media (prefers-reduced-motion: reduce) {

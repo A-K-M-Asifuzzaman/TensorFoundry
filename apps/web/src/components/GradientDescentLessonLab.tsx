@@ -487,7 +487,7 @@ export function GradientDescentLessonLab({
         xLabel={copy.labels.stepUnit}
         yLabel={copy.labels.lossUnit}
         xDomain={[0, config.steps]}
-        resultSeries={lossSeries}
+        resultSeries={lossSeries.length > 0 ? lossSeries : [{ x: 0, y: null }]}
         predictionSeries={drawnPredictionSeries}
         {...(textualPredictionNote ? { predictionTextNote: textualPredictionNote } : {})}
         activeIndex={view.step}

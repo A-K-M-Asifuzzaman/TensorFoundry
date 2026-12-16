@@ -420,6 +420,25 @@ CASES: list[tuple[str, str, str, str | None, str, list[str]]] = [
         ["CSP directive default-src must be \"'self'\""],
     ),
     (
+        "development specimen published into production site (P04)",
+        "apps/web/src/pages/en/design-system.astro",
+        "",
+        '---\n---\n<html lang="en"><body>specimen</body></html>\n',
+        "pnpm build",
+        [
+            "development specimen must not be published in production: "
+            "out/en/design-system/index.html"
+        ],
+    ),
+    (
+        "frame-ancestors removed from HTTP security headers (P04)",
+        "scripts/security_headers.ts",
+        "return base.includes(\"frame-ancestors\") ? base : `${base}; frame-ancestors 'none'`;",
+        "return base;",
+        "pnpm build",
+        ["out/_headers for / is missing frame-ancestors 'none'"],
+    ),
+    (
         "page for unknown addresses removed",
         "apps/web/src/pages/404.astro",
         "",
