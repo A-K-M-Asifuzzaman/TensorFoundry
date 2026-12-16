@@ -5,6 +5,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 ## [Unreleased]
 
 ### Added
+- P03 design system package (`packages/ui`, `@tensorfoundry/ui`, tokens `v1.0.0`): light/dark colour and interaction tokens with automated WCAG 2.2 AA contrast audit, deterministic scientific number/axis tick formatting (never plotting `undefined` as zero), CSP-compatible class-based syntax highlighting (`M01-F02`), native MathML renderer with linked terms and LaTeX copy, all nine laboratory components, and the five-viewport responsive workspace shell.
+- Five self-hosted SIL OFL 1.1 variable `.woff2` font subsets (`Anek Latin`, `Anek Bangla`, `Noto Serif`, `Noto Serif Bengali`, `JetBrains Mono`) split by script (`fonts-latin.css` and `fonts-bengali.css`) so English lesson pages never download Bengali fonts.
+- Bilingual Astro specimen and interactive gradient descent pages (`/en/design-system/`, `/bn/design-system/`, `/en/workspace/`, `/bn/workspace/`, clearly labelled `Illustrative` / `চিত্রিত উদাহরণ`) running under strict Astro CSP (`security.csp: true`, `markdown.syntaxHighlight: false`) with three-engine Playwright and `axe-core` WCAG 2.2 AA tests.
+- Design system guide (`docs/design-system/README.md`), font license record (`docs/design-system/FONT-LICENSES.md`), macOS VoiceOver human testing checklist (`docs/design-system/VOICEOVER-CHECKLIST.md`), and P03 acceptance record (`docs/phases/P03-ACCEPTANCE.md`).
 - Guide for building lessons and laboratories on Astro, and ADR-0011.
 - Browser tests of a laboratory as an Astro island with its worker, under a Content Security Policy.
 - Laboratory runtime: experiments run in a Web Worker and can be paused, stepped, cancelled and sent back to any step, with exact replay of the random numbers.
@@ -43,6 +47,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - Sandbox on a separate site, snapshot-based group views, and request and session rules.
 
 ### Fixed
+- Hardened `scripts/check_build.ts` and `scripts/self_test.py` against duplicate client runtime files, single-quoted foreign-origin URLs, and external `<meta http-equiv="refresh">` redirects (`M01-F01`), and verified Dependabot alerts `#1–#3` resolved on `main` (`M01-F03`).
 - Packages in a folder above the repository can no longer enter the build of the site (audit finding P02-F05).
 - Three moderate advisories in `css-what`, a package that Astro uses while building, are closed by version 8.1.0.
 - Audit P02-R01: every message of a worker is checked completely before any part is used; answers to older requests and replaced workers change nothing; a damaged message keeps the last valid step.
