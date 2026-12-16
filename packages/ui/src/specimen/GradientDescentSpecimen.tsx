@@ -19,6 +19,8 @@ import { type ConceptStep, WorkspaceShell } from "../workspace/WorkspaceShell.ts
 import FIXTURE from "./illustrative-gd.json" with { type: "json" };
 
 export type PresetKey = "0.04" | "0.07" | "0.09";
+type RunLifecycleState = "unstarted" | "running" | "paused" | "completed" | "display-limit";
+type CompletedOutcome = "completed" | "display-limit";
 
 export interface IllustrativeStep {
   readonly step: number;
@@ -79,8 +81,14 @@ export function GradientDescentSpecimen({
   const [predictionsByEta, setPredictionsByEta] = useState<
     Partial<Record<PresetKey, PredictionSubmission>>
   >({});
-  /** Tracks which presets have completed or run at least one step after predicting (prevents early answer leak — F04). */
-  const [ranByEta, setRanByEta] = useState<Partial<Record<PresetKey, boolean>>>({});
+  /** Tracks the explicit lifecycle phase of each preset run (unstarted / running / paused / completed / display-limit — R1). */
+  const [_runPhaseByEta, setRunPhaseByEta] = useState<
+    Partial<Record<PresetKey, RunLifecycleState>>
+  >({});
+  /** Tracks ONLY presets that actually finished (step 20) or reached their documented display limit (step 14) after predicting (R1). */
+  const [completedByEta, setCompletedByEta] = useState<
+    Partial<Record<PresetKey, CompletedOutcome>>
+  >({});
   const [editingPrediction, setEditingPrediction] = useState<boolean>(true);
   const [greyscale, setGreyscale] = useState<boolean>(false);
   const linked = useLinkedTerm();
@@ -105,23 +113,35 @@ export function GradientDescentSpecimen({
   const current = fullSeries[clampedStep] ?? fullSeries[0];
   const previous = clampedStep > 0 ? fullSeries[clampedStep - 1] : undefined;
   const prediction = predictionsByEta[preset] ?? null;
-  const hasRunCurrent = Boolean(ranByEta[preset]) || clampedStep > 0;
+  const terminalOutcome: CompletedOutcome = stoppedAtDisplayCeiling ? "display-limit" : "completed";
+  const isCurrentCompleted = Boolean(prediction && completedByEta[preset]);
   const atDisplayCeiling = stoppedAtDisplayCeiling && clampedStep >= displayLastIndex;
 
   useEffect(() => {
     if (!running) return;
     if (clampedStep >= displayLastIndex) {
       setRunning(false);
+      setRunPhaseByEta((prev) => ({ ...prev, [preset]: terminalOutcome }));
+      setCompletedByEta((prev) =>
+        prev[preset] === terminalOutcome ? prev : { ...prev, [preset]: terminalOutcome },
+      );
       return;
     }
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const delay = reduced ? 0 : 240;
     const id = window.setTimeout(() => {
-      setStep((s) => Math.min(displayLastIndex, s + 1));
-      setRanByEta((prev) => (prev[preset] ? prev : { ...prev, [preset]: true }));
+      const nextStep = Math.min(displayLastIndex, clampedStep + 1);
+      setStep(nextStep);
+      if (nextStep >= displayLastIndex) {
+        setRunning(false);
+        setRunPhaseByEta((prev) => ({ ...prev, [preset]: terminalOutcome }));
+        setCompletedByEta((prev) =>
+          prev[preset] === terminalOutcome ? prev : { ...prev, [preset]: terminalOutcome },
+        );
+      }
     }, delay);
     return () => window.clearTimeout(id);
-  }, [running, clampedStep, displayLastIndex, preset]);
+  }, [running, clampedStep, displayLastIndex, preset, terminalOutcome]);
 
   const status: RunStatus = running
     ? "running"
@@ -245,21 +265,48 @@ export function GradientDescentSpecimen({
           }
         : {})}
       onRun={() => {
-        setRanByEta((prev) => ({ ...prev, [preset]: true }));
+        if (clampedStep >= displayLastIndex) {
+          setRunPhaseByEta((prev) => ({ ...prev, [preset]: terminalOutcome }));
+          setCompletedByEta((prev) =>
+            prev[preset] === terminalOutcome ? prev : { ...prev, [preset]: terminalOutcome },
+          );
+          return;
+        }
+        setRunPhaseByEta((prev) => ({ ...prev, [preset]: "running" }));
         setRunning(true);
       }}
-      onPause={() => setRunning(false)}
+      onPause={() => {
+        setRunning(false);
+        setRunPhaseByEta((prev) => ({
+          ...prev,
+          [preset]: clampedStep > 0 ? "paused" : "unstarted",
+        }));
+      }}
       onStep={() => {
-        setRanByEta((prev) => ({ ...prev, [preset]: true }));
-        setStep((s) => Math.min(displayLastIndex, s + 1));
+        const nextStep = Math.min(displayLastIndex, clampedStep + 1);
+        setStep(nextStep);
+        if (nextStep >= displayLastIndex) {
+          setRunPhaseByEta((prev) => ({ ...prev, [preset]: terminalOutcome }));
+          setCompletedByEta((prev) =>
+            prev[preset] === terminalOutcome ? prev : { ...prev, [preset]: terminalOutcome },
+          );
+        } else {
+          setRunPhaseByEta((prev) => ({ ...prev, [preset]: "paused" }));
+        }
       }}
       onBack={() => {
         setRunning(false);
-        setStep((s) => Math.max(0, s - 1));
+        const nextStep = Math.max(0, clampedStep - 1);
+        setStep(nextStep);
+        setRunPhaseByEta((prev) => ({
+          ...prev,
+          [preset]: nextStep > 0 ? "paused" : "unstarted",
+        }));
       }}
       onReset={() => {
         setRunning(false);
         setStep(0);
+        setRunPhaseByEta((prev) => ({ ...prev, [preset]: "unstarted" }));
       }}
       onSeedChange={(nextSeed) => {
         // Changing seed alone does NOT invalidate the prediction hypothesis (Document 07 & F04).
@@ -309,6 +356,7 @@ export function GradientDescentSpecimen({
                 setRunning(false);
                 setPreset(key);
                 setStep(0);
+                setEditingPrediction(!predictionsByEta[key]);
               }}
             >
               η = {toLocaleDigits(key, locale)}
@@ -458,11 +506,11 @@ export function GradientDescentSpecimen({
         key={preset}
         locale={locale}
         title={locale === "bn" ? "ইঙ্গিতের ধাপ" : "Hint ladder"}
-        allowSolution={hasRunCurrent}
+        allowSolution={isCurrentCompleted}
         solutionLockedReason={
           locale === "bn"
-            ? "সম্পূর্ণ সমাধান দেখার আগে অন্তত একবার অনুমান করে পরীক্ষা চালান।"
-            : "Run at least one predicted step before revealing the full solution."
+            ? "সম্পূর্ণ সমাধান দেখার আগে অনুমান সংরক্ষণ করে পরীক্ষাটি শেষ ধাপ বা প্রদর্শন সীমা পর্যন্ত সম্পন্ন করুন।"
+            : "Complete a predicted run (reach step 20 or the display limit) before revealing the full solution."
         }
         hints={
           locale === "bn"
@@ -490,22 +538,25 @@ export function GradientDescentSpecimen({
         }
       />
 
-      {/* C3: Comparison table shows ONLY runs that the learner has actually predicted AND run (no cross-η answer leak) */}
+      {/* C3 & R1: Comparison table shows ONLY runs that the learner has predicted AND completed (step 20 or display limit) */}
       {(() => {
-        const predictedAndRan = PRESET_KEYS.filter((k) =>
-          Boolean(predictionsByEta[k] && ranByEta[k]),
+        const completedPresets = PRESET_KEYS.filter((k) =>
+          Boolean(predictionsByEta[k] && completedByEta[k]),
         );
-        if (predictedAndRan.length < 2) {
-          return hasRunCurrent ? (
-            <p className="tf-disabled-reason">
+        if (completedPresets.length < 2) {
+          return isCurrentCompleted ? (
+            <p className="tf-disabled-reason tf-compare-hint">
               {locale === "bn"
-                ? "পাশাপাশি তুলনা দেখতে আরেকটি η মান অনুমান করে চালান।"
-                : "Predict and run a second η preset to compare two runs side by side."}
+                ? "পাশাপাশি তুলনা দেখতে আরেকটি η মান অনুমান করে সম্পন্ন করুন।"
+                : "Predict and complete a second η preset to compare two runs side by side."}
             </p>
           ) : null;
         }
-        const keyA = predictedAndRan[0] ?? "0.04";
-        const keyB = predictedAndRan[1] ?? "0.07";
+        const keyB =
+          isCurrentCompleted && completedPresets.includes(preset) && completedPresets[0] !== preset
+            ? preset
+            : (completedPresets[1] ?? "0.07");
+        const keyA = completedPresets.find((k) => k !== keyB) ?? completedPresets[0] ?? "0.04";
         const formatRunOutcome = (k: PresetKey) => {
           const rows = ILLUSTRATIVE_GD_PRESETS[k];
           if (k === "0.09") {

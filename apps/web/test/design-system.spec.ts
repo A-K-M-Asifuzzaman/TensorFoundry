@@ -246,13 +246,18 @@ test("F05 & F11: η = 0.09 retains finite state at display limit and comparison 
   expect(bodyAfterOne).not.toContain("2.4421");
   expect(bodyAfterOne).not.toContain("0.6860");
 
-  // Predict and run η = 0.04, then η = 0.07 -> ComparisonTable unlocks with verified 2.4421 & 0.6860
+  // Predict η = 0.04 -> 1 step MUST NOT unlock ComparisonTable yet (R1); completing step 20 unlocks verified 2.4421
   await page.getByRole("button", { name: "η = 0.04" }).click();
   await page.getByRole("checkbox", { name: "I don't know yet" }).check();
   await page.getByRole("button", { name: "Save prediction" }).click();
   await page.getByRole("button", { name: "Next step" }).click();
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
 
-  // After predicting & running 0.04 + 0.09, ComparisonTable compares ONLY 0.04 and 0.09 (never 0.07!)
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Run 20 steps" }).click();
+  await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 5000 });
+
+  // After completing 0.09 (display limit) and 0.04 (step 20), ComparisonTable compares ONLY 0.04 and 0.09 (never 0.07!)
   await expect(page.locator(".tf-compare")).toBeVisible();
   const compareText = (await page.locator(".tf-compare").textContent()) ?? "";
   expect(compareText).toContain("2.4421");
@@ -292,6 +297,7 @@ test("C2: untouched drawing cannot be saved, switching η clears the draw pad, a
 });
 
 test("C3: running η = 0.04 never leaks η = 0.07 results or explanations", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/en/workspace/", { waitUntil: "networkidle" });
 
   await page.getByRole("button", { name: "η = 0.04" }).click();
@@ -299,12 +305,169 @@ test("C3: running η = 0.04 never leaks η = 0.07 results or explanations", asyn
   await page.getByRole("button", { name: "Save prediction" }).click();
   await page.getByRole("button", { name: "Next step" }).click();
 
+  // R1: After only 1 step, full solution MUST stay locked
+  await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
+
+  // Complete all 20 steps -> full solution unlocks for η = 0.04 without leaking η = 0.07
+  await page.getByRole("button", { name: "Run 20 steps" }).click();
+  await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 5000 });
   await page.getByRole("button", { name: "Show full solution" }).click();
   const body = (await page.locator("body").textContent()) ?? "";
   expect(body).not.toContain("0.6860");
   expect(body).not.toContain("alternates sign");
   expect(body).toContain("0.96");
   await expect(page.locator(".tf-compare")).toHaveCount(0);
+});
+
+test("R1: final loss, outcomes, and comparison rows stay hidden until each experiment completes or reaches its display limit", async ({
+  page,
+}) => {
+  await page.goto("/en/workspace/", { waitUntil: "networkidle" });
+
+  // 1) Complete η = 0.04 (using reduced motion for fast completion)
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await page.getByRole("button", { name: "Run 20 steps" }).click();
+  await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 5000 });
+
+  // Restore real animation timing so Run does NOT finish instantaneously
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  // 2) Predict η = 0.07 and press Run -> while incomplete (step 0 / mid-run / paused / reset), 0.6860 & solution stay hidden
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await page.getByRole("button", { name: "Run 20 steps" }).click();
+
+  const bodyAtRunStart = (await page.locator("body").textContent()) ?? "";
+  expect(bodyAtRunStart, "pressing Run on η=0.07 must not immediately reveal 0.6860").not.toContain(
+    "0.6860",
+  );
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
+
+  // Pause mid-run (once step 1 appears) and reset unfinished experiment -> still NOT eligible
+  await expect(page.getByText("Step 1 / 20")).toBeVisible({ timeout: 2000 });
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reset experiment" }).click();
+  await expect(page.getByText("Step 0 / 20")).toBeVisible();
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
+
+  // Single Next step on η = 0.07 -> still incomplete, no 0.6860 or solution
+  await page.getByRole("button", { name: "Next step" }).click();
+  await expect(page.getByText("Step 1 / 20")).toBeVisible();
+  const bodyAfterOneStep = (await page.locator("body").textContent()) ?? "";
+  expect(bodyAfterOneStep).not.toContain("0.6860");
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
+
+  // 3) Repeat with η = 0.09: 1 step & mid-run pause must NOT reveal 6463 or display-limit solution
+  await page.getByRole("button", { name: "η = 0.09" }).click();
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+  const bodyEta09Step1 = (await page.locator("body").textContent()) ?? "";
+  expect(bodyEta09Step1).not.toContain("6463");
+  expect(bodyEta09Step1).not.toContain("0.6860");
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
+
+  // Complete η = 0.09 to its documented display limit (step 14) -> now eligible alongside completed η = 0.04 (still never 0.07!)
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Run 20 steps" }).click();
+  await expect(page.getByText("Step 14 / 20")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole("button", { name: "Show full solution" })).toBeVisible();
+  await expect(page.locator(".tf-compare")).toBeVisible();
+  const compare04And09 = (await page.locator(".tf-compare").textContent()) ?? "";
+  expect(compare04And09).toContain("2.4421");
+  expect(compare04And09).toContain("6463.24");
+  expect(compare04And09).not.toContain("0.6860");
+
+  // 4) Now complete η = 0.07 to step 20 -> 0.6860 becomes eligible and appears in ComparisonTable
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await page.getByRole("button", { name: "Run 20 steps" }).click();
+  await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole("button", { name: "Show full solution" })).toBeVisible();
+  const compareWith07 = (await page.locator(".tf-compare").textContent()) ?? "";
+  expect(compareWith07).toContain("0.6860");
+});
+
+test("R2: unsaved prediction drafts never contaminate another hypothesis across draw, edit-switch, choice, text, confidence, and unknown", async ({
+  page,
+}) => {
+  await page.goto("/en/workspace/", { waitUntil: "networkidle" });
+
+  // 1) Save a drawing for η = 0.07 containing 11 at step 5
+  await page.getByRole("button", { name: "Draw" }).click();
+  const step5Input = page.locator('.tf-draw-controls input[type="number"]').nth(1);
+  await step5Input.fill("11");
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await expect(page.getByText(/Prediction saved:/)).toBeVisible();
+
+  // 2) Switch to η = 0.04 and draw 19 at step 5 WITHOUT saving
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("button", { name: "Draw" }).click();
+  await page.locator('.tf-draw-controls input[type="number"]').nth(1).fill("19");
+
+  // 3) Return to η = 0.07 -> must show recorded state; pressing Edit prediction MUST load 11, NEVER 19
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await expect(page.getByRole("button", { name: "Edit prediction" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit prediction" }).click();
+  expect(
+    await page.locator('.tf-draw-controls input[type="number"]').nth(1).inputValue(),
+    "η=0.07 edit form must retain its saved 11, never η=0.04 unsaved 19",
+  ).toBe("11");
+
+  // 4) Switch away DURING an open edit (change step 5 to 22 without saving)
+  await page.locator('.tf-draw-controls input[type="number"]').nth(1).fill("22");
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("button", { name: "Draw" }).click();
+  expect(
+    await page.locator('.tf-draw-controls input[type="number"]').nth(1).inputValue(),
+    "η=0.04 must start empty, never inheriting η=0.07 unsaved edit 22",
+  ).toBe("");
+
+  // Returning to η = 0.07 closes the abandoned edit form and still holds saved 11
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await expect(page.getByRole("button", { name: "Edit prediction" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit prediction" }).click();
+  expect(await page.locator('.tf-draw-controls input[type="number"]').nth(1).inputValue()).toBe(
+    "11",
+  );
+
+  // 5) Equivalent draft isolation for Type, Choice, Confidence, and Unknown on η = 0.04
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("button", { name: "Type" }).click();
+  await page.locator(".tf-gate").getByRole("textbox").fill("unsaved typed note for 0.04");
+  await page.locator(".tf-gate select").selectOption("5");
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+
+  // Switching to η = 0.07 preserves η = 0.07's saved confidence (3), unknown=false, and drawn value 11
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await expect(page.getByRole("button", { name: "Edit prediction" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit prediction" }).click();
+  expect(await page.locator(".tf-gate select").inputValue()).toBe("3");
+  await expect(page.getByRole("checkbox", { name: "I don't know yet" })).not.toBeChecked();
+  expect(await page.locator('.tf-draw-controls input[type="number"]').nth(1).inputValue()).toBe(
+    "11",
+  );
+
+  // Returning to η = 0.04 clears all abandoned unsaved drafts (text, choice, confidence, unknown)
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  expect(await page.locator(".tf-gate select").inputValue()).toBe("3");
+  await expect(page.getByRole("checkbox", { name: "I don't know yet" })).not.toBeChecked();
+  await page.getByRole("button", { name: "Type" }).click();
+  expect(await page.locator(".tf-gate").getByRole("textbox").inputValue()).toBe("");
+  await page.getByRole("button", { name: "Choose" }).click();
+  await page.locator('.tf-gate input[type="radio"]').first().check();
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("button", { name: "Choose" }).click();
+  await expect(page.locator('.tf-gate input[type="radio"]').first()).not.toBeChecked();
 });
 
 test("F06: zero horizontal overflow across all four routes in light and dark themes at 320, 360, and 640px", async ({
@@ -616,36 +779,71 @@ test("F10: SVG chart tick labels render at >= 13 CSS px and 640x360 landscape me
     );
   }
 
-  // C8: Also verify drawing-pad labels render at >= 13 CSS px across all 5 viewports
+  // C8 & P03-C03: Verify drawing-pad labels render at ~13 CSS px (never stretched > 13.5 px on tablet/wide)
   await page.getByRole("button", { name: "Draw" }).click();
   for (const vp of [
     { width: 320, height: 640 },
     { width: 360, height: 800 },
     { width: 640, height: 360 },
+    { width: 1024, height: 768 },
     { width: 1280, height: 800 },
     { width: 1600, height: 900 },
   ]) {
     await page.setViewportSize(vp);
     await page.waitForTimeout(80);
-    const minDrawTickPx = await page.evaluate(() => {
+    const drawMetrics = await page.evaluate(() => {
+      const svg = document.querySelector<SVGSVGElement>(".tf-draw-svg");
       const texts = [...document.querySelectorAll(".tf-draw-svg text")];
-      return Math.min(
-        ...texts.map((el) => {
-          const svg = el.closest("svg");
-          if (!svg) return 0;
-          const vb = svg.viewBox.baseVal;
-          const rect = svg.getBoundingClientRect();
-          const scale = vb && vb.width > 0 ? rect.width / vb.width : 1;
-          const fs = Number.parseFloat(getComputedStyle(el).fontSize);
-          return fs * scale;
-        }),
-      );
+      const sizes = texts.map((el) => {
+        if (!svg) return 0;
+        const vb = svg.viewBox.baseVal;
+        const rect = svg.getBoundingClientRect();
+        const scale = vb && vb.width > 0 ? rect.width / vb.width : 1;
+        return Number.parseFloat(getComputedStyle(el).fontSize) * scale;
+      });
+      return {
+        svgWidth: svg ? svg.getBoundingClientRect().width : 0,
+        minPx: Math.min(...sizes),
+        maxPx: Math.max(...sizes),
+      };
     });
     expect(
-      minDrawTickPx,
-      `rendered draw-pad label size at ${vp.width}x${vp.height}`,
+      drawMetrics.minPx,
+      `min rendered draw-pad label size at ${vp.width}x${vp.height}`,
     ).toBeGreaterThanOrEqual(12.8);
+    expect(
+      drawMetrics.maxPx,
+      `max rendered draw-pad label size at ${vp.width}x${vp.height}`,
+    ).toBeLessThanOrEqual(13.5);
+    expect(
+      drawMetrics.svgWidth,
+      `draw-pad SVG width at ${vp.width}x${vp.height}`,
+    ).toBeLessThanOrEqual(482);
   }
+
+  // Also verify wide design-system specimen page does not stretch .tf-draw-svg beyond 480 px
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/en/design-system/", { waitUntil: "networkidle" });
+  const wideDraw = await page.evaluate(() => {
+    const svg = document.querySelector<SVGSVGElement>(".tf-draw-svg");
+    const texts = [...document.querySelectorAll(".tf-draw-svg text")];
+    const sizes = texts.map((el) => {
+      if (!svg) return 0;
+      const vb = svg.viewBox.baseVal;
+      const rect = svg.getBoundingClientRect();
+      const scale = vb && vb.width > 0 ? rect.width / vb.width : 1;
+      return Number.parseFloat(getComputedStyle(el).fontSize) * scale;
+    });
+    return {
+      svgWidth: svg ? svg.getBoundingClientRect().width : 0,
+      minPx: Math.min(...sizes),
+      maxPx: Math.max(...sizes),
+    };
+  });
+  expect(wideDraw.svgWidth).toBeLessThanOrEqual(482);
+  expect(wideDraw.minPx).toBeGreaterThanOrEqual(12.8);
+  expect(wideDraw.maxPx).toBeLessThanOrEqual(13.5);
+  await page.goto("/en/workspace/", { waitUntil: "networkidle" });
 
   // Landscape 640x360 strict contract on ACTUAL <svg> and visible RunBar
   await page.setViewportSize({ width: 640, height: 360 });

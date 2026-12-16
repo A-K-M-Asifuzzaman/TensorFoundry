@@ -103,6 +103,10 @@
   color: var(--tf-ink-muted);
 }
 
+.tf-compare-hint {
+  padding-inline: var(--tf-space-3);
+}
+
 /* ── Provenance & Semantic Badges ───────────────────────────────────── */
 .tf-badge {
   display: inline-flex;
@@ -227,10 +231,10 @@
 
 .tf-draw-svg {
   display: block;
-  width: auto;
+  align-self: flex-start;
   max-width: 100%;
-  height: auto;
-  border: 1px solid var(--tf-rule);
+  outline: 1px solid var(--tf-rule);
+  outline-offset: -1px;
   background-color: var(--tf-bg);
   touch-action: none;
   cursor: crosshair;

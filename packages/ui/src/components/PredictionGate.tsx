@@ -102,13 +102,27 @@ export function PredictionGate({
 }: PredictionGateProps) {
   const t = STRINGS[locale];
   const baseId = useId();
-  const [mode, setMode] = useState<PredictionMode>(initialMode ?? allowedModes[0] ?? "choose");
-  const [choiceId, setChoiceId] = useState<string>("");
-  const [drawnPoints, setDrawnPoints] = useState<Array<number | null>>([...initialDrawPoints]);
-  const [drawTouched, setDrawTouched] = useState<boolean>(false);
-  const [typedValue, setTypedValue] = useState<string>("");
-  const [confidence, setConfidence] = useState<number>(3);
-  const [unknown, setUnknown] = useState<boolean>(false);
+  const defaultMode: PredictionMode = initialMode ?? allowedModes[0] ?? "choose";
+  const [mode, setMode] = useState<PredictionMode>(submitted ? submitted.mode : defaultMode);
+  const [choiceId, setChoiceId] = useState<string>(submitted?.choiceId ?? "");
+  const [drawnPoints, setDrawnPoints] = useState<Array<number | null>>(() => {
+    if (submitted?.drawnSeries) {
+      const byStep = new Map(submitted.drawnSeries.map((p) => [p.x, p.y]));
+      return drawSteps.map((s) => {
+        const val = byStep.get(s);
+        return typeof val === "number" && Number.isFinite(val) ? val : null;
+      });
+    }
+    return [...initialDrawPoints];
+  });
+  const [drawTouched, setDrawTouched] = useState<boolean>(
+    Boolean(
+      submitted && !submitted.unknown && submitted.mode === "draw" && submitted.drawnSeries?.length,
+    ),
+  );
+  const [typedValue, setTypedValue] = useState<string>(submitted?.typedValue ?? "");
+  const [confidence, setConfidence] = useState<number>(submitted?.confidence ?? 3);
+  const [unknown, setUnknown] = useState<boolean>(submitted?.unknown ?? false);
   const [editing, setEditing] = useState<boolean>(submitted === null);
   const [error, setError] = useState<string | null>(null);
   const [drawWidth, setDrawWidth] = useState<number>(DRAW_DEFAULT_W);
@@ -120,29 +134,52 @@ export function PredictionGate({
   const [prevSubmitted, setPrevSubmitted] = useState<PredictionSubmission | null>(submitted);
   const [prevHypothesis, setPrevHypothesis] = useState<string | undefined>(hypothesisKey);
 
-  // Sync controlled `submitted` prop synchronously (F18) so there is zero 1-frame stale DOM state:
-  // arriving external prediction shows as recorded; resetting submitted to null opens the gate cleanly.
-  if (submitted !== prevSubmitted) {
-    setPrevSubmitted(submitted);
-    if (submitted !== null && prevSubmitted === null) {
-      setEditing(false);
-    } else if (submitted === null && prevSubmitted !== null) {
-      setEditing(true);
-    }
-  }
-
-  // Reset all drafts (including draw pad — C2) synchronously when hypothesis changes and has no stored prediction
-  if (hypothesisKey !== prevHypothesis) {
-    setPrevHypothesis(hypothesisKey);
-    if (hypothesisKey !== undefined && submitted === null) {
+  // Hydrate all draft inputs strictly from the target hypothesis's saved prediction (or empty defaults if unsaved — R2).
+  const hydrateFromSubmission = (sub: PredictionSubmission | null) => {
+    if (sub === null) {
       setChoiceId("");
       setDrawnPoints([...initialDrawPoints]);
       setDrawTouched(false);
       setTypedValue("");
+      setConfidence(3);
       setUnknown(false);
       setError(null);
-      setEditing(true);
+      return;
     }
+    setMode(sub.mode);
+    setChoiceId(sub.choiceId ?? "");
+    if (sub.drawnSeries) {
+      const byStep = new Map(sub.drawnSeries.map((p) => [p.x, p.y]));
+      setDrawnPoints(
+        drawSteps.map((s) => {
+          const val = byStep.get(s);
+          return typeof val === "number" && Number.isFinite(val) ? val : null;
+        }),
+      );
+      setDrawTouched(!sub.unknown && sub.mode === "draw" && sub.drawnSeries.length > 0);
+    } else {
+      setDrawnPoints([...initialDrawPoints]);
+      setDrawTouched(false);
+    }
+    setTypedValue(sub.typedValue ?? "");
+    setConfidence(sub.confidence);
+    setUnknown(sub.unknown);
+    setError(null);
+  };
+
+  // R2: On EVERY hypothesis change (whether the target hypothesis is saved or unsaved), discard all
+  // unsaved drafts from the previous hypothesis, hydrate strictly from the target's saved prediction,
+  // and close the editing form when the target already has a saved prediction.
+  if (hypothesisKey !== prevHypothesis) {
+    setPrevHypothesis(hypothesisKey);
+    setPrevSubmitted(submitted);
+    hydrateFromSubmission(submitted);
+    setEditing(submitted === null);
+  } else if (submitted !== prevSubmitted) {
+    // Sync controlled `submitted` prop synchronously within the same hypothesis (F18)
+    setPrevSubmitted(submitted);
+    hydrateFromSubmission(submitted);
+    setEditing(submitted === null);
   }
 
   // Notify parent when editing state changes so Run locks while editing a saved prediction (P03-R02 §5)
@@ -340,6 +377,7 @@ export function PredictionGate({
             type="button"
             className="tf-btn"
             onClick={() => {
+              hydrateFromSubmission(submitted);
               setEditing(true);
               onEdit?.();
             }}
