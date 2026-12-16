@@ -508,6 +508,46 @@ def repository_cases(copy: Path) -> None:
         sh("git clean -fdq", copy)
 
 
+def foreign_package_cases(copy: Path) -> None:
+    """Packages in a folder above the repository must not get into the build (audit, P02-F05)."""
+    config = copy / "apps/web/astro.config.ts"
+    above = copy.parent / "node_modules"
+
+    def plant(names: set[str]) -> None:
+        for name in names:
+            (above / name).mkdir(parents=True)
+            (above / name / "package.json").write_text('{"version": "0.0.1", "main": "index.js"}')
+            (above / name / "index.js").write_text(f"throw new Error('foreign package {name}');\n")
+
+    def without_the_setting(name: str, new: str, texts: list[str]) -> None:
+        old = "noExternal: true"
+        text = config.read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            sys.exit(f"{name}: the text to replace is not in {config.name} exactly once")
+        config.write_text(text.replace(old, new), encoding="utf-8")
+        expect(name, "pnpm build", copy, texts)
+        sh("git checkout -q -- .", copy)
+
+    plant({"cookie"})
+    expect("foreign package cookie above", "pnpm build", copy, ["0 problems"], fails=False)
+    without_the_setting("the same without the correction", "noExternal: []", ["parseCookie"])
+    shutil.rmtree(above)
+
+    # Any package of the build could be the next one, so every installed name is planted.
+    installed = (copy / "node_modules/.pnpm").glob("*/node_modules/*/package.json")
+    scoped = (copy / "node_modules/.pnpm").glob("*/node_modules/@*/*/package.json")
+    names = {p.parent.name for p in installed}
+    names |= {f"{p.parent.parent.name}/{p.parent.name}" for p in scoped}
+    plant(names)
+    many = f"{len(names)} foreign packages above"
+    expect(many, "pnpm build", copy, ["0 problems"], fails=False)
+    only = 'noExternal: ["cookie"]'
+    without_the_setting(
+        "the same, corrected for cookie alone", only, ["does not provide an export"]
+    )
+    shutil.rmtree(above)
+
+
 def dependency_cases(copy: Path) -> None:
     """Published versions with known high-severity advisories. They are resolved, not installed."""
     audit = "pnpm check:deps"
@@ -624,6 +664,7 @@ if __name__ == "__main__":
         copy.mkdir()
         copy_repository(copy)
         repository_cases(copy)
+        foreign_package_cases(copy)
         dependency_cases(copy)
     print(f"\n{problems} problems, {time.monotonic() - begin:.0f} s")
     sys.exit(bool(problems))
