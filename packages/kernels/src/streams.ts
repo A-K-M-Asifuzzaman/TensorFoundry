@@ -35,7 +35,7 @@ export function streamStates(streams: Streams): StreamStates {
 export function restoreStreams(states: unknown): Streams {
   if (typeof states !== "object" || states === null) throw new RangeError("no stream states");
   const found = states as Record<StreamName, unknown>;
-  if (Object.keys(found).sort().join() !== STREAM_NAMES.join()) {
+  if (Object.keys(found).sort().join() !== [...STREAM_NAMES].sort().join()) {
     throw new RangeError(`stream states must be exactly ${STREAM_NAMES.join(", ")}`);
   }
   return {

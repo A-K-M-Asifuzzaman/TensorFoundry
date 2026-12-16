@@ -66,9 +66,9 @@ function wire(limits: Limits = LIMITS, start = true): Wire {
   return self;
 }
 
-const KERNELS = [walk, faulty, gradientDescent] as unknown as Kernel[];
-const W = walk as unknown as Kernel;
-const F = faulty as unknown as Kernel;
+const KERNELS = [walk, faulty, gradientDescent];
+const W = walk;
+const F = faulty;
 const WALK = { points: 20, noise: 0.5, steps: 300 };
 /** No machine finishes a run under these limits before the test has acted. */
 const ENDLESS: Limits = { ...LIMITS, steps: 1_000_000 };

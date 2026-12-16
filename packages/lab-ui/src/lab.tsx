@@ -4,7 +4,6 @@ import {
   ConfigError,
   type GradientDescentConfig,
   gradientDescent,
-  type Kernel,
   RANGES,
   SURFACES,
 } from "@tensorfoundry/kernels";
@@ -36,7 +35,7 @@ import { LossFormula, UpdateFormula } from "./formulas";
 import { ENGLISH, type LabText } from "./text";
 import { useSession } from "./use-session";
 
-const KERNEL = gradientDescent as unknown as Kernel;
+const KERNEL = gradientDescent;
 
 type Form = Record<keyof GradientDescentConfig | "seed", string>;
 const NUMBERS = {

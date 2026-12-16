@@ -5,8 +5,8 @@ import { isBusy } from "../src/core";
 import { faulty } from "../test/faulty";
 import { walk } from "../test/walk";
 
-const WALK = walk as unknown as Kernel;
-const FAULTY = faulty as unknown as Kernel;
+const WALK = walk;
+const FAULTY = faulty;
 const output = document.querySelector("output") as HTMLOutputElement;
 
 /** Longest time between two tasks of the page, from a chain of messages. Works in every engine. */

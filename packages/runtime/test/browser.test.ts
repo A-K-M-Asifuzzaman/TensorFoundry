@@ -1,5 +1,5 @@
 /** Real workers in real engines. Node.js has no Web Worker, so these tests run only there. */
-import { gradientDescent, type Kernel } from "@tensorfoundry/kernels";
+import { gradientDescent } from "@tensorfoundry/kernels";
 import { afterEach, describe, expect, it } from "vitest";
 import fixture from "../../../reference/fixtures/pl-04.json";
 import { Session } from "../src/browser/client";
@@ -7,8 +7,8 @@ import { confirms, Experiment, isBusy, sameBits } from "../src/core";
 import { faulty } from "./faulty";
 import { walk } from "./walk";
 
-const W = walk as unknown as Kernel;
-const F = faulty as unknown as Kernel;
+const W = walk;
+const F = faulty;
 const WALK = { points: 1000, noise: 0.5, steps: 100 };
 
 const open: Session[] = [];
@@ -68,12 +68,12 @@ describe("a real worker", () => {
 
   it.each(fixture.cases)("computes PL-04: $name", async ({ config, lastStep, overflows, rows }) => {
     const s = session();
-    s.init(gradientDescent as unknown as Kernel, config, 0);
+    s.init(gradientDescent, config, 0);
     await until(s, (v) => v.status === "ready");
     s.run();
     const end = await until(s, (v) => v.status === "completed" || v.status === "failed");
     expect([end.step, end.status]).toEqual([lastStep, overflows ? "failed" : "completed"]);
-    const here = new Experiment(gradientDescent as unknown as Kernel, config, 0);
+    const here = new Experiment(gradientDescent, config, 0);
     while (here.advance());
     expect(confirms(end.summary ?? {}, here.view().summary)).toBe(true);
     const last = rows.at(-1) as number[];

@@ -10,11 +10,11 @@ import {
   writeRecord,
 } from "../src/core";
 
-const KERNELS = [gradientDescent as unknown as Kernel];
+const KERNELS = [gradientDescent];
 const CONFIG = { surface: "quadratic", x0: 5, y0: 1, lr: 0.07, steps: 20 };
 
 function finished(): Experiment {
-  const e = new Experiment(gradientDescent as unknown as Kernel, CONFIG, 42);
+  const e = new Experiment(gradientDescent, CONFIG, 42);
   while (e.advance());
   return e;
 }

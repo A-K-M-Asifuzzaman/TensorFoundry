@@ -99,7 +99,7 @@ describe("replay of a stochastic kernel", () => {
         return { ...next, state: { ...next.state, spare: null } };
       },
     };
-    const e = new Experiment(broken as unknown as Kernel, WALK, 42);
+    const e = new Experiment(broken, WALK, 42);
     record(e, 21);
     e.rewind(10);
     e.advance();
@@ -174,7 +174,7 @@ describe("snapshots", () => {
         values.index = next.state.step;
         return { ...next, events: [{ term: "t", line: "l", values }] };
       },
-    } as unknown as Kernel;
+    };
     const e = new Experiment(reuses, { steps: 10 }, 1);
     while (e.advance());
     expect(goTo(e, 4).events[0]?.values.index).toBe(4);
@@ -278,7 +278,7 @@ describe("a step that cannot be completed", () => {
     const broken = {
       ...walk,
       summary: ({ step }: { step: number }) => ({ step: step === 4 ? Number.NaN : step }),
-    } as unknown as Kernel;
+    };
     const e = new Experiment(broken, WALK, 42);
     for (let i = 0; i < 4; i++) e.advance();
     expect(e.view()).toMatchObject({ status: "failed", step: 4, summary: {} });
@@ -294,7 +294,7 @@ describe("a step that cannot be completed", () => {
         const state = walk.init(...args);
         return starts++ === 0 ? state : { ...state, estimate: state.estimate + 1 };
       },
-    } as unknown as Kernel;
+    };
     const e = new Experiment(changes, WALK, 42);
     record(e, 10);
     const before = e.view();
@@ -311,7 +311,7 @@ describe("a step that cannot be completed", () => {
         if (next.state.step === 4) throw new Error("after drawing");
         return next;
       },
-    } as unknown as Kernel;
+    };
     const e = new Experiment(broken, WALK, 42);
     while (e.advance());
     const good = new Experiment(walk, WALK, 42);
@@ -320,7 +320,7 @@ describe("a step that cannot be completed", () => {
 
   it("is reported for step 0 as well", () => {
     const bad = { ...faulty, init: () => ({ step: 0, values: new Float64Array([Number.NaN]) }) };
-    expect(() => new Experiment(bad as unknown as Kernel, {}, 1)).toThrow("values[0]");
+    expect(() => new Experiment(bad, {}, 1)).toThrow("values[0]");
   });
 
   it("cannot damage a snapshot by changing its input", () => {
@@ -376,11 +376,11 @@ describe("limits and ends", () => {
 
 /** The rules of docs/kernel-development.md, for every kernel. */
 const KERNELS: [string, Kernel, PlainObject][] = [
-  ["TEST-01", walk as unknown as Kernel, WALK],
-  ["TEST-02", faulty as unknown as Kernel, { steps: 20 }],
+  ["TEST-01", walk, WALK],
+  ["TEST-02", faulty, { steps: 20 }],
   ...SURFACES.map((surface): [string, Kernel, PlainObject] => [
     `PL-04 ${surface}`,
-    gradientDescent as unknown as Kernel,
+    gradientDescent,
     { surface, x0: 1.5, y0: -1, lr: 0.02, steps: 50 },
   ]),
 ];

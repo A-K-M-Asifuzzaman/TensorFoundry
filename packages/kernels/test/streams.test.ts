@@ -65,6 +65,18 @@ describe("streams", () => {
     for (const name of STREAM_NAMES) expect(b[name].u32()).toBe(a[name].u32());
   });
 
+  it("accepts a new stream whose name does not follow the alphabet", () => {
+    const names = STREAM_NAMES as unknown as string[]; // the order of creation, not of the alphabet
+    const states = streamStates(createStreams(7));
+    names.push("batch");
+    try {
+      expect(() => restoreStreams({ ...states, batch: [1, 2, 3, 4] })).not.toThrow();
+      expect(() => restoreStreams(states)).toThrow(RangeError);
+    } finally {
+      names.pop();
+    }
+  });
+
   it.each([
     [null],
     [{}],
