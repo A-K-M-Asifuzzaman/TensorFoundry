@@ -287,6 +287,14 @@ test("C2: untouched drawing cannot be saved, switching η clears the draw pad, a
   // Editing a saved prediction locks Run until saved again (P03-R02 §5)
   await page.getByRole("button", { name: "Edit prediction" }).click();
   await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next step" })).toBeDisabled();
+
+  // P04 Commit 1 regression: re-clicking the already-selected η button while editing MUST NOT unlock Run
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await expect(page.getByRole("button", { name: "Save prediction" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next step" })).toBeDisabled();
+
   await page.getByRole("button", { name: "Save prediction" }).click();
   await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeEnabled();
 

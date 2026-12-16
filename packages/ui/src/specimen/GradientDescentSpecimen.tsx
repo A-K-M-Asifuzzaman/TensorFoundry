@@ -353,6 +353,7 @@ export function GradientDescentSpecimen({
               className={`tf-btn tf-btn--compact tf-segmented__btn ${preset === key ? "tf-btn--selected" : ""}`}
               aria-pressed={preset === key}
               onClick={() => {
+                if (key === preset) return;
                 setRunning(false);
                 setPreset(key);
                 setStep(0);
