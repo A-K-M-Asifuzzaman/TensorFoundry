@@ -6,7 +6,14 @@ import { ComparisonTable } from "../src/components/ComparisonTable.tsx";
 import { HintLadder } from "../src/components/HintLadder.tsx";
 import { EmptyDashboardState, Notice, PythonLoadingNotice } from "../src/components/Notice.tsx";
 import { ParameterControl } from "../src/components/ParameterControl.tsx";
-import { PredictionGate, pointerToDrawPoint } from "../src/components/PredictionGate.tsx";
+import {
+  DRAW_PAD_BOT,
+  DRAW_PAD_R,
+  DRAW_PAD_TOP,
+  DRAW_PAD_X,
+  PredictionGate,
+  pointerToDrawPoint,
+} from "../src/components/PredictionGate.tsx";
 import { RunBar } from "../src/components/RunBar.tsx";
 import { StateInspector } from "../src/components/StateInspector.tsx";
 import { MathFormula } from "../src/math/MathFormula.tsx";
@@ -84,26 +91,94 @@ describe("ChartFrame step-keyed join and truthful CSV export (F02, F03)", () => 
     expect(html).not.toContain("data-prediction-ink");
     expect(html).not.toContain("data-diff-bracket");
   });
+
+  it("scales the difference-bracket threshold with ySpan rather than a fixed constant (F21)", () => {
+    // Small domain [0, 0.01]: delta = 0.005 (50% of span, < 0.05 fixed) MUST show the bracket
+    const smallHtml = renderToStaticMarkup(
+      <ChartFrame
+        locale="en"
+        title="Small-scale loss"
+        provenance="illustrative"
+        xLabel="Step"
+        yLabel="Loss"
+        resultSeries={[
+          { x: 0, y: 0.01 },
+          { x: 5, y: 0.002 },
+        ]}
+        predictionSeries={[
+          { x: 0, y: 0.01 },
+          { x: 5, y: 0.007 },
+        ]}
+        summary="Small-scale test"
+      />,
+    );
+    expect(smallHtml).toContain("data-diff-bracket");
+
+    // Large domain [0, 10000]: delta = 10 (0.1% of span, > 0.05 fixed) MUST NOT show the bracket
+    const largeHtml = renderToStaticMarkup(
+      <ChartFrame
+        locale="en"
+        title="Large-scale loss"
+        provenance="illustrative"
+        xLabel="Step"
+        yLabel="Loss"
+        resultSeries={[
+          { x: 0, y: 0 },
+          { x: 5, y: 10_000 },
+        ]}
+        predictionSeries={[
+          { x: 0, y: 0 },
+          { x: 5, y: 9_990 },
+        ]}
+        summary="Large-scale test"
+      />,
+    );
+    expect(largeHtml).not.toContain("data-diff-bracket");
+  });
+
+  it("renders extreme float64 domain (-1e308 to +1e308) with zero NaN coordinates in SVG", () => {
+    const html = renderToStaticMarkup(
+      <ChartFrame
+        locale="en"
+        title="Extreme domain"
+        provenance="illustrative"
+        xLabel="Step"
+        yLabel="Value"
+        resultSeries={[
+          { x: 0, y: -1e308 },
+          { x: 1, y: 1e308 },
+        ]}
+        summary="Extreme magnitude test"
+      />,
+    );
+    expect(html).not.toContain("NaN");
+  });
 });
 
-describe("PredictionGate pointer-to-data plot coordinate mapping (F15)", () => {
-  // Matches DRAW_VB_W=400, DRAW_VB_H=170, DRAW_PAD_X=38, DRAW_PAD_R=18, DRAW_PAD_TOP=16, DRAW_PAD_BOT=32
-  it("maps the top reference line to 28 and the zero axis to 0 across multiple sizes", () => {
+describe("PredictionGate pointer-to-data plot coordinate mapping (F15, C8)", () => {
+  it("maps the top reference line to 28 and the zero axis to 0 across multiple pixel-true widths", () => {
     const rects = [
-      { left: 0, top: 0, width: 400, height: 170 },
-      { left: 40, top: 120, width: 280, height: 119 },
-      { left: 16, top: 80, width: 640, height: 272 },
+      { left: 0, top: 0, width: 240, height: 180 },
+      { left: 40, top: 120, width: 320, height: 180 },
+      { left: 16, top: 80, width: 480, height: 180 },
     ];
     for (const rect of rects) {
-      const topY = rect.top + (16 / 170) * rect.height;
-      const bottomY = rect.top + ((170 - 32) / 170) * rect.height;
-      const midX = rect.left + ((38 + (400 - 38 - 18) / 2) / 400) * rect.width;
+      const plotW = rect.width - DRAW_PAD_X - DRAW_PAD_R;
+      const topY = rect.top + DRAW_PAD_TOP;
+      const bottomY = rect.top + (rect.height - DRAW_PAD_BOT);
+      const midX = rect.left + DRAW_PAD_X + plotW / 2;
 
-      const topMapped = pointerToDrawPoint(midX, topY, rect, 5, 28);
+      const topMapped = pointerToDrawPoint(midX, topY, rect, 5, 28, {
+        width: rect.width,
+        height: rect.height,
+      });
       expect(topMapped.index).toBe(2);
       expect(topMapped.value).toBe(28);
 
-      const bottomMapped = pointerToDrawPoint(midX, bottomY, rect, 5, 28);
+      const bottomMapped = pointerToDrawPoint(midX, bottomY, rect, 5, 28, {
+        width: rect.width,
+        height: rect.height,
+      });
       expect(bottomMapped.index).toBe(2);
       expect(bottomMapped.value).toBe(0);
     }

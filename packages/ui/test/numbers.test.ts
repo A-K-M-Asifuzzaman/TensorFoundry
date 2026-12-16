@@ -104,6 +104,61 @@ describe("Scientific number formatting and axis ticks (P03 numerical acceptance)
     expect(segs.at(-1)?.at(-1)?.x).toBe(199_999);
   });
 
+  it("prints exact tick values across 2,400+ varied ranges including 0..1 and 0..10 (C1)", () => {
+    const unit = computeAxisTicks(0, 1, 5);
+    expect(unit?.ticks.map((v) => formatTick(v, "en", unit.step))).toEqual([
+      "0",
+      "0.25",
+      "0.5",
+      "0.75",
+      "1",
+    ]);
+
+    const ten = computeAxisTicks(0, 10, 5);
+    expect(ten?.ticks.map((v) => formatTick(v, "en", ten.step))).toEqual([
+      "0",
+      "2.5",
+      "5",
+      "7.5",
+      "10",
+    ]);
+
+    const parseTick = (label: string) => Number(label.replaceAll("−", "-"));
+    const exponents = [-12, -8, -4, -3, -2, -1, 0, 1, 2, 3, 5, 8, 11];
+    const offsets = [-3.5, -1, -0.25, 0, 0.25, 1, 7.5, 100];
+    const spans = [0.004, 0.05, 0.25, 0.7, 1, 2.5, 4, 7.5, 10, 25, 40, 100];
+    const counts = [4, 5, 6];
+    let checked = 0;
+
+    for (const exp of exponents) {
+      const base = 10 ** exp;
+      for (const off of offsets) {
+        for (const sp of spans) {
+          const lo = off * base;
+          const hi = lo + sp * base;
+          for (const c of counts) {
+            const scale = computeAxisTicks(lo, hi, c);
+            expect(scale).not.toBeNull();
+            if (!scale) continue;
+            const labels = scale.ticks.map((v) => formatTick(v, "en", scale.step));
+            expect(new Set(labels).size, `unique labels for [${lo}, ${hi}]`).toBe(labels.length);
+            for (let i = 0; i < scale.ticks.length; i++) {
+              const tick = scale.ticks[i] ?? 0;
+              const parsed = parseTick(labels[i] ?? "");
+              const tol = 1e-8 * Math.max(1e-30, Math.abs(tick), scale.step);
+              expect(
+                Math.abs(parsed - tick),
+                `range [${lo}, ${hi}] step=${scale.step} tick=${tick} label=${labels[i]}`,
+              ).toBeLessThanOrEqual(tol);
+            }
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(2400);
+  });
+
   it("matches exact closed-form quadratic gradient descent for all stored specimen presets (F11, F17)", () => {
     // f(x, y) = (x^2 + 25 y^2)/2 from (5, 1): x_k = 5*(1 - lr)^k, y_k = (1 - 25*lr)^k
     for (const [lrKey, steps] of Object.entries(illustrativeGd.presets)) {

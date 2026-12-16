@@ -517,7 +517,7 @@
     height: calc(100dvh - 36px);
     overflow-y: auto;
     overflow-x: hidden;
-    scroll-padding-top: 172px;
+    scroll-padding-top: 152px;
   }
 
   .tf-workspace--lab .tf-workspace__visual {
@@ -628,5 +628,15 @@
     grid-column: 2;
     grid-row: 4;
     border-inline-start: 0;
+  }
+
+  /* Keep a clean buffer above focused controls without double-counting scroll-padding-top (C5) */
+  .tf-workspace--lab
+    .tf-workspace__prediction-slot
+    :is(button, input, select, textarea, a, [tabindex]),
+  .tf-workspace--lab .tf-workspace__controls :is(button, input, select, textarea, a, [tabindex]),
+  .tf-workspace--lab .tf-workspace__guidance :is(button, input, select, textarea, a, [tabindex]) {
+    scroll-margin-top: 8px;
+    scroll-margin-bottom: 12px;
   }
 }

@@ -77,6 +77,13 @@ test.describe("WCAG 2.2 AA axe-core checks in both themes and both languages", (
         description: `${darkResult.passes.length} rules passed`,
       });
       expect(darkResult.violations).toEqual([]);
+
+      // C7: Also verify WCAG 2.2 AA at mobile width (360x800), catching scrollable-region-focusable
+      await page.setViewportSize({ width: 360, height: 800 });
+      const mobileResult = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(mobileResult.violations).toEqual([]);
     });
   }
 });
@@ -233,11 +240,71 @@ test("F05 & F11: η = 0.09 retains finite state at display limit and comparison 
   expect(inspectorText).toContain("6463.2399");
   expect(inspectorText).not.toMatch(/Loss\s*—/);
 
-  // Comparison table unlocked after running and prints 2.4421 (never 2.4414)
+  // C3: After running only η = 0.09, ComparisonTable must NOT leak η = 0.04 or η = 0.07 answers yet
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
+  const bodyAfterOne = (await page.locator("body").textContent()) ?? "";
+  expect(bodyAfterOne).not.toContain("2.4421");
+  expect(bodyAfterOne).not.toContain("0.6860");
+
+  // Predict and run η = 0.04, then η = 0.07 -> ComparisonTable unlocks with verified 2.4421 & 0.6860
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+
+  // After predicting & running 0.04 + 0.09, ComparisonTable compares ONLY 0.04 and 0.09 (never 0.07!)
   await expect(page.locator(".tf-compare")).toBeVisible();
   const compareText = (await page.locator(".tf-compare").textContent()) ?? "";
   expect(compareText).toContain("2.4421");
   expect(compareText).not.toContain("2.4414");
+  expect(compareText).not.toContain("0.6860");
+});
+
+test("C2: untouched drawing cannot be saved, switching η clears the draw pad, and editing locks Run", async ({
+  page,
+}) => {
+  await page.goto("/en/workspace/", { waitUntil: "networkidle" });
+
+  // Open Draw mode and immediately click Save without touching any point -> MUST NOT save
+  await page.getByRole("button", { name: "Draw" }).click();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await expect(page.locator(".tf-gate .tf-field-error")).toBeVisible();
+  await expect(page.getByText(/Prediction saved:/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
+
+  // Author a point at step 5 -> Save succeeds and Run unlocks
+  const drawInputs = page.locator('.tf-draw-controls input[type="number"]');
+  await drawInputs.nth(1).fill("11");
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await expect(page.getByText(/Prediction saved:/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeEnabled();
+
+  // Editing a saved prediction locks Run until saved again (P03-R02 §5)
+  await page.getByRole("button", { name: "Edit prediction" }).click();
+  await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeEnabled();
+
+  // Switching η clears the draw pad for the new hypothesis (no stale step 5 = 11)
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("button", { name: "Draw" }).click();
+  expect(await page.locator('.tf-draw-controls input[type="number"]').nth(1).inputValue()).toBe("");
+});
+
+test("C3: running η = 0.04 never leaks η = 0.07 results or explanations", async ({ page }) => {
+  await page.goto("/en/workspace/", { waitUntil: "networkidle" });
+
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+
+  await page.getByRole("button", { name: "Show full solution" }).click();
+  const body = (await page.locator("body").textContent()) ?? "";
+  expect(body).not.toContain("0.6860");
+  expect(body).not.toContain("alternates sign");
+  expect(body).toContain("0.96");
+  await expect(page.locator(".tf-compare")).toHaveCount(0);
 });
 
 test("F06: zero horizontal overflow across all four routes in light and dark themes at 320, 360, and 640px", async ({
@@ -336,6 +403,154 @@ test("F08: native modal drawer traps focus and state transitions never drop focu
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
 });
 
+test("C4 (F08 regression): focus stays on an enabled control after run end, display limit, Reset, Back, last step, hints, solution, and Reset parameter", async ({
+  page,
+}) => {
+  const assertMeaningfulFocus = async (label: string) => {
+    const state = await page.evaluate(() => {
+      const el = document.activeElement;
+      return {
+        tag: el?.tagName ?? "NONE",
+        disabled:
+          el instanceof HTMLButtonElement || el instanceof HTMLInputElement ? el.disabled : false,
+      };
+    });
+    expect(state.tag, `${label} should not fall back to BODY`).not.toBe("BODY");
+    expect(state.disabled, `${label} should not stay on a disabled control`).toBe(false);
+  };
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/en/workspace/", { waitUntil: "networkidle" });
+
+  // 1. Normal run end at step 20 (η = 0.04)
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  const runBtn = page.getByRole("button", { name: "Run 20 steps" });
+  await runBtn.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 5000 });
+  await assertMeaningfulFocus("normal run end");
+
+  // 2. Reset experiment
+  const resetBtn = page.getByRole("button", { name: "Reset experiment" });
+  await resetBtn.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Step 0 / 20")).toBeVisible();
+  await assertMeaningfulFocus("Reset experiment");
+
+  // 3. Back to step 0
+  const stepBtn = page.getByRole("button", { name: "Next step" });
+  await stepBtn.click();
+  const backBtn = page.getByRole("button", { name: "Back" });
+  await backBtn.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Step 0 / 20")).toBeVisible();
+  await assertMeaningfulFocus("Back to step 0");
+
+  // 4. Display-limit run end (η = 0.09)
+  await page.getByRole("button", { name: "η = 0.09" }).click();
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await runBtn.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Step 14 / 20")).toBeVisible({ timeout: 5000 });
+  await assertMeaningfulFocus("display-limit run end");
+
+  // 5. Final Next step (back 1 then step to step 14 limit)
+  await backBtn.click();
+  await expect(page.getByText("Step 13 / 20")).toBeVisible();
+  await stepBtn.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Step 14 / 20")).toBeVisible();
+  await assertMeaningfulFocus("final Next step");
+
+  // 6. Last Show next hint & Show full solution
+  const nextHintBtn = page.getByRole("button", { name: "Show next hint" });
+  await nextHintBtn.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await assertMeaningfulFocus("last Show next hint");
+
+  const solutionBtn = page.getByRole("button", { name: "Show full solution" });
+  await solutionBtn.focus();
+  await page.keyboard.press("Enter");
+  await assertMeaningfulFocus("Show full solution");
+
+  // 7. Reset parameter on /en/design-system/
+  await page.goto("/en/design-system/", { waitUntil: "networkidle" });
+  const firstParam = page.locator(".tf-param").first();
+  await firstParam.locator('input[type="number"]').fill("0.05");
+  const resetParamBtn = firstParam.getByRole("button", { name: "Reset parameter" });
+  await resetParamBtn.focus();
+  await page.keyboard.press("Enter");
+  await assertMeaningfulFocus("Reset parameter");
+});
+
+test("C5 (F09 complete walk): reverse keyboard traversal never hides controls behind sticky regions at 360x800, 640x360, and 640x400", async ({
+  page,
+}) => {
+  await page.goto("/en/workspace/", { waitUntil: "networkidle" });
+
+  // 1) Landscape 640x360 and 200% zoom 640x400: walk every visible focusable control in right pane in reverse
+  for (const vp of [
+    { width: 640, height: 360 },
+    { width: 640, height: 400 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(80);
+    const selector =
+      '.tf-workspace__prediction-slot button:not(:disabled), .tf-workspace__prediction-slot input:not(:disabled), .tf-workspace__prediction-slot select:not(:disabled), .tf-workspace__controls button:not(:disabled), .tf-workspace__controls input:not(:disabled), .tf-workspace__guidance button:not(:disabled), .tf-workspace__guidance [tabindex="0"]';
+    const locs = page.locator(selector);
+    const total = await locs.count();
+    expect(total).toBeGreaterThan(10);
+
+    // Scroll to bottom first so walking backwards mimics Shift+Tab past sticky RunBar
+    await locs.nth(total - 1).scrollIntoViewIfNeeded();
+    let hidden = 0;
+    for (let i = total - 1; i >= 0; i--) {
+      const loc = locs.nth(i);
+      if (!(await loc.isVisible())) continue;
+      await loc.focus();
+      const visPx = await loc.evaluate((el, vh) => {
+        const r = el.getBoundingClientRect();
+        const bar = document.querySelector(".tf-workspace__runbar-slot")?.getBoundingClientRect();
+        const topLimit = bar ? bar.bottom : 0;
+        const visibleTop = Math.max(r.top, topLimit);
+        const visibleBottom = Math.min(r.bottom, vh);
+        return visibleBottom - visibleTop;
+      }, vp.height);
+      if (visPx < 4) hidden++;
+    }
+    expect(hidden, `hidden focused controls at ${vp.width}x${vp.height}`).toBe(0);
+  }
+
+  // 2) Portrait 360x800: walk every visible focusable control below the pinned visual in reverse
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.waitForTimeout(80);
+  const portraitSelector =
+    '.tf-workspace__prediction-slot button:not(:disabled), .tf-workspace__prediction-slot input:not(:disabled), .tf-workspace__runbar-slot button:not(:disabled), .tf-workspace__runbar-slot input:not(:disabled), .tf-workspace__controls button:not(:disabled), .tf-workspace__guidance button:not(:disabled), .tf-workspace__guidance [tabindex="0"]';
+  const portraitLocs = page.locator(portraitSelector);
+  const portraitCount = await portraitLocs.count();
+  await portraitLocs.nth(portraitCount - 1).scrollIntoViewIfNeeded();
+  let portraitHidden = 0;
+  for (let i = portraitCount - 1; i >= 0; i--) {
+    const loc = portraitLocs.nth(i);
+    if (!(await loc.isVisible())) continue;
+    await loc.focus();
+    const visPx = await loc.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const visual = document.querySelector(".tf-workspace__visual")?.getBoundingClientRect();
+      const topLimit = visual ? visual.bottom : 0;
+      const visibleTop = Math.max(r.top, topLimit);
+      const visibleBottom = Math.min(r.bottom, 800);
+      return visibleBottom - visibleTop;
+    });
+    if (visPx < 4) portraitHidden++;
+  }
+  expect(portraitHidden, "hidden focused controls at 360x800").toBe(0);
+});
+
 test("F09: pinned mobile chart at 360x800 does not completely obscure focused controls during forward or reverse Tab", async ({
   page,
 }) => {
@@ -399,6 +614,37 @@ test("F10: SVG chart tick labels render at >= 13 CSS px and 640x360 landscape me
     expect(minTickPx, `rendered tick size at ${vp.width}x${vp.height}`).toBeGreaterThanOrEqual(
       12.8,
     );
+  }
+
+  // C8: Also verify drawing-pad labels render at >= 13 CSS px across all 5 viewports
+  await page.getByRole("button", { name: "Draw" }).click();
+  for (const vp of [
+    { width: 320, height: 640 },
+    { width: 360, height: 800 },
+    { width: 640, height: 360 },
+    { width: 1280, height: 800 },
+    { width: 1600, height: 900 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(80);
+    const minDrawTickPx = await page.evaluate(() => {
+      const texts = [...document.querySelectorAll(".tf-draw-svg text")];
+      return Math.min(
+        ...texts.map((el) => {
+          const svg = el.closest("svg");
+          if (!svg) return 0;
+          const vb = svg.viewBox.baseVal;
+          const rect = svg.getBoundingClientRect();
+          const scale = vb && vb.width > 0 ? rect.width / vb.width : 1;
+          const fs = Number.parseFloat(getComputedStyle(el).fontSize);
+          return fs * scale;
+        }),
+      );
+    });
+    expect(
+      minDrawTickPx,
+      `rendered draw-pad label size at ${vp.width}x${vp.height}`,
+    ).toBeGreaterThanOrEqual(12.8);
   }
 
   // Landscape 640x360 strict contract on ACTUAL <svg> and visible RunBar
@@ -474,17 +720,19 @@ test("F12, F13, F14, F15, F16, F18: code font, OFL files, equation-code-chart li
   await page.keyboard.press("Escape");
   await expect(etaChip).toHaveAttribute("aria-pressed", "false");
 
-  // F15: Draw pointer coordinate mapping (top line = 28, zero line = 0)
+  // F15: Draw pointer coordinate mapping (top line = 28, zero line = 0) with pixel-true draw pad (C8)
   await page.getByRole("button", { name: "Edit prediction" }).click();
   await page.getByRole("checkbox", { name: "I don't know yet" }).uncheck();
   await page.getByRole("button", { name: "Draw" }).click();
+  await page.waitForTimeout(80);
   const drawSvg = page.locator(".tf-draw-svg");
   const drawBox = await drawSvg.boundingBox();
   expect(drawBox).not.toBeNull();
   if (drawBox) {
-    const midX = drawBox.x + ((38 + (400 - 38 - 18) / 2) / 400) * drawBox.width;
-    const topY = drawBox.y + (16 / 170) * drawBox.height;
-    const botY = drawBox.y + ((170 - 32) / 170) * drawBox.height;
+    const plotW = drawBox.width - 42 - 18;
+    const midX = drawBox.x + 42 + plotW / 2;
+    const topY = drawBox.y + 18;
+    const botY = drawBox.y + (drawBox.height - 34);
     const midInput = page.locator('.tf-draw-controls input[type="number"]').nth(2);
 
     await page.mouse.click(midX, topY);
@@ -495,13 +743,23 @@ test("F12, F13, F14, F15, F16, F18: code font, OFL files, equation-code-chart li
     expect(await midInput.inputValue()).toBe("");
   }
 
+  // F18 (part 2 — external PredictionGate submitted prop sync):
+  // Predict η = 0.07 -> switch to η = 0.04 (gate opens) -> return to η = 0.07 (arriving submitted prop shows saved state)
+  await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  await page.getByRole("button", { name: "η = 0.04" }).click();
+  await expect(page.getByRole("button", { name: "Save prediction" })).toBeVisible();
+  await page.getByRole("button", { name: "η = 0.07" }).click();
+  await expect(page.getByRole("button", { name: "Edit prediction" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeEnabled();
+
   // F16: Mobile portrait puts PredictionGate BEFORE RunBar
   await page.setViewportSize({ width: 360, height: 800 });
   const gateMob = await page.locator(".tf-gate").boundingBox();
   const runMob = await page.locator(".tf-runbar").boundingBox();
   expect(gateMob?.y ?? 999).toBeLessThan(runMob?.y ?? 0);
 
-  // F18: Controlled ParameterControl clears stale draft and error when external/reset value updates
+  // F18 (part 1 — external ParameterControl value prop clears stale draft and error WITHOUT pressing Reset)
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/en/design-system/", { waitUntil: "networkidle" });
   const firstParam = page.locator(".tf-param").first();
@@ -509,9 +767,76 @@ test("F12, F13, F14, F15, F16, F18: code font, OFL files, equation-code-chart li
   await paramNumber.fill("99");
   await paramNumber.blur();
   await expect(firstParam.locator(".tf-field-error")).toBeVisible();
-  await firstParam.getByRole("button", { name: "Reset parameter" }).click();
+  await page.getByRole("button", { name: "Apply external η = 0.04" }).click();
   await expect(firstParam.locator(".tf-field-error")).toHaveCount(0);
-  expect(await paramNumber.inputValue()).toBe("0.07");
+  expect(await paramNumber.inputValue()).toBe("0.04");
+});
+
+test("C7: MathML uses math font directly with stretchy matrix brackets and keyboard-focusable scroll areas", async ({
+  page,
+}) => {
+  await page.goto("/en/design-system/", { waitUntil: "networkidle" });
+  const mathMetrics = await page.evaluate(() => {
+    const math = document.querySelector("math");
+    const mtable = document.querySelector("mtable");
+    const bracket = [...document.querySelectorAll("mo")].find(
+      (el) => el.textContent?.trim() === "[",
+    );
+    const scrollAreas = [...document.querySelectorAll<HTMLElement>(".tf-math__scroll")];
+    return {
+      mathFont: math ? getComputedStyle(math).fontFamily : "",
+      tableH: mtable ? mtable.getBoundingClientRect().height : 0,
+      bracketH: bracket ? bracket.getBoundingClientRect().height : 0,
+      allScrollFocusable: scrollAreas.length >= 4 && scrollAreas.every((s) => s.tabIndex === 0),
+    };
+  });
+  expect(mathMetrics.mathFont).toMatch(/STIX Two Math|Cambria Math|Apple Symbols/i);
+  expect(mathMetrics.bracketH).toBeGreaterThanOrEqual(mathMetrics.tableH * 0.85);
+  expect(mathMetrics.allScrollFocusable).toBe(true);
+});
+
+test("C6 (F28 regression): mobile 360x800 CLS stays <= 0.10 across all four routes including Bangla workspace with delayed fonts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.route("**/*.woff2", async (route) => {
+    await new Promise((r) => setTimeout(r, 250));
+    await route.continue();
+  });
+
+  for (const { path } of SPECIMEN_ROUTES) {
+    await page.goto(path, { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready);
+    const cls = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          if (typeof PerformanceObserver === "undefined") {
+            resolve(0);
+            return;
+          }
+          let total = 0;
+          try {
+            const obs = new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                const ls = entry as PerformanceEntry & {
+                  hadRecentInput?: boolean;
+                  value?: number;
+                };
+                if (!ls.hadRecentInput && typeof ls.value === "number") total += ls.value;
+              }
+            });
+            obs.observe({ type: "layout-shift", buffered: true });
+            setTimeout(() => {
+              obs.disconnect();
+              resolve(total);
+            }, 200);
+          } catch {
+            resolve(0);
+          }
+        }),
+    );
+    expect(cls, `mobile 360x800 CLS on ${path}`).toBeLessThanOrEqual(0.1);
+  }
 });
 
 test("F25: strict CSP blocks unhashed inline scripts and cross-origin fetch", async ({ page }) => {

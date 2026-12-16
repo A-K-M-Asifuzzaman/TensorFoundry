@@ -116,32 +116,25 @@ export function PredictionGate({
   const editBtnRef = useRef<HTMLButtonElement>(null);
   const formHeadingRef = useRef<HTMLHeadingElement>(null);
   const drawPadRef = useRef<HTMLDivElement>(null);
-  const prevSubmittedRef = useRef<PredictionSubmission | null>(submitted);
   const prevEditingRef = useRef<boolean>(editing);
-  const prevHypothesisRef = useRef<string | undefined>(hypothesisKey);
+  const [prevSubmitted, setPrevSubmitted] = useState<PredictionSubmission | null>(submitted);
+  const [prevHypothesis, setPrevHypothesis] = useState<string | undefined>(hypothesisKey);
 
-  // Notify parent when editing state changes so Run locks while editing a saved prediction (P03-R02 §5)
-  useEffect(() => {
-    onEditingChange?.(editing);
-  }, [editing, onEditingChange]);
-
-  // Sync controlled `submitted` prop (F18): arriving external prediction shows as recorded;
-  // resetting submitted to null opens the gate cleanly.
-  useEffect(() => {
-    const prev = prevSubmittedRef.current;
-    prevSubmittedRef.current = submitted;
-    if (submitted !== null && prev === null) {
+  // Sync controlled `submitted` prop synchronously (F18) so there is zero 1-frame stale DOM state:
+  // arriving external prediction shows as recorded; resetting submitted to null opens the gate cleanly.
+  if (submitted !== prevSubmitted) {
+    setPrevSubmitted(submitted);
+    if (submitted !== null && prevSubmitted === null) {
       setEditing(false);
-    } else if (submitted === null && prev !== null) {
+    } else if (submitted === null && prevSubmitted !== null) {
       setEditing(true);
     }
-  }, [submitted]);
+  }
 
-  // Reset all drafts (including draw pad — C2) when hypothesis changes and has no stored prediction
-  useEffect(() => {
-    const prevHyp = prevHypothesisRef.current;
-    prevHypothesisRef.current = hypothesisKey;
-    if (hypothesisKey !== undefined && hypothesisKey !== prevHyp && submitted === null) {
+  // Reset all drafts (including draw pad — C2) synchronously when hypothesis changes and has no stored prediction
+  if (hypothesisKey !== prevHypothesis) {
+    setPrevHypothesis(hypothesisKey);
+    if (hypothesisKey !== undefined && submitted === null) {
       setChoiceId("");
       setDrawnPoints([...initialDrawPoints]);
       setDrawTouched(false);
@@ -150,7 +143,12 @@ export function PredictionGate({
       setError(null);
       setEditing(true);
     }
-  }, [hypothesisKey, submitted, initialDrawPoints]);
+  }
+
+  // Notify parent when editing state changes so Run locks while editing a saved prediction (P03-R02 §5)
+  useEffect(() => {
+    onEditingChange?.(editing);
+  }, [editing, onEditingChange]);
 
   // Preserve keyboard focus across Save <-> Edit state transitions (F08)
   useEffect(() => {
