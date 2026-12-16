@@ -109,16 +109,16 @@ The first audit suggested these. They are recorded, not promised: addresses that
 
 ## Framework migration
 
-P02-M01 is a separate phase between P02 and P03. **Status:** approved by the owner on 2026-12-16, not started. P03 starts only after P02-M01 is accepted. Claude builds it, Gemini reviews it.
+P02-M01 is a separate phase between P02 and P03. **Status:** approved by the owner on 2026-12-16 and built ([record](../phases/P02-M01-ACCEPTANCE.md)). It waits for Gemini's review and the owner's acceptance. P03 starts only after P02-M01 is accepted. Claude builds it, Gemini reviews it.
 
 | Part | Content |
 | --- | --- |
 | Goal | Move only `apps/web` from Next.js to static Astro with React islands, in its own pull request |
-| Decision | A new ADR supersedes ADR-0001 when the migration is accepted. Until then ADR-0001 is in force, and it stays readable after that |
+| Decision | [ADR-0011](../adr/0011-astro-static-site.md) supersedes ADR-0001 when the migration is accepted. Until then ADR-0001 is in force, and it stays readable after that |
 | Required correction, audit finding P02-F05 | The Astro build imports `cookie` from a folder above the repository if one exists there, and then fails. A test places a decoy package above the repository and builds there |
 | Also adapted | The check of the exported files, the size baseline, and addresses that end with a slash |
 | Not included | Lessons, design, laboratories, and any change of `packages/kernels` or `packages/runtime` |
-| Evidence | The [comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md), its raw results and its scripts are named in the new ADR before the benchmark folder is deleted |
+| Evidence | The [comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md), its raw results and its scripts are archived in [benchmarks/p02-framework](../../benchmarks/p02-framework/README.md), outside the workspace, with the commit that repeats them |
 | Done when | Every CI job and the self-test pass, and the page works the same in three browsers |
 
 ## Phases
