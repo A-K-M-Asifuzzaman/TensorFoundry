@@ -65,14 +65,14 @@ async function equivalence(type: BrowserType, name: Name, site: Site) {
   await page.goto(`${site.address}/lesson-1/`);
   await ready(page);
   check((await page.locator("math").count()) === 4, `${at}: formulas`);
-  await page.getByLabel("It swings from side to side and settles").check();
+  await page.getByLabel("It swings from side to side, and the steps get smaller").check();
   await button(page, "Record prediction").click();
   await button(page, "Run").click();
-  await page.getByText("After 20 steps the loss is 0.685974").waitFor();
+  await page.getByText("In 20 steps the loss went from 25 to 0.685974").waitFor();
   await page.getByLabel("Step shown").fill("7");
   await page.getByText("Step 7 of 20 computed").waitFor();
   await button(page, "Resume").click();
-  await page.getByText("After 20 steps the loss is 0.685974").waitFor();
+  await page.getByText("In 20 steps the loss went from 25 to 0.685974").waitFor();
   await button(page, "Reset").click();
   await page.getByText("Step 0 of 0 computed").waitFor();
   const points = await page.locator("svg polyline").count();
@@ -228,10 +228,10 @@ async function visit(browser: Browser, site: Site, throttled: boolean): Promise<
     };
   });
 
-  await page.getByLabel("It swings from side to side and settles").click();
+  await page.getByLabel("It swings from side to side, and the steps get smaller").click();
   await button(page, "Record prediction").click();
   await button(page, "Run").click();
-  await page.getByText("After 20 steps the loss is 0.685974").waitFor();
+  await page.getByText("In 20 steps the loss went from 25 to 0.685974").waitFor();
   await page.getByLabel("Step shown").click(); // the middle
   await page.getByText("Step 10 of 20 computed").waitFor();
   await button(page, "বাংলা").click();
