@@ -46,7 +46,7 @@ Astro collects anonymous usage data unless told otherwise. CI turns it off. To d
 
 | Path | Holds | Rule |
 | --- | --- | --- |
-| `apps/web/` | The site, in Astro. `site.ts` holds the working title, in one place. `test/island/` is a test page with a laboratory, built apart from the site. [How to build on it](astro-integration.md) | Static output only: no adapter, server islands, actions or middleware. A page without an island loads no script ([ADR-0011](adr/0011-astro-static-site.md), proposed) |
+| `apps/web/` | The site, in Astro. `site.ts` holds the working title, in one place. `test/island/` is a test page with a laboratory, built apart from the site. [How to build on it](astro-integration.md) | Static output only: no adapter, server islands, actions or middleware. A page without an island loads no script ([ADR-0011](adr/0011-astro-static-site.md)) |
 | `packages/kernels/` | Numerical code in TypeScript: the random generator, its streams, the kernel contract and PL-04. [How to write a kernel](kernel-development.md) | No DOM, no React, no network, no `Math.random()` ([ADR-0002](adr/0002-numerical-runtime.md), [ADR-0004](adr/0004-deterministic-experiments.md)) |
 | `packages/runtime/` | Runs, stops, replays and records experiments. `src/core` is pure; `src/browser` holds the worker and the page's side | No React and no framework. `src/core` follows the rules for kernels |
 | `packages/lab-ui/` | A plain laboratory in React, to test the runtime | Not part of the site; the design comes in P03 |
@@ -75,7 +75,7 @@ It is made for mistakes, not for an attacker: code can still build a name from t
 - **Unit tests** are beside the code in `test/` (Vitest) or `reference/tests/` (pytest).
 - **Browser tests of kernels** use Vitest Browser Mode. It loads the module in real engines from its own server, so the site needs no test page.
 - **Page tests** use Playwright and axe on the exported files, served as a static host would. Automated accessibility checks find only part of the problems; a person must also check with a screen reader before release.
-- **A new page** fails `pnpm build` until its files are added to the list in `scripts/check_build.ts`. This is how a test page is kept out of the site. The check also refuses any script on these pages.
+- **A new page** fails `pnpm build` until its files are added to the list in `scripts/check_build.ts`. This is how a test page is kept out of the site. The check also refuses any script on these pages. It has three known gaps, audit finding [M01-F01](phases/P02-M01-R01-INDEPENDENT-AUDIT.md#findings), which are closed first in P03.
 - **No focused or skipped tests.** Lint refuses `.only` and `.skip`, and the test runs fail if a test was focused or skipped while running. A skip that is really needed, for example for a feature that one engine lacks, goes into `scripts/allowed-skips.json` as `"full test name": "reason"`, in the same pull request, so that a reviewer sees it. The list is empty today.
 - **The light reference run** inside `pnpm check` prints `SKIP` for the two tests that need NumPy, SciPy and scikit-learn. Only `pnpm test:reference`, where a skip is a failure, shows that the published values are right.
 - **Python** belongs in `reference/` or `scripts/`. Anywhere else it would escape the type checker, so `pnpm check` refuses it.

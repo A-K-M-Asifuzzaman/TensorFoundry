@@ -1,6 +1,6 @@
 # Building on Astro: guide for P03 and P04
 
-**For:** the agents and people who build the design system (P03) and the first lesson (P04). **Basis:** [ADR-0011](adr/0011-astro-static-site.md), proposed. Commands are in the [development guide](development.md).
+**For:** the agents and people who build the design system (P03) and the first lesson (P04). **Basis:** [ADR-0011](adr/0011-astro-static-site.md). Commands are in the [development guide](development.md).
 
 Today the site has a status page and a page for unknown addresses. Sections marked **tested** are covered by a test in this repository. The others are rules for work that has not been built.
 
@@ -56,6 +56,7 @@ Write it exactly like this, in one expression: the build finds the worker by thi
 Astro puts small scripts into a page with an island. `security: { csp: true }` writes their hashes into the page. The test page runs a laboratory and its worker under that policy, and a script that the build did not write is refused. **The site itself does not set the option yet**, because its pages have no script. Turn it on in `astro.config.ts` with the first island.
 
 - **No `style` attributes.** The policy refuses them. Use style sheets and classes. For a value that changes, set SVG attributes such as `cx` and `width`, or set a property from script with `element.style`. `packages/lab-ui`, a plain test page, still has such attributes and loses them under the policy. Do not copy it.
+- **Code blocks need a decision first.** Astro's built-in highlighting (Shiki) writes inline styles, and Astro warns about this when the policy is on (audit finding M01-F02). Before the first code block, choose highlighting that uses classes and a style sheet, and test it under the policy in three engines. Do not weaken the policy for it.
 - No `onclick="..."`, no `javascript:` address, no script from another site, no `unsafe-inline`.
 - A policy inside a page cannot forbid that other sites frame it. `frame-ancestors` and the other headers of [document 16](planning/16-SECURITY-AND-PRIVACY.md) come from the host, before any release.
 

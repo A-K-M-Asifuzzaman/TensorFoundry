@@ -1,17 +1,33 @@
 # P02-M01: migration to Astro, acceptance record
 
-**Purpose:** evidence for the review of the framework migration. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, not done yet. **Approver:** repository owner, not done yet.
+**Purpose:** evidence for the review of the framework migration. **Date:** 2026-12-16. **Author:** Claude (Opus 5.5). **Reviewer:** Gemini, [P02-M01-R01](P02-M01-R01-INDEPENDENT-AUDIT.md), accept. **Approver:** repository owner. **Pull request:** [#8](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/8).
+
+**State: accepted on 2026-12-16.** The independent audit of commit `8b53ab5` gave ACCEPT without a blocker, and the owner accepted the migration.
+
+## Acceptance by the owner
+
+Decided by the repository owner on 2026-12-16:
+
+| Decision | Meaning |
+| --- | --- |
+| P02-M01 is accepted | Pull request #8 may be merged into `dev`, and `dev` released to `main` in a pull request of its own, each after its required checks |
+| ADR-0011 is accepted | It supersedes ADR-0001 |
+| M01-F01, gaps in the check of the built site | Mandatory first work of P03 |
+| M01-F02, highlighted code under the security policy | Requirement of P03 and P04 |
+| Work by people stays required | Phone measurements by the end of P04; trial of the kernel guide before the first laboratory of P06; test with a screen reader before any public release. None of these has been done |
+
+The rest of this page is the record that was audited. Changed since then: the decision record below, and the last sentence about ADR-0001 under [Rollback](#rollback).
 
 ## Result
 
-**Ready for independent review. Not accepted, not merged.** The site runs on static Astro with React available for interactive parts. It shows the same title, status and link as before and loads no JavaScript. Finding P02-F05 is corrected and has a permanent test. The numerical packages, the runtime and the reference did not change.
+The site runs on static Astro with React available for interactive parts. It shows the same title, status and link as before and loads no JavaScript. Finding P02-F05 is corrected and has a permanent test. The numerical packages, the runtime and the reference did not change.
 
 | Item | Value |
 | --- | --- |
 | P02 closed by | Merge commit `df9efee080c493f66f8c880e7d9d974448c07e2b`, pull request [#6](https://github.com/A-K-M-Asifuzzaman/TensorFoundry/pull/6). Accepted by the [audit P02-R02](P02-R02-FINAL-INDEPENDENT-AUDIT.md) and the owner |
 | Branch | `refactor/p02-m01-astro-migration`, from that commit, into `dev` |
 | Final commit and its CI run | In the pull request. A file cannot contain its own commit hash |
-| Decision record | [ADR-0011](../adr/0011-astro-static-site.md), **Proposed**. It supersedes ADR-0001 when the owner accepts this phase |
+| Decision record | [ADR-0011](../adr/0011-astro-static-site.md), **Accepted**. It supersedes ADR-0001 |
 | Workspace | New clone on the internal disk, 121 GB free, SMART status Verified |
 | Pushes | Fast-forward only, to this branch. This phase does not touch `main`: during the work the owner merged `dev`, with P02, into it (#9). Pull request #7 stays closed and unmerged |
 
@@ -154,7 +170,7 @@ The smaller download is bought with more packages on the build machine. The pain
 
 ## Rollback
 
-Revert the merge commit of this pull request. The Next.js site, its checks and its lockfile come back together, and nothing in `packages/` or `reference/` is affected. ADR-0001 was never edited and stays in force. Then close ADR-0011 as rejected.
+Revert the merge commit of this pull request. The Next.js site, its checks and its lockfile come back together, and nothing in `packages/` or `reference/` is affected. Then a new ADR must record the return to Next.js, because ADR-0011 is accepted and ADR-0001 superseded.
 
 ## For the auditor
 

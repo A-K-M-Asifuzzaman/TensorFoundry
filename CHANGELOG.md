@@ -5,7 +5,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 ## [Unreleased]
 
 ### Added
-- Guide for building lessons and laboratories on Astro, and ADR-0011 (proposed).
+- Guide for building lessons and laboratories on Astro, and ADR-0011.
 - Browser tests of a laboratory as an Astro island with its worker, under a Content Security Policy.
 - Laboratory runtime: experiments run in a Web Worker and can be paused, stepped, cancelled and sent back to any step, with exact replay of the random numbers.
 - First laboratory algorithm, PL-04 gradient descent, with a separate Python reference and a plain test page.
@@ -24,7 +24,8 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - Planning validator: P03, P05 and P10 must come before P17, and identifiers in planning documents and ADRs must have the expected form. 12 more deliberate errors.
 
 ### Changed
-- The site is built with Astro instead of Next.js (P02-M01, waiting for review). Its page loads no JavaScript; before, 136,767 bytes with gzip.
+- P02-M01 accepted after the independent audit P02-M01-R01. ADR-0011 (Astro) is accepted and supersedes ADR-0001 (Next.js). Three gaps in the check of the built site are the first work of P03.
+- The site is built with Astro instead of Next.js (P02-M01). Its page loads no JavaScript; before, 136,767 bytes with gzip.
 - The comparison of the frameworks is archived outside the workspace.
 - P02 accepted after the final independent audit P02-R02. The trial of the kernel guide by a person, which P02 had asked for, has not happened; the owner moved it to before the first laboratory of P06.
 - PL-04 is version 1.1.0. It describes what the steps did and no longer says that a run converges. Records of version 1.0.0 can still be read, but not run again.
