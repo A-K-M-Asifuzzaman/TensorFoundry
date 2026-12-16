@@ -2,14 +2,30 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { REPOSITORY, SITE_NAME } from "../site";
 
-test("shows the title, the status and the repository link", async ({ page }) => {
+test("shows the title, the status, the L05 lesson links and the repository link", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page).toHaveTitle(SITE_NAME);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(SITE_NAME);
   await expect(
-    page.getByText("In development. No laboratories are available yet.", { exact: true }),
+    page.getByText(
+      "In development. First interactive laboratory available: Gradient descent (L05, PL-04).",
+      { exact: true },
+    ),
   ).toBeVisible();
-  await expect(page.getByRole("link")).toHaveAttribute("href", REPOSITORY);
+  await expect(page.getByRole("link", { name: "Gradient descent (English)" })).toHaveAttribute(
+    "href",
+    "/en/lessons/gradient-descent/",
+  );
+  await expect(page.getByRole("link", { name: "গ্রেডিয়েন্ট ডিসেন্ট (বাংলা)" })).toHaveAttribute(
+    "href",
+    "/bn/lessons/gradient-descent/",
+  );
+  await expect(page.getByRole("link", { name: "Source code on GitHub" })).toHaveAttribute(
+    "href",
+    REPOSITORY,
+  );
 });
 
 test.describe("automated accessibility checks", () => {
@@ -37,12 +53,17 @@ test("an unknown address gives status 404 and a page that leads back", async ({ 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(SITE_NAME);
 });
 
-test("the link can be reached and followed with the keyboard", async ({ page, browserName }) => {
+test("the links can be reached and followed with the keyboard", async ({ page, browserName }) => {
   await page.route(REPOSITORY, (route) => route.fulfill({ body: "repository" }));
   await page.goto("/");
   // Safari skips links on Tab unless the user turns that on; Option+Tab always includes them.
-  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
-  await expect(page.getByRole("link")).toBeFocused();
+  const tabKey = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tabKey);
+  await expect(page.getByRole("link", { name: "Gradient descent (English)" })).toBeFocused();
+  await page.keyboard.press(tabKey);
+  await expect(page.getByRole("link", { name: "গ্রেডিয়েন্ট ডিসেন্ট (বাংলা)" })).toBeFocused();
+  await page.keyboard.press(tabKey);
+  await expect(page.getByRole("link", { name: "Source code on GitHub" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(REPOSITORY);
 });

@@ -1,0 +1,14 @@
+---
+import "@tensorfoundry/ui/fonts-latin.css";
+import LessonLayout from "./LessonLayout.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+const { title, description } = Astro.props;
+---
+
+<LessonLayout title={title} lang="en" {...(description ? { description } : {})}>
+  <slot />
+</LessonLayout>

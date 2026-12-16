@@ -1,0 +1,19 @@
+---
+import "@tensorfoundry/ui/tokens.css";
+import "@tensorfoundry/ui/base.css";
+import "@tensorfoundry/ui/components.css";
+import "@tensorfoundry/ui/workspace.css";
+import Page from "./Page.astro";
+
+interface Props {
+  title: string;
+  lang: "en" | "bn";
+  description?: string;
+}
+const { title, lang, description } = Astro.props;
+---
+
+<Page title={title} lang={lang} bodyClass="tf-app" wrapMain={false}>
+  {description ? <meta slot="head" name="description" content={description} /> : null}
+  <slot />
+</Page>
