@@ -491,12 +491,13 @@ FOLDERS = (
     "packages/kernels/",
     "packages/lab-ui/",
     "packages/runtime/",
+    "packages/ui/",
     "reference/",
     "scripts/",
 )
 report(
     [f for f in files if not (f.endswith(".md") or f in ROOT_FILES or f.startswith(FOLDERS))],
-    "only files that belong to phase P02 or earlier",
+    "only files that belong to phase P03 or earlier",
     len(files),
 )
 # mypy and pytest read only these folders, so Python anywhere else would go unchecked.

@@ -1,0 +1,146 @@
+/* TensorFoundry Design System Tokens v1.0.0 — "the marked-up instrument" */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Core semantic colours (light) */
+  --tf-bg: #f7f9fa;
+  --tf-panel: #ffffff;
+  --tf-ink: #16212b;
+  --tf-ink-muted: #51606d;
+  --tf-rule: #7c8a96;
+  --tf-rule-subtle: color-mix(in srgb, var(--tf-rule) 42%, var(--tf-panel));
+
+  /* Signature instrument ink */
+  --tf-computed: #1d4f91;
+  --tf-prediction: #9a5b00;
+  --tf-error: #b3261e;
+  --tf-success: #1b6e4b;
+
+  /* Surfaces (all verified >= 4.5:1 with ink and accent text) */
+  --tf-computed-surface: #eef4fb;
+  --tf-prediction-surface: #fcf5e8;
+  --tf-error-surface: #fdeeec;
+  --tf-success-surface: #eaf6f0;
+  --tf-on-computed: #ffffff;
+
+  /* Interaction mix surfaces */
+  --tf-panel-hover: color-mix(in srgb, var(--tf-panel), var(--tf-ink) 8%);
+  --tf-panel-pressed: color-mix(in srgb, var(--tf-panel), var(--tf-ink) 14%);
+  --tf-bg-hover: color-mix(in srgb, var(--tf-bg), var(--tf-ink) 8%);
+  --tf-bg-pressed: color-mix(in srgb, var(--tf-bg), var(--tf-ink) 14%);
+  --tf-computed-hover: color-mix(in srgb, var(--tf-computed), var(--tf-ink) 8%);
+  --tf-computed-pressed: color-mix(in srgb, var(--tf-computed), var(--tf-ink) 14%);
+
+  /* Okabe-Ito colour-blind safe data marks (marks/lines only, never text) */
+  --tf-class-a: #0072b2;
+  --tf-class-b: #d55e00;
+  --tf-class-c: #009e73;
+  --tf-class-d: #cc79a7;
+
+  /* CSP-safe syntax highlighting tokens (>= 4.5:1 on panel) */
+  --tf-tok-keyword: #1d4f91;
+  --tf-tok-function: #6a3687;
+  --tf-tok-number: #9a5b00;
+  --tf-tok-string: #1b6e4b;
+  --tf-tok-comment: #51606d;
+  --tf-tok-operator: #16212b;
+
+  /* Floating shadow (menus and dialogs ONLY) */
+  --tf-shadow-floating: 0 8px 24px rgba(22, 33, 43, 0.14);
+
+  /* Spacing scale (strictly 4, 8, 12, 16, 24, 32 px) */
+  --tf-space-1: 4px;
+  --tf-space-2: 8px;
+  --tf-space-3: 12px;
+  --tf-space-4: 16px;
+  --tf-space-5: 24px;
+  --tf-space-6: 32px;
+
+  /* Layers (strictly 0, 10, 20, 30, 40, 50) */
+  --tf-z-page: 0;
+  --tf-z-pinned: 10;
+  --tf-z-drawer: 20;
+  --tf-z-menu: 30;
+  --tf-z-dialog: 40;
+  --tf-z-notice: 50;
+
+  /* Radii (0 on work surfaces, 4 px on controls) */
+  --tf-radius-surface: 0px;
+  --tf-radius-control: 4px;
+
+  /* Typography */
+  --tf-font-ui: "Anek Latin", "Anek Bangla", system-ui, -apple-system, sans-serif;
+  --tf-font-serif: "Noto Serif", "Noto Serif Bengali", Georgia, serif;
+  --tf-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --tf-text-title: 2rem;
+  --tf-leading-title: 2.5rem;
+  --tf-text-heading: 1.375rem;
+  --tf-leading-heading: 1.875rem;
+  --tf-text-body: 1.125rem;
+  --tf-leading-body-en: 1.875rem;
+  --tf-leading-body-bn: 2.0625rem;
+  --tf-text-ui: 0.9375rem;
+  --tf-leading-ui: 1.375rem;
+  --tf-text-chart: 0.8125rem;
+  --tf-leading-chart: 1.125rem;
+
+  /* Motion */
+  --tf-motion-control: 100ms;
+  --tf-motion-panel: 180ms;
+  --tf-motion-step: 240ms;
+  --tf-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --tf-bg: #10171d;
+  --tf-panel: #18222b;
+  --tf-ink: #e8eef2;
+  --tf-ink-muted: #a3b1bd;
+  --tf-rule: #6f7f8c;
+  --tf-rule-subtle: color-mix(in srgb, var(--tf-rule) 42%, var(--tf-panel));
+
+  --tf-computed: #8db8f0;
+  --tf-prediction: #f0b45a;
+  --tf-error: #ff9b92;
+  --tf-success: #7bd0a6;
+
+  --tf-computed-surface: #1e2d3d;
+  --tf-prediction-surface: #2d261b;
+  --tf-error-surface: #322023;
+  --tf-success-surface: #1b2e28;
+  --tf-on-computed: #10171d;
+
+  --tf-panel-hover: color-mix(in srgb, var(--tf-panel), var(--tf-ink) 8%);
+  --tf-panel-pressed: color-mix(in srgb, var(--tf-panel), var(--tf-ink) 14%);
+  --tf-bg-hover: color-mix(in srgb, var(--tf-bg), var(--tf-ink) 8%);
+  --tf-bg-pressed: color-mix(in srgb, var(--tf-bg), var(--tf-ink) 14%);
+  --tf-computed-hover: color-mix(in srgb, var(--tf-computed), var(--tf-ink) 8%);
+  --tf-computed-pressed: color-mix(in srgb, var(--tf-computed), var(--tf-ink) 14%);
+
+  --tf-class-e-dark: #56b4e9;
+  --tf-class-f-dark: #e69f00;
+
+  --tf-tok-keyword: #8db8f0;
+  --tf-tok-function: #d8a6f0;
+  --tf-tok-number: #f0b45a;
+  --tf-tok-string: #7bd0a6;
+  --tf-tok-comment: #a3b1bd;
+  --tf-tok-operator: #e8eef2;
+
+  --tf-shadow-floating: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme="light"],
+  [data-theme="dark"] {
+    --tf-motion-control: 0ms;
+    --tf-motion-panel: 0ms;
+    --tf-motion-step: 0ms;
+  }
+}
