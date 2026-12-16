@@ -27,15 +27,18 @@ pnpm browsers             # Chromium, Firefox and WebKit; on Linux add --with-de
 
 | Command | Does |
 | --- | --- |
-| `pnpm check` | Format, lint and types for TypeScript and Python, and the checks of the planning documents |
+| `pnpm check` | Format, lint and types for TypeScript and Python, the purity of numerical code, and the checks of the planning documents |
 | `pnpm test` | Unit tests in Node.js and Python |
-| `pnpm test:e2e` | Generator tests in three browser engines; then builds the site and tests the page in them |
+| `pnpm test:reference` | The full scientific reference: every published value again, and second methods, with pinned NumPy, SciPy and scikit-learn. Run it before a release; CI runs it for every change |
+| `pnpm test:e2e` | Kernels, runtime and the laboratory test page in three browser engines; then builds the site and tests it in them |
 | `pnpm build` | Static site in `apps/web/out`, a check of its file list, and the size report |
 | `pnpm format` | Corrects format and simple lint errors |
 | `pnpm check:deps` | Known vulnerabilities in the locked packages |
-| `pnpm check:secrets` | Scans the whole Git history for secrets |
-| `pnpm self-test` | Plants 28 faults in temporary copies and requires the right check to notice each one (about 1 minute) |
-| `pnpm --filter @tensorfoundry/web dev` | Development server |
+| `pnpm check:secrets` | Scans the whole Git history for secrets. It fails in a shallow clone, because older commits would be missed |
+| `pnpm self-test` | Plants faults in temporary copies and requires the right check to notice each one (about 5 minutes) |
+| `pnpm --filter @tensorfoundry/web dev` | Development server of the site |
+| `pnpm --filter @tensorfoundry/lab-ui dev` | Test page of the laboratory. Add `?slow` to the address to have time to press Pause |
+| `pnpm --filter @tensorfoundry/runtime bench` | Measures speed, pauses, memory of the trace and recovery in three engines |
 
 Next.js collects anonymous usage data unless told otherwise. CI turns it off. To do the same, set `NEXT_TELEMETRY_DISABLED=1`.
 
@@ -44,12 +47,28 @@ Next.js collects anonymous usage data unless told otherwise. CI turns it off. To
 | Path | Holds | Rule |
 | --- | --- | --- |
 | `apps/web/` | The site. `site.ts` holds the working title, in one place | Static export only: no server actions, middleware or route handlers ([ADR-0001](adr/0001-local-first-static-web.md)) |
-| `packages/kernels/` | Numerical code in TypeScript. Today only the random generator | No DOM, no React, no network, no `Math.random()` ([ADR-0002](adr/0002-numerical-runtime.md), [ADR-0004](adr/0004-deterministic-experiments.md)) |
+| `packages/kernels/` | Numerical code in TypeScript: the random generator, its streams, the kernel contract and PL-04. [How to write a kernel](kernel-development.md) | No DOM, no React, no network, no `Math.random()` ([ADR-0002](adr/0002-numerical-runtime.md), [ADR-0004](adr/0004-deterministic-experiments.md)) |
+| `packages/runtime/` | Runs, stops, replays and records experiments. `src/core` is pure; `src/browser` holds the worker and the page's side | No React and no framework. `src/core` follows the rules for kernels |
+| `packages/lab-ui/` | A plain laboratory in React, to test the runtime | Not part of the site; the design comes in P03 |
+| `benchmarks/` | The [comparison of Next.js and Astro](benchmarks/P02-FRAMEWORK-COMPARISON.md) | Not part of the site. Deleted after the owner's choice |
 | `reference/` | The same algorithms in Python, written separately | Never translated line by line from the kernel: a copied mistake would pass |
 | `scripts/` | Checks that CI and contributors run | Python standard library or Node.js only |
 | `.github/` | CI | Actions pinned by commit SHA |
 
 `reference/rng-vectors.json` holds the published test values. Both languages read it, and a test compares it with [document 09](planning/09-PILOT-LAB-SPECIFICATIONS.md#random-generator-test-vectors).
+
+### Numerical code
+
+`packages/kernels/src` and `packages/runtime/src/core` are compiled with the ECMAScript library only, so `window` or `document` is a type error. `scripts/check_boundaries.ts` then asks the compiler what each name refers to and refuses:
+
+- every global that is not on its list, such as `Date`, `fetch`, `globalThis` and `eval`
+- `Math.random()`, also under another name, and `Math` passed around as a value
+- imports from outside the folder or from a package, except the kernels in the runtime, and imports at run time
+- comments that switch a check off
+
+It is made for mistakes, not for an attacker: code can still build a name from text inside a type it invents. `test/platform.test.ts` therefore also runs the code with the sources of randomness, time and network replaced by functions that throw.
+
+**The project generator is not for security.** Anyone who sees a few values of xoshiro128** can compute all later ones. Never use it for passwords, recovery codes, session IDs, join codes or any other secret; use `crypto.getRandomValues()` or Python's `secrets`.
 
 ## Tests
 
@@ -57,16 +76,20 @@ Next.js collects anonymous usage data unless told otherwise. CI turns it off. To
 - **Browser tests of kernels** use Vitest Browser Mode. It loads the module in real engines from its own server, so the site needs no test page.
 - **Page tests** use Playwright and axe on the exported files, served as a static host would. Automated accessibility checks find only part of the problems; a person must also check with a screen reader before release.
 - **A new page** fails `pnpm build` until its files are added to the list in `scripts/check_build.ts`. This is how a test page is kept out of the site.
+- **No focused or skipped tests.** Lint refuses `.only` and `.skip`, and the test runs fail if a test was focused or skipped while running. A skip that is really needed, for example for a feature that one engine lacks, goes into `scripts/allowed-skips.json` as `"full test name": "reason"`, in the same pull request, so that a reviewer sees it. The list is empty today.
+- **The light reference run** inside `pnpm check` prints `SKIP` for the two tests that need NumPy, SciPy and scikit-learn. Only `pnpm test:reference`, where a skip is a failure, shows that the published values are right.
+- **Python** belongs in `reference/` or `scripts/`. Anywhere else it would escape the type checker, so `pnpm check` refuses it.
 - **A new check** needs a fault in `scripts/self_test.py` that it must catch.
 
 ## Continuous integration
 
-Every pull request, and every push to `dev` or `main`, runs eight jobs. `gate` then passes only if each one succeeded; a skipped or cancelled job fails it. The branch rules require `gate` and an up-to-date branch.
+Every pull request, and every push to `dev` or `main`, runs nine jobs. `gate` then passes only if each one succeeded; a skipped or cancelled job fails it. The branch rules require `gate` and an up-to-date branch.
 
 | Job | Runs |
 | --- | --- |
 | `check` | `pnpm check`, and no tracked file may change |
 | `unit` | `pnpm test` |
+| `reference` | `pnpm test:reference` |
 | `browser` | `pnpm test:e2e` |
 | `build` | `pnpm build`; keeps the site as an artifact for 7 days |
 | `secrets` | `scripts/secret_scan.py` on the full history |
@@ -92,7 +115,7 @@ If you add a job, add it to `needs` in `ci.yml` **and** to `JOBS` in `scripts/ga
 | Node.js or Python | Change the version file, and `engines` or `requires-python`. Python must stay on the line that [Pyodide](https://pyodide.org/en/stable/project/changelog.html) uses |
 | pnpm | `pnpm self-update VERSION`, which also writes the hash |
 | uv | `required-version` in `pyproject.toml` and the checksum in `.github/actions/setup/action.yml` |
-| Playwright | Both packages together: `playwright` in `packages/kernels` and `@playwright/test` in `apps/web` |
+| Playwright | Both packages together: `playwright` and `@playwright/test`, everywhere they appear |
 | gitleaks | Version and checksums in `scripts/secret_scan.py`, from the checksums file of the release |
 | GitHub Action | The full commit SHA and the version comment |
 

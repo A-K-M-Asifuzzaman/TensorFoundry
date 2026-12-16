@@ -1,6 +1,6 @@
 # Contributing
 
-TensorFoundry is in its foundation phase (P01). There is no laboratory to try yet. To build and test the code, follow the [development guide](docs/development.md). Other useful contributions now are corrections to the [planning documents](docs/planning/00-PRODUCT-VISION.md): mathematical errors, weak evidence, missing edge cases and Bangla terminology.
+TensorFoundry is in its foundation phase (P02). There is no public laboratory yet, only a test page. To build and test the code, follow the [development guide](docs/development.md). Other useful contributions now are corrections to the [planning documents](docs/planning/00-PRODUCT-VISION.md): mathematical errors, weak evidence, missing edge cases and Bangla terminology.
 
 No license has been chosen yet. Until the owner approves one, the default is that all rights are reserved, so please open an issue before you prepare a substantial contribution.
 

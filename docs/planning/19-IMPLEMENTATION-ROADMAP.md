@@ -68,7 +68,7 @@ These small tests answer questions that could change the plan. Each has an owner
 | Question | Phase | Changes the plan if |
 | --- | --- | --- |
 | How large is the framework alone? Do dynamic lesson addresses work in a static export? | P01 | Over 120 KB with gzip, or no: compare with Astro |
-| How fast are PL-06, PL-22 and PL-24 on the reference phone? | P02 prototype, P04 | Over 10 s: precompute and label |
+| How fast are PL-06, PL-22 and PL-24 on the reference phone? | P04 | Over 10 s: precompute and label |
 | How large is a Bangla font subset with correct conjuncts? Do screen readers read MathML in both languages? | P03 | Over the page budget, or no: other font, or a text alternative for each equation |
 | Does Pyodide start, fit in memory and survive 20 runs on a phone? | Start of P09 | No: exercises on computers only |
 | Do isolation headers break the instructors' sign-in? | P09, again in P11 | Yes: keep termination as the only stop |
@@ -76,12 +76,17 @@ These small tests answer questions that could change the plan. Each has an owner
 
 ## Conditions from the audits
 
-The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01 audit](../phases/P01-R01-INDEPENDENT-AUDIT.md), left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
+The [final P00 audit](../phases/P00-R02-FINAL-AUDIT.md), and later the [P01](../phases/P01-R01-INDEPENDENT-AUDIT.md) and [P02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md) audits, left these refinements. They are acceptance criteria of the phase named. Where one is stricter than documents 09, 12, 14 or 16, it applies.
 
 | Phase | Condition |
 | --- | --- |
 | P01, at the latest P02 | The planning validator fails if P03, P05 or P10 no longer comes before P17, and if an identifier has an unexpected form, such as three digits, in any planning document or ADR |
-| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)) |
+| P02, at its end | The same laboratory slice is measured in Next.js and in Astro with React. The owner chooses before P03 starts ([audit P01-R01](../phases/P01-R01-INDEPENDENT-AUDIT.md#framework-decision-gate)). [Measured](../benchmarks/P02-FRAMEWORK-COMPARISON.md), and reproduced by the P02 audit. On 2026-12-16 the owner chose Astro with React. It is carried out in [P02-M01](#framework-migration) |
+| P04 | **PL-04, long run near the limit.** The narrow valley from (1.05, 1.05) with learning rate 0.039 over 500 steps gets a test of its own. It passes if the kernel and a float64 loop in Python agree bit for bit, or within a bound derived for this case. The general tolerance of the fixtures is not changed ([audit P02-R02](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md#the-narrow-valley-over-500-steps)) |
+| P04 | A test shows that a failed jump to another step keeps the snapshots, not only the state |
+| P04, at its end | PL-04, PL-06, PL-22 and PL-24 are measured on a real phone |
+| P06, before its first laboratory | A person who did not build the runtime adds a kernel using only the [guide](../kernel-development.md), and the result is recorded. In P02 only an AI agent did this. The owner moved this condition here from P02 on 2026-12-16 ([decision](../phases/P02-ACCEPTANCE.md#acceptance-by-the-owner)) |
+| Before any public release | A person uses a laboratory with a screen reader, and the result is recorded. Automated checks and AI agents do not replace this |
 | P07 | **PL-16, outliers.** A score above 30 is not proof of separation. On x=[0,1,2,3,4,100], y=[0,0,1,0,1,1] a finite answer exists, although scores reach 106. Report "probably separated except for ties" only if Newton's method ends without its *coefficients* settling, by a singular matrix or after 50 steps. Do not use a small gradient as the sign of convergence: on separated data the gradient also goes to zero |
 | P07 | **PL-22, fixture.** Fold accuracy is too coarse to find a wrong penalty: C = 1, 2 and 10 give the same five accuracies on seed 0. The fixture test also compares the F statistics within 1e-10, and the weights and probabilities of every fold within 1e-6. The text separates the standard error of a share, √(p(1−p)/M), from that of a mean over seeds |
 | P09 | The runner page terminates the worker after any single message above a fixed size, 64 KB as the starting value, in addition to the limits for each second. The abuse tests include one very large message |
@@ -101,6 +106,20 @@ The first audit suggested these. They are recorded, not promised: addresses that
 | After P10 | Do guests finish lessons? | Improve lessons before building accounts |
 | After P14 | Does the mentor pass? | Run the pilot without it |
 | After P17 | Are all pilot conditions met? | Do not recruit |
+
+## Framework migration
+
+P02-M01 is a separate phase between P02 and P03. **Status:** approved by the owner on 2026-12-16, not started. P03 starts only after P02-M01 is accepted. Claude builds it, Gemini reviews it.
+
+| Part | Content |
+| --- | --- |
+| Goal | Move only `apps/web` from Next.js to static Astro with React islands, in its own pull request |
+| Decision | A new ADR supersedes ADR-0001 when the migration is accepted. Until then ADR-0001 is in force, and it stays readable after that |
+| Required correction, audit finding P02-F05 | The Astro build imports `cookie` from a folder above the repository if one exists there, and then fails. A test places a decoy package above the repository and builds there |
+| Also adapted | The check of the exported files, the size baseline, and addresses that end with a slash |
+| Not included | Lessons, design, laboratories, and any change of `packages/kernels` or `packages/runtime` |
+| Evidence | The [comparison](../benchmarks/P02-FRAMEWORK-COMPARISON.md), its raw results and its scripts are named in the new ADR before the benchmark folder is deleted |
+| Done when | Every CI job and the self-test pass, and the page works the same in three browsers |
 
 ## Phases
 
@@ -122,6 +141,8 @@ The first audit suggested these. They are recorded, not promised: addresses that
 
 ### P02: Numerical kernel and experiment runtime
 
+**Status:** accepted on 2026-12-16, after the [final audit](../phases/P02-R02-FINAL-INDEPENDENT-AUDIT.md). Results are in the [P02 record](../phases/P02-ACCEPTANCE.md).
+
 - **Primary agent:** Claude. **Independent reviewer:** Gemini.
 - **Dependencies:** P01
 - **Objective:** One trusted way to run, step, replay and check an algorithm.
@@ -134,7 +155,7 @@ The first audit suggested these. They are recorded, not promised: addresses that
 - **Performance acceptance:** No main-thread task over 50 ms; trace within 32 MB.
 - **Documentation:** Guide to writing a kernel; ADR-0004 updated with browser evidence.
 - **Rollback strategy:** Revert; record schema is versioned from the start.
-- **Definition of done:** A second person can add a kernel using only the guide.
+- **Definition of done:** A second person can add a kernel using only the guide. **Not met as written, and moved to P06 by the owner:** no person has tried. An AI agent that did not write the runtime added a random kernel with its own Python reference, ran it in real workers in three browsers, and changed nothing in the core of the runtime. The owner accepted this as the technical demonstration for P02 and requires the trial by a person before P06 (see [the conditions](#conditions-from-the-audits)).
 
 ### P03: Design system and accessibility foundation
 

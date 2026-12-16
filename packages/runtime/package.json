@@ -1,0 +1,27 @@
+{
+  "name": "@tensorfoundry/runtime",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/core/index.ts",
+    "./client": "./src/browser/client.ts",
+    "./host": "./src/browser/host.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc && tsc -p tsconfig.browser.json",
+    "test": "vitest run --project node",
+    "test:browser": "vitest run --project browser",
+    "bench": "node bench/run.ts"
+  },
+  "dependencies": {
+    "@tensorfoundry/kernels": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "5.1.2",
+    "playwright": "1.66.0",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

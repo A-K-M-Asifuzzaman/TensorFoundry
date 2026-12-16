@@ -284,7 +284,13 @@ CASES: list[tuple[str, str, Change, str]] = [  # name, file, change, check that 
         "code of a later phase",
         "services/api/main.py",
         lambda t: "app = None\n",
-        "only files that belong to phase P01 or earlier",
+        "only files that belong to phase P02 or earlier",
+    ),
+    (
+        "Python outside the checked folders",
+        "apps/web/bad.py",
+        lambda t: "import os\n",
+        "Python only where it is type-checked",
     ),
     # Refinements from the final P00 audit (P00-R02), added in P01
     ("P03 no longer comes before P17", ROAD, NO_P03, BEFORE_P17),

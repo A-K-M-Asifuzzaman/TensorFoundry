@@ -4,7 +4,9 @@ The functions are read out of the documents, so the tests run the code that read
 
     uv run --locked python scripts/test_reference.py    # standard library and Node.js
 
-With --full it also reruns the reference script, which needs NumPy, SciPy and scikit-learn.
+With --full it also reruns the reference script, which needs the packages of the `science` group:
+
+    pnpm test:reference
 """
 
 import ast
@@ -38,6 +40,10 @@ nodes = [
 ref: dict[str, Any] = {"heapq": heapq, "math": math}
 exec(compile(ast.Module(nodes, []), "doc09", "exec"), ref)  # noqa: S102 - our own document
 astar, Rng = ref["astar"], ref["Rng"]
+
+
+class Skip(Exception):
+    """Raised by a test that did not run. It is counted and never reported as passed."""
 
 
 def astar_before(E: Edges, h: Estimates) -> int | None:
@@ -210,7 +216,7 @@ def test_replay_needs_generator_state() -> str:
 
 def test_document_09_matches_script() -> str:
     if "--full" not in sys.argv:
-        return "SKIPPED, use --full"
+        raise Skip("needs --full")
     out = subprocess.run(
         [sys.executable, "-"], input=SOURCE, capture_output=True, text=True, check=True
     ).stdout
@@ -218,6 +224,18 @@ def test_document_09_matches_script() -> str:
     sections = re.split(r"^### (PL-\d\d): .*$", prose, flags=re.M)
     spec = dict(zip(sections[1::2], sections[2::2], strict=True))
     lines = [line.split(" | ", 1) for line in out.splitlines()]
+    # One published number is a rounding error, not a result: its digits differ between processors
+    # and BLAS builds (2.6e-11 on Apple silicon, 2.4e-11 on x86-64 Linux). It must stay below the
+    # tolerance that PL-24 states. Every other line must match character by character.
+    residue = re.compile(r"(gradient-check relative error=)(\S+)")
+    below = re.search(r"Gradient check below (1e-\d+)", spec["PL-24"])
+    assert below, "PL-24 no longer states its tolerance"
+    for i, (lab, t) in enumerate(lines):
+        if m := residue.search(t):
+            assert lab == "PL-24" and float(m[2]) < float(below[1]), f"{lab}: {t}"
+            published = residue.search(spec["PL-24"])
+            assert published, "PL-24 no longer publishes its gradient check"
+            lines[i][1] = t.replace(m[0], published[0].rstrip("."))
     missing = [f"{lab}: {t}" for lab, t in lines if t not in (prose if lab == "RNG" else spec[lab])]
     assert not missing, "\n".join(missing)
     assert {lab for lab, _ in lines} == {"RNG"} | {f"PL-{i:02d}" for i in range(1, 31)}
@@ -227,7 +245,7 @@ def test_document_09_matches_script() -> str:
 def test_second_methods() -> str:
     """Values added in P00-C01, recomputed by another route than the reference script uses."""
     if "--full" not in sys.argv:
-        return "SKIPPED, use --full"
+        raise Skip("needs --full")
     import numpy as np
     from scipy import optimize, special
 
@@ -326,12 +344,17 @@ def test_second_methods() -> str:
 
 
 if __name__ == "__main__":
-    failed = 0
+    passed = skipped = failed = 0
     for name, test in [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]:
         try:
             print(f"PASS  {name}: {test()}")
+            passed += 1
+        except Skip as e:
+            skipped += 1
+            print(f"SKIP  {name}: {e}")
         except Exception as e:
             failed += 1
             print(f"FAIL  {name}: {type(e).__name__}: {e}")
-    print(f"\n{failed} failed")
-    sys.exit(bool(failed))
+    print(f"\n{passed} passed, {failed} failed, {skipped} skipped")
+    # The full run exists to leave nothing out.
+    sys.exit(bool(failed or ("--full" in sys.argv and skipped)))

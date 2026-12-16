@@ -25,8 +25,12 @@ KERNEL = "packages/kernels/src/rng.ts"
 KERNEL_TEST = "packages/kernels/test/rng.test.ts"
 REFERENCE = "reference/tf_reference/rng.py"
 FROZEN = "pnpm install --frozen-lockfile"
+RUNTIME = "pnpm --filter @tensorfoundry/runtime test"
 BROWSER = "pnpm --filter @tensorfoundry/kernels test:browser"
 DIGEST = "gives the published digest"
+LIGHT = "uv run --locked python scripts/test_reference.py"
+PURITY = "node scripts/check_boundaries.ts"
+PAGES = "pnpm --filter @tensorfoundry/web test:e2e"
 problems = 0
 
 
@@ -130,16 +134,16 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
     (
         "Python lint error",
         REFERENCE,
-        "from itertools import islice\n",
-        "from itertools import count, islice\n",
+        "from itertools import batched, islice\n",
+        "from itertools import batched, count, islice\n",
         "pnpm check",
         ["F401", "itertools.count"],
     ),
     (
         "TypeScript format error",
         KERNEL,
-        "const MAX_SEED = 0xffffffff;",
-        "const   MAX_SEED = 0xffffffff;",
+        "const MAX_U32 = 0xffffffff;",
+        "const   MAX_U32 = 0xffffffff;",
         "pnpm check",
         ["packages/kernels/src/rng.ts format"],
     ),
@@ -184,6 +188,111 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
         ["FAILED reference/tests/test_rng.py::test_digest[42]"],
     ),
     (
+        "changed coefficient in PL-04",
+        "packages/kernels/src/gradient-descent.ts",
+        "gx: x, gy: 25 * y }",
+        "gx: x, gy: 25.00000001 * y }",
+        "pnpm test",
+        ["equals the exact gradient", "reference of document 09"],
+    ),
+    (
+        "changed coefficient in the Python reference",
+        "reference/tf_reference/gradient_descent.py",
+        "(0, 2): 25 * HALF}",
+        "(0, 2): 24 * HALF}",
+        "pnpm test",
+        ["test_run_equals_closed_form", "test_fixtures_are_current"],
+    ),
+    (
+        "seek that does not restore the random streams",
+        "packages/runtime/src/core/experiment.ts",
+        "      this.#streams = streams;\n      this.#step",
+        "      this.#step",
+        RUNTIME,
+        ["replay of a stochastic kernel", "differs"],
+    ),
+    (
+        "answers of an old run are used",
+        "packages/runtime/src/browser/client.ts",
+        "if (message.run !== this.#run) return;",
+        "",
+        RUNTIME,
+        ["of an old run are ignored"],
+    ),
+    (
+        "import without a check of the size",
+        "packages/runtime/src/core/record.ts",
+        "source.length > MAX_RECORD_BYTES || utf8Length(source) > MAX_RECORD_BYTES",
+        "false",
+        RUNTIME,
+        ["more than 1 MB, counted in bytes"],
+    ),
+    (
+        "answers to an overtaken request are used",
+        "packages/runtime/src/browser/client.ts",
+        "const newest = message.request === this.#request;",
+        "const newest = true;",
+        RUNTIME,
+        ["an answer to an older request of the same run does not end a newer one"],
+    ),
+    (
+        "refusal without a check of the protocol version",
+        "packages/runtime/src/core/protocol.ts",
+        '"message"]);\n    if (m.protocol !== PROTOCOL) refuse("protocol version");',
+        '"message"]);',
+        RUNTIME,
+        ["refused of another protocol version are refused"],
+    ),
+    (
+        "events of a step shared with the page",
+        "packages/runtime/src/core/experiment.ts",
+        "summary,\n      events: deepCopy<Plain>(this.#events) as unknown as "
+        "readonly KernelEvent[],",
+        "summary,\n      events: this.#events,",
+        RUNTIME,
+        ["share nothing with what the outside gets"],
+    ),
+    (
+        "trace without a limit for the metrics",
+        "packages/runtime/src/core/trace.ts",
+        "if (end > room()) {",
+        "if (end < 0) {",
+        RUNTIME,
+        ["leave the metrics within the budget"],
+    ),
+    (
+        "import that keeps the last of two equal names",
+        "packages/runtime/src/core/record.ts",
+        'if (inside.names.has(name)) throw new RecordError(inside.last, "appears more than once");',
+        "",
+        RUNTIME,
+        ["a name is reported as double exactly when it is"],
+    ),
+    (
+        "import of names that JavaScript gives a meaning to",
+        "packages/runtime/src/core/record.ts",
+        'if (RESERVED.has(key)) throw new RecordError(at, "is a reserved name");',
+        "",
+        RUNTIME,
+        ["a reserved name also for a kernel that is not known here"],
+    ),
+    (
+        "small steps near a saddle called shrinking",
+        "packages/kernels/src/gradient-descent.ts",
+        "if (isSmall(state) && !holds(state, config)) {",
+        "if (isSmall(state)) {",
+        "pnpm --filter @tensorfoundry/kernels test",
+        ["saddle, before it leaves", "3,000 more steps do not enlarge them again"],
+    ),
+    (
+        "browser API in the core of the runtime",
+        "packages/runtime/src/core/machine.ts",
+        "",
+        "\nexport const planted = performance.now();\n",
+        PURITY,
+        ["machine.ts", 'global "performance"'],
+    ),
+    (
         "package.json edited without its lockfile",
         "packages/kernels/package.json",
         '"vitest": "5.1.2"',
@@ -220,15 +329,123 @@ CASES: list[tuple[str, str, str, str, str, list[str]]] = [
         "apps/web/app/page.tsx",
         "<h1>{SITE_NAME}</h1>",
         '<h1>{SITE_NAME}</h1>\n      <img src="data:," />',
-        "pnpm --filter @tensorfoundry/web test:e2e",
+        PAGES,
         ["image-alt"],
+    ),
+    (
+        "browser API in a kernel",
+        KERNEL,
+        "",
+        "\nexport const planted = window.location.href;\n",
+        "pnpm check",
+        ["src/rng.ts", "TS2304", "'window'"],
+    ),
+    (
+        "Math.random in a kernel",
+        KERNEL,
+        "",
+        "\nexport const planted = Math.random();\n",
+        "pnpm check",
+        ["rng.ts", "Math.random: uncontrolled randomness"],
+    ),
+    *(
+        (f"{name} in a kernel", KERNEL, "", f"\n{code}\n", PURITY, [text])
+        for name, code, text in [
+            ("Math.random over three lines", "Math\n  .random\n  ();", "Math.random: uncontrolled"),
+            (
+                "Math under another name",
+                "const m = Math;\nm.random();",
+                "Math.random: uncontrolled",
+            ),
+            ("Math.random under another name", "const { random: r } = Math;", "Math.random: uncon"),
+            ("Math.random by text", 'Math["random"]();', "Math.random: uncontrolled"),
+            ("Math.random by computed text", 'Math[["ran", "dom"].join("")];', "only be used as"),
+            ("Math as a value", "Object.values(Math);", "only be used as Math.name"),
+            ("clock", "new Date();", 'global "Date"'),
+            ("global object", "globalThis;", 'global "globalThis"'),
+            ("code from text", '(0, eval)("1");', 'global "eval"'),
+            ("function from text", '[].constructor.constructor("1");', "can build code from text"),
+            ("network", 'fetch("/");', 'global "fetch"'),
+            ("React", 'import { useState } from "react";', 'import of "react"'),
+            ("Next.js, exported again", 'export * from "next/link";', 'import of "next/link"'),
+            ("import from another folder", 'import "../test/rng.test";', "import from outside"),
+            ("import at run time", 'import("./rng");', "dynamic import"),
+            ("switched-off check", "// @ts-ignore", "a check is switched off"),
+        ]
+    ),
+    (
+        "focused test, found by lint",
+        KERNEL_TEST,
+        "",
+        '\ndescribe.only("planted", () => {});\n',
+        "pnpm check",
+        ["noFocusedTests"],
+    ),
+    (
+        "focused test, found by the run",
+        KERNEL_TEST,
+        'describe("seeds"',
+        'describe.only("seeds"',
+        "pnpm test",
+        ["Unexpected .only modifier"],
+    ),
+    (
+        "skipped test, found by lint",
+        KERNEL_TEST,
+        "",
+        '\ndescribe.skip("planted", () => {});\n',
+        "pnpm check",
+        ["noSkippedTests"],
+    ),
+    (
+        "test that skips itself during the run",
+        KERNEL_TEST,
+        "",
+        '\nit("planted", (context) => context.skip());\n',
+        "pnpm test",
+        ["FAIL  skipped test: planted"],
+    ),
+    (
+        "page test that skips itself during the run",
+        "apps/web/test/page.spec.ts",
+        "",
+        '\ntest("planted", () => {\n  test.skip(true);\n});\n',
+        PAGES,
+        ["FAIL  skipped test: planted"],
+    ),
+    (
+        "skipped Python test",
+        "reference/tests/test_planted.py",
+        "",
+        'import pytest\n\n\ndef test_planted() -> None:\n    pytest.skip("planted")\n',
+        "pnpm test",
+        ["FAIL  skipped test: reference/tests/test_planted.py::test_planted"],
+    ),
+    (
+        "Python outside the checked folders",
+        "apps/web/bad.py",
+        "",
+        'planted: int = "text"\n',
+        "pnpm check",
+        ["Python only where it is type-checked"],
+    ),
+    (
+        "changed value in the scientific document",
+        "docs/planning/09-PILOT-LAB-SPECIFICATIONS.md",
+        "theta=-0.224965808",
+        "theta=-0.224965809",
+        "pnpm test:reference",
+        ["FAIL  test_document_09_matches_script"],
     ),
 ]
 
 
 def repository_cases(copy: Path) -> None:
-    for command in (FROZEN, "uv sync --locked", "pnpm check", "pnpm test", BROWSER, "pnpm build"):
+    expect("unchanged copy", FROZEN, copy, [], fails=False)
+    for command in ("uv sync --locked", "pnpm check", "pnpm test", BROWSER, "pnpm build"):
         expect("unchanged copy", command, copy, [], fails=False)
+    expect("light reference run", LIGHT, copy, ["SKIP  test_second", "2 skipped"], fails=False)
+    expect("full reference run", "pnpm test:reference", copy, [" 0 skipped"], fails=False)
     if problems:
         sys.exit("The unchanged copy does not pass, so the faults would prove nothing.")
     for name, file, old, new, command, texts in CASES:
@@ -283,11 +500,12 @@ def secret_cases(tmp: Path) -> None:
     )
     shallow = tmp / "shallow"
     sh(f"git clone -q --depth 1 file://{repository} {shallow}", tmp)
+    expect("shallow clone is refused", f"{scan} {shallow}", tmp, ["FAIL  this is a shallow clone"])
     expect(
         "the same secret with a history of one commit is missed",
-        f"{scan} {shallow}",
+        f"{scan} {shallow} --allow-shallow",
         tmp,
-        ["1 scanned", "shallow clone"],
+        ["1 scanned", "INCOMPLETE  shallow clone"],
         fails=False,
     )
 
@@ -309,7 +527,17 @@ def secret_cases(tmp: Path) -> None:
 
 def gate_cases(tmp: Path) -> None:
     gate = f"{sys.executable} {ROOT / 'scripts/gate.py'}"
-    jobs = ["check", "unit", "browser", "build", "secrets", "dependencies", "codeql", "self-test"]
+    jobs = [
+        "check",
+        "unit",
+        "reference",
+        "browser",
+        "build",
+        "secrets",
+        "dependencies",
+        "codeql",
+        "self-test",
+    ]
     good = {job: {"result": "success"} for job in jobs}
     expect("gate, all jobs succeeded", gate, tmp, [], fails=False, NEEDS=json.dumps(good))
     for result in ("failure", "cancelled", "skipped"):
