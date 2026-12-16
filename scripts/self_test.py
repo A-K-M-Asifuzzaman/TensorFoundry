@@ -344,6 +344,32 @@ CASES: list[tuple[str, str, str, str | None, str, list[str]]] = [
         ["out/index.html loads from another site: https://example.com/a.png"],
     ),
     (
+        "single-quoted file from another site on the status page",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        "<h1>{SITE_NAME}</h1>\n"
+        "  <Fragment set:html={\"<img src='https://example.com/b.png' alt=''>\"} />",
+        "pnpm build",
+        ["out/index.html loads from another site: https://example.com/b.png"],
+    ),
+    (
+        "meta refresh redirect to another site on the status page",
+        "apps/web/src/pages/index.astro",
+        "<h1>{SITE_NAME}</h1>",
+        "<h1>{SITE_NAME}</h1>\n"
+        '  <meta http-equiv="refresh" content="0;url=https://example.com/r" />',
+        "pnpm build",
+        ["out/index.html redirects to another site: https://example.com/r"],
+    ),
+    (
+        "duplicate client runtime in the production site",
+        "apps/web/public/_astro/client.EXTRA123.js",
+        "",
+        "// planted\n",
+        "pnpm build",
+        ["unexpected duplicate runtime file: out/_astro/client."],
+    ),
+    (
         "page for unknown addresses removed",
         "apps/web/src/pages/404.astro",
         "",

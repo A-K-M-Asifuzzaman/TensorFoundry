@@ -35,8 +35,15 @@ const files = readdirSync(OUT, { recursive: true, withFileTypes: true })
   .filter((f) => !f.isDirectory())
   .map((f) => join(f.parentPath, f.name).slice(OUT.length + 1))
   .filter((f) => !/(^|\/)\._[^/]*$/.test(f)); // written by macOS on external drives
+let unusedRuntimeCount = 0;
 for (const f of files) {
-  if (!PAGES.includes(f) && !UNUSED_RUNTIME.test(f)) problems.push(`unexpected file: out/${f}`);
+  if (PAGES.includes(f)) continue;
+  if (UNUSED_RUNTIME.test(f)) {
+    unusedRuntimeCount++;
+    if (unusedRuntimeCount > 1) problems.push(`unexpected duplicate runtime file: out/${f}`);
+    continue;
+  }
+  problems.push(`unexpected file: out/${f}`);
 }
 
 for (const page of PAGES) {
@@ -46,13 +53,18 @@ for (const page of PAGES) {
   }
   const html = readFileSync(join(OUT, page), "utf8");
   // Scripts in any form: a tag, a preload, an island, or a handler in an attribute.
-  const script = /<script\b|<astro-island\b|\bmodulepreload\b|\bas="?script|\son\w+=|javascript:/i;
+  const script =
+    /<script\b|<astro-island\b|\bmodulepreload\b|\bas=["']?script|\son\w+=|javascript:/i;
   const found = script.exec(html)?.[0];
   if (found) problems.push(`out/${page} loads a script, and it needs none: ${found.trim()}`);
   for (const [, address] of html.matchAll(
-    /<(?!a\b)\w+\b[^>]*\b(?:src|href)="?((?:https?:)?\/\/[^"\s>]*)/gi,
+    /<(?!a\b)\w+\b[^>]*\b(?:src|href)\s*=\s*["']?((?:https?:)?\/\/[^"'\s>]*)/gi,
   )) {
     problems.push(`out/${page} loads from another site: ${address}`);
+  }
+  for (const [tag] of html.matchAll(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']?refresh\b[^>]*>/gi)) {
+    const target = /url\s*=\s*['"]?((?:https?:)?\/\/[^"'\s;>]*)/i.exec(tag)?.[1];
+    if (target) problems.push(`out/${page} redirects to another site: ${target}`);
   }
 }
 
