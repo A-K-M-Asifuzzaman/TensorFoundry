@@ -434,29 +434,32 @@ test.describe("P04 Bangla parity, font budgets, CLS, accessibility and responsiv
 
   test("has zero page-level horizontal overflow at 320, 360, and 640 px and renders core lesson prose without JS", async ({
     browser,
+    page,
     baseURL,
   }) => {
     for (const route of [EN_LESSON, BN_LESSON]) {
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.goto(`${baseURL}${route}`, { waitUntil: "load" });
+      await page.locator(".tf-chart-frame").first().waitFor({ state: "visible" });
       for (const width of [320, 360, 640]) {
-        const ctx = await browser.newContext({ viewport: { width, height: 800 } });
-        const page = await ctx.newPage();
-        await page.goto(`${baseURL}${route}`, { waitUntil: "networkidle" });
+        await page.setViewportSize({ width, height: 800 });
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
         expect(overflow, `${route} at ${width}px overflowed by ${overflow}px`).toBeLessThanOrEqual(
           1,
         );
-        await ctx.close();
       }
+    }
 
-      const noJsCtx = await browser.newContext({ javaScriptEnabled: false });
-      const noJsPage = await noJsCtx.newPage();
-      await noJsPage.goto(`${baseURL}${route}`);
+    const noJsCtx = await browser.newContext({ javaScriptEnabled: false });
+    const noJsPage = await noJsCtx.newPage();
+    for (const route of [EN_LESSON, BN_LESSON]) {
+      await noJsPage.goto(`${baseURL}${route}`, { waitUntil: "domcontentloaded" });
       await expect(noJsPage.locator("h1")).toBeVisible();
       await expect(noJsPage.locator(".tf-lesson-reading")).toBeVisible();
-      await noJsCtx.close();
     }
+    await noJsCtx.close();
   });
 });
 
