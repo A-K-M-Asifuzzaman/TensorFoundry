@@ -41,6 +41,11 @@ samp {
   font-variant-numeric: tabular-nums;
 }
 
+/* Explicit math font directly on <math> overrides Chromium UA `math { font-family: math }` (C7). */
+math {
+  font-family: var(--tf-font-math);
+}
+
 /* Global focus ring: 2 px computed outline with 2 px gap, never removed */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--tf-computed);

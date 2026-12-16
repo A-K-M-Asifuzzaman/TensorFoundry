@@ -415,8 +415,12 @@
 }
 
 /* Mobile portrait < 768px: Sticky visual <= 42dvh + scroll-padding-top prevents occlusion (F09);
- * PredictionGate comes BEFORE RunBar and controls (F16). */
+ * PredictionGate comes BEFORE RunBar and controls (F16); stable header row structure prevents font-swap CLS (C6). */
 @media (max-width: 767px) {
+  .tf-workspace--lab .tf-workspace__heading {
+    flex: 1 0 100%;
+  }
+
   .tf-workspace--lab .tf-workspace__path,
   .tf-workspace--lab .tf-workspace__panel-toggles {
     display: none;
@@ -513,7 +517,7 @@
     height: calc(100dvh - 36px);
     overflow-y: auto;
     overflow-x: hidden;
-    scroll-padding-top: 84px;
+    scroll-padding-top: 172px;
   }
 
   .tf-workspace--lab .tf-workspace__visual {

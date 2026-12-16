@@ -30,6 +30,7 @@ export interface IllustrativeStep {
 }
 
 const PRESET_KEYS: readonly PresetKey[] = ["0.04", "0.07", "0.09"];
+const INITIAL_DRAW_POINTS: readonly (number | null)[] = [25, null, null, null, null];
 const DISPLAY_CEILING = FIXTURE.displayLossCeiling;
 const PLANNED_STEPS = FIXTURE.plannedSteps;
 
@@ -80,6 +81,7 @@ export function GradientDescentSpecimen({
   >({});
   /** Tracks which presets have completed or run at least one step after predicting (prevents early answer leak — F04). */
   const [ranByEta, setRanByEta] = useState<Partial<Record<PresetKey, boolean>>>({});
+  const [editingPrediction, setEditingPrediction] = useState<boolean>(true);
   const [greyscale, setGreyscale] = useState<boolean>(false);
   const linked = useLinkedTerm();
 
@@ -174,10 +176,6 @@ export function GradientDescentSpecimen({
   const activeLine = clampedStep === 0 ? 2 : atDisplayCeiling ? 6 : 4;
   const localizedEta = toLocaleDigits(preset, locale);
 
-  // Validated step-20 losses directly from stored reference fixture (F11: 2.4421, NOT 2.4414!)
-  const loss20For04 = ILLUSTRATIVE_GD_PRESETS["0.04"][20]?.loss;
-  const loss20For07 = ILLUSTRATIVE_GD_PRESETS["0.07"][20]?.loss;
-
   const visual = (
     <ChartFrame
       title={
@@ -232,7 +230,7 @@ export function GradientDescentSpecimen({
           ? `${toLocaleDigits(String(PLANNED_STEPS), locale)}টি ধাপ চালান`
           : `Run ${PLANNED_STEPS} steps`
       }
-      locked={prediction === null}
+      locked={prediction === null || editingPrediction}
       lockedReason={
         locale === "bn"
           ? "পরীক্ষা চালানোর আগে আপনার অনুমান সংরক্ষণ করুন।"
@@ -281,12 +279,14 @@ export function GradientDescentSpecimen({
       }
       allowedModes={["choose", "draw", "type"]}
       choices={choices}
-      initialDrawPoints={[25, 12, 5, 2, 0.8]}
+      initialDrawPoints={INITIAL_DRAW_POINTS}
       drawMaxY={28}
       drawSteps={[0, 5, 10, 15, 20]}
       submitted={prediction}
+      onEditingChange={setEditingPrediction}
       onSubmit={(sub) => {
         setPredictionsByEta((prev) => ({ ...prev, [preset]: sub }));
+        setEditingPrediction(false);
         setStep(0);
       }}
     />
@@ -455,6 +455,7 @@ export function GradientDescentSpecimen({
       />
 
       <HintLadder
+        key={preset}
         locale={locale}
         title={locale === "bn" ? "ইঙ্গিতের ধাপ" : "Hint ladder"}
         allowSolution={hasRunCurrent}
@@ -475,47 +476,85 @@ export function GradientDescentSpecimen({
               ]
         }
         fullSolution={
-          locale === "bn"
-            ? "η = ০.০৭ হলে |1 − 25η| = ০.৭৫ < ১, তাই y দিকে চিহ্ন বদলে দোলন হয় কিন্তু বিস্তার কমে শূন্যের দিকে যায়।"
-            : "At η = 0.07, |1 − 25η| = 0.75 < 1, so y alternates sign on each step while shrinking toward zero."
+          preset === "0.04"
+            ? locale === "bn"
+              ? "η = ০.০৪ হলে 1 − 25η = ০, তাই প্রথম ধাপেই y শূন্যে নামে এবং x প্রতিটি ধাপে ০.৯৬ গুণ হয়ে দোলন ছাড়াই কমে।"
+              : "At η = 0.04, 1 − 25η = 0, so y reaches 0 on step 1 and x shrinks monotonically by 0.96 each step without oscillating."
+            : preset === "0.07"
+              ? locale === "bn"
+                ? "η = ০.০৭ হলে |1 − 25η| = ০.৭৫ < ১, তাই y দিকে চিহ্ন বদলে দোলন হয় কিন্তু বিস্তার কমে শূন্যের দিকে যায়।"
+                : "At η = 0.07, |1 − 25η| = 0.75 < 1, so y alternates sign on each step while shrinking toward zero."
+              : locale === "bn"
+                ? "η = ০.০৯ হলে |1 − 25η| = ১.২৫ > ১ (স্থিতিশীলতার সীমা ০.০৮-এর উপরে), তাই y-এর চিহ্ন বদলে বিস্তার বাড়তে থাকে এবং ধাপ ১৪-এর পর ক্ষতি ১০,০০০ প্রদর্শন সীমা ছাড়ায়।"
+                : "At η = 0.09, |1 − 25η| = 1.25 > 1 (above the 0.08 stability limit), so y alternates sign and grows on every step until loss passes the 10,000 display limit after step 14."
         }
       />
 
-      {/* Comparison table is revealed ONLY after the learner has predicted and run (prevents F04 answer leak) */}
-      {hasRunCurrent ? (
-        <ComparisonTable
-          locale={locale}
-          title={locale === "bn" ? "দুটো রানের তুলনা (চিত্রিত)" : "Compare two runs (illustrative)"}
-          runALabel={locale === "bn" ? "রান ক (η = ০.০৪)" : "Run A (η = 0.04)"}
-          runBLabel={locale === "bn" ? "রান খ (η = ০.০৭)" : "Run B (η = 0.07)"}
-          rows={[
-            {
-              id: "eta",
-              label: locale === "bn" ? "লার্নিং রেট (η)" : "Learning rate (η)",
-              runA: toLocaleDigits("0.04", locale),
-              runB: toLocaleDigits("0.07", locale),
-            },
-            {
-              id: "loss20",
-              label: locale === "bn" ? "ধাপ ২০-এ ক্ষতি" : "Loss at step 20",
-              runA: formatNumber(loss20For04, { digits: 4, locale }),
-              runB: formatNumber(loss20For07, { digits: 4, locale }),
-            },
-            {
-              id: "start",
-              label: locale === "bn" ? "শুরুর বিন্দু" : "Start position",
-              runA: toLocaleDigits("(5, 1)", locale),
-              runB: toLocaleDigits("(5, 1)", locale),
-            },
-            {
-              id: "steps",
-              label: locale === "bn" ? "মোট ধাপ" : "Total steps",
-              runA: toLocaleDigits("20", locale),
-              runB: toLocaleDigits("20", locale),
-            },
-          ]}
-        />
-      ) : null}
+      {/* C3: Comparison table shows ONLY runs that the learner has actually predicted AND run (no cross-η answer leak) */}
+      {(() => {
+        const predictedAndRan = PRESET_KEYS.filter((k) =>
+          Boolean(predictionsByEta[k] && ranByEta[k]),
+        );
+        if (predictedAndRan.length < 2) {
+          return hasRunCurrent ? (
+            <p className="tf-disabled-reason">
+              {locale === "bn"
+                ? "পাশাপাশি তুলনা দেখতে আরেকটি η মান অনুমান করে চালান।"
+                : "Predict and run a second η preset to compare two runs side by side."}
+            </p>
+          ) : null;
+        }
+        const keyA = predictedAndRan[0] ?? "0.04";
+        const keyB = predictedAndRan[1] ?? "0.07";
+        const formatRunOutcome = (k: PresetKey) => {
+          const rows = ILLUSTRATIVE_GD_PRESETS[k];
+          if (k === "0.09") {
+            const s14 = rows[14]?.loss;
+            return locale === "bn"
+              ? `ধাপ ১৪: ${formatNumber(s14, { digits: 2, locale })} (সীমা ১০,০০০)`
+              : `Step 14: ${formatNumber(s14, { digits: 2, locale })} (limit 10,000)`;
+          }
+          return formatNumber(rows[20]?.loss, { digits: 4, locale });
+        };
+        return (
+          <ComparisonTable
+            locale={locale}
+            title={locale === "bn" ? "দুটো রানের তুলনা (চিত্রিত)" : "Compare two runs (illustrative)"}
+            runALabel={
+              locale === "bn" ? `রান ক (η = ${toLocaleDigits(keyA, locale)})` : `Run A (η = ${keyA})`
+            }
+            runBLabel={
+              locale === "bn" ? `রান খ (η = ${toLocaleDigits(keyB, locale)})` : `Run B (η = ${keyB})`
+            }
+            rows={[
+              {
+                id: "eta",
+                label: locale === "bn" ? "লার্নিং রেট (η)" : "Learning rate (η)",
+                runA: toLocaleDigits(keyA, locale),
+                runB: toLocaleDigits(keyB, locale),
+              },
+              {
+                id: "loss20",
+                label: locale === "bn" ? "ধাপ ২০-এ ক্ষতি" : "Loss at step 20",
+                runA: formatRunOutcome(keyA),
+                runB: formatRunOutcome(keyB),
+              },
+              {
+                id: "start",
+                label: locale === "bn" ? "শুরুর বিন্দু" : "Start position",
+                runA: toLocaleDigits("(5, 1)", locale),
+                runB: toLocaleDigits("(5, 1)", locale),
+              },
+              {
+                id: "steps",
+                label: locale === "bn" ? "মোট ধাপ" : "Total steps",
+                runA: toLocaleDigits("20", locale),
+                runB: toLocaleDigits("20", locale),
+              },
+            ]}
+          />
+        );
+      })()}
     </>
   );
 

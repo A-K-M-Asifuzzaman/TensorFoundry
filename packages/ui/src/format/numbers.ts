@@ -68,38 +68,54 @@ export function formatNumber(
   return options.asciiDigits ? formatted : toLocaleDigits(formatted, locale);
 }
 
+/** Returns the smallest decimal precision in 0..10 that represents `step` accurately. */
+function stepDecimals(step: number): number {
+  if (!Number.isFinite(step) || step <= 0) return 4;
+  for (let d = 0; d <= 10; d++) {
+    const scaled = step * 10 ** d;
+    if (!Number.isFinite(scaled)) return d;
+    if (Math.abs(scaled - Math.round(scaled)) <= 1e-7 * Math.max(1, Math.abs(scaled))) {
+      return d;
+    }
+  }
+  return Math.max(0, Math.min(10, Math.ceil(-Math.log10(step) + 1e-9) + 1));
+}
+
 /**
- * Formats a chart axis tick label using step-aware precision so narrow ranges
- * (e.g. 100000..100400 with step 100) and tiny ranges (0..5e-13) never repeat identical labels.
+ * Formats a chart axis tick label using exact step-aware precision so narrow ranges
+ * (e.g. 100000..100400), fractional steps (e.g. 0.25, 2.5), and tiny ranges (0..5e-13)
+ * print accurate, distinct values whose parsed number equals the tick (C1, F20).
  */
 export function formatTick(value: number, locale: Locale = "en", step?: number): string {
   if (!Number.isFinite(value)) return MISSING_MARK;
-  const zeroCutoff = step && Number.isFinite(step) && step > 0 ? step * 1e-9 : 1e-300;
+  const hasStep = typeof step === "number" && Number.isFinite(step) && step > 0;
+  const zeroCutoff = hasStep ? step * 1e-9 : 1e-300;
   const normalized = Math.abs(value) < zeroCutoff ? 0 : value;
   const abs = Math.abs(normalized);
   const sign = normalized < 0 ? MINUS_SIGN : "";
 
   if (abs === 0) return toLocaleDigits("0", locale);
 
-  // Use scientific notation for very large (>= 1e7) or very small (< 1e-3) magnitudes,
-  // preserving enough significant digits to distinguish adjacent ticks separated by `step`.
+  const tol = 1e-9 * Math.max(abs, hasStep ? step : 0);
   const needsSci = abs >= 1e7 || abs < 1e-3;
   let body: string;
   if (needsSci) {
-    let sigDigits = 2;
-    if (step && Number.isFinite(step) && step > 0) {
-      const magRatio = Math.floor(Math.log10(abs)) - Math.floor(Math.log10(step));
-      sigDigits = Math.max(1, Math.min(8, magRatio + 1));
+    let best = abs.toExponential(6);
+    for (let frac = 0; frac <= 10; frac++) {
+      const candidate = abs.toExponential(frac);
+      if (Math.abs(Number(candidate) - abs) <= tol) {
+        best = candidate;
+        break;
+      }
     }
-    body = abs
-      .toExponential(sigDigits)
+    body = best
       .replace(/\.?0+e/, "e")
       .replace("e+", "e")
       .replace("e-", `e${MINUS_SIGN}`);
   } else {
-    let decimals = 4;
-    if (step && Number.isFinite(step) && step > 0) {
-      decimals = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step) + 1e-9)));
+    let decimals = hasStep ? stepDecimals(step) : 4;
+    while (decimals < 10 && Math.abs(Number(abs.toFixed(decimals)) - abs) > tol) {
+      decimals += 1;
     }
     body = abs.toFixed(decimals);
     if (decimals > 0) body = body.replace(/\.?0+$/, "");

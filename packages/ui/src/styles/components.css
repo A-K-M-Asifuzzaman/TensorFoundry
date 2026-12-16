@@ -227,8 +227,8 @@
 
 .tf-draw-svg {
   display: block;
-  width: 100%;
-  max-width: 480px;
+  width: auto;
+  max-width: 100%;
   height: auto;
   border: 1px solid var(--tf-rule);
   background-color: var(--tf-bg);
@@ -889,7 +889,8 @@
   padding: var(--tf-space-1) 0;
 }
 
-.tf-math__expr {
+.tf-math__expr,
+.tf-math__expr math {
   font-family: var(--tf-font-math);
   font-size: 1.125rem;
   line-height: 1.6;

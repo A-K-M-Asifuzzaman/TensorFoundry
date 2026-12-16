@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Locale, toLocaleDigits } from "../format/numbers.ts";
 import { STRINGS } from "../i18n/strings.ts";
 
@@ -26,8 +26,49 @@ export function HintLadder({
   const [revealed, setRevealed] = useState(Math.max(0, Math.min(hints.length, initialRevealed)));
   const [showSolution, setShowSolution] = useState(false);
 
+  const sectionRef = useRef<HTMLElement>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const solutionBtnRef = useRef<HTMLButtonElement>(null);
+  const resetBtnRef = useRef<HTMLButtonElement>(null);
+  const lastActionRef = useRef<"next" | "solution" | "hide" | null>(null);
+
+  // C4: Keep keyboard focus on an enabled control when Show next hint / Show full solution disables
+  // or when Hide hints unmounts itself.
+  useEffect(() => {
+    const action = lastActionRef.current;
+    lastActionRef.current = null;
+    if (action === null) return;
+
+    const active = document.activeElement;
+    const isLostToBody = active === null || active === document.body;
+    const isDisabledInside =
+      active instanceof HTMLButtonElement &&
+      Boolean(sectionRef.current?.contains(active)) &&
+      active.disabled;
+
+    if (!isLostToBody && !isDisabledInside) return;
+
+    const order: Array<HTMLButtonElement | null> =
+      action === "hide" || (revealed === 0 && !showSolution)
+        ? [nextBtnRef.current, allowSolution ? solutionBtnRef.current : null]
+        : action === "solution" || showSolution
+          ? [resetBtnRef.current, nextBtnRef.current]
+          : [
+              allowSolution ? solutionBtnRef.current : null,
+              resetBtnRef.current,
+              nextBtnRef.current,
+            ];
+
+    for (const btn of order) {
+      if (btn && !btn.disabled) {
+        btn.focus();
+        break;
+      }
+    }
+  }, [revealed, showSolution, allowSolution]);
+
   return (
-    <section className="tf-hints" aria-label={title}>
+    <section ref={sectionRef} className="tf-hints" aria-label={title}>
       <div className="tf-hints__header">
         <h3 className="tf-subheading">{title}</h3>
         <span className="tf-muted tf-tabular">
@@ -58,19 +99,25 @@ export function HintLadder({
 
       <div className="tf-hints__actions">
         <button
+          ref={nextBtnRef}
           type="button"
           className="tf-btn tf-btn--compact"
           disabled={revealed >= hints.length}
-          onClick={() => setRevealed((r) => Math.min(hints.length, r + 1))}
+          onClick={() => {
+            lastActionRef.current = "next";
+            setRevealed((r) => Math.min(hints.length, r + 1));
+          }}
         >
           {t.showNextHint}
         </button>
         {allowSolution ? (
           <button
+            ref={solutionBtnRef}
             type="button"
             className="tf-btn tf-btn--compact"
             disabled={showSolution}
             onClick={() => {
+              lastActionRef.current = "solution";
               setRevealed(hints.length);
               setShowSolution(true);
             }}
@@ -80,9 +127,11 @@ export function HintLadder({
         ) : null}
         {revealed > 0 || showSolution ? (
           <button
+            ref={resetBtnRef}
             type="button"
             className="tf-btn tf-btn--compact"
             onClick={() => {
+              lastActionRef.current = "hide";
               setRevealed(0);
               setShowSolution(false);
             }}

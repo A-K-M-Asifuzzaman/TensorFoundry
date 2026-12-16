@@ -225,11 +225,16 @@ export function ChartFrame({
   const xMax = xScale?.max ?? 20;
   const yMin = yScale?.min ?? 0;
   const yMax = yScale?.max ?? 10;
-  const xSpan = xMax - xMin || 1;
-  const ySpan = yMax - yMin || 1;
+  const safeRatio = (v: number, lo: number, hi: number): number => {
+    const halfSpan = hi / 2 - lo / 2;
+    if (!Number.isFinite(halfSpan) || halfSpan === 0) return 0.5;
+    const r = (v / 2 - lo / 2) / halfSpan;
+    return Number.isFinite(r) ? r : 0.5;
+  };
+  const yHalfSpan = Math.abs(yMax / 2 - yMin / 2) || 0.5;
 
-  const mapX = (x: number) => padL + ((x - xMin) / xSpan) * innerW;
-  const mapY = (y: number) => padT + (1 - (y - yMin) / ySpan) * innerH;
+  const mapX = (x: number) => padL + safeRatio(x, xMin, xMax) * innerW;
+  const mapY = (y: number) => padT + (1 - safeRatio(y, yMin, yMax)) * innerH;
 
   // Largest difference at explicitly shared drawn steps only; threshold scales with ySpan (F21)
   let maxDiff: { x: number; predY: number; resY: number; delta: number } | null = null;
@@ -242,15 +247,15 @@ export function ChartFrame({
       for (const p of seg) {
         const resY = resByX.get(p.x);
         if (resY !== undefined) {
-          const delta = Math.abs(p.y - resY);
-          if (maxDiff === null || delta > maxDiff.delta) {
+          const delta = Math.abs(p.y / 2 - resY / 2) * 2;
+          if (Number.isFinite(delta) && (maxDiff === null || delta > maxDiff.delta)) {
             maxDiff = { x: p.x, predY: p.y, resY, delta };
           }
         }
       }
     }
   }
-  const showMaxDiff = maxDiff !== null && maxDiff.delta > ySpan * 0.005;
+  const showMaxDiff = maxDiff !== null && maxDiff.delta / 2 > yHalfSpan * 0.005;
 
   const tableRows = joinSeriesByStep(resultSeries, predictionSeries);
 

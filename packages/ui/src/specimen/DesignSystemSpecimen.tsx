@@ -647,7 +647,7 @@ export function DesignSystemSpecimen({
             initialMode="draw"
             drawMaxY={28}
             drawSteps={[0, 5, 10, 15, 20]}
-            initialDrawPoints={[25, 14, 7, 3.5, 1.5]}
+            initialDrawPoints={[25, null, null, null, null]}
             choices={[
               {
                 id: "faster",
@@ -667,16 +667,25 @@ export function DesignSystemSpecimen({
           />
 
           <div className="tf-specimen-grid">
-            <ParameterControl
-              label={locale === "bn" ? "সক্রিয় প্যারামিটার (η)" : "Active parameter (η)"}
-              value={paramVal}
-              defaultValue={0.07}
-              min={0.01}
-              max={0.12}
-              step={0.01}
-              locale={locale}
-              onChange={setParamVal}
-            />
+            <div>
+              <ParameterControl
+                label={locale === "bn" ? "সক্রিয় প্যারামিটার (η)" : "Active parameter (η)"}
+                value={paramVal}
+                defaultValue={0.07}
+                min={0.01}
+                max={0.12}
+                step={0.01}
+                locale={locale}
+                onChange={setParamVal}
+              />
+              <button
+                type="button"
+                className="tf-btn tf-btn--compact"
+                onClick={() => setParamVal(0.04)}
+              >
+                {locale === "bn" ? "বাইরে থেকে η = ০.০৪ প্রয়োগ করুন" : "Apply external η = 0.04"}
+              </button>
+            </div>
             <ParameterControl
               label={locale === "bn" ? "অবৈধ অবস্থার উদাহরণ" : "Invalid state example"}
               value={0.12}

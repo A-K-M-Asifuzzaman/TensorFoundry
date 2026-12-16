@@ -52,35 +52,65 @@ export function RunBar({
     status === "display-limit" ||
     status === "diverged";
 
+  const runbarRef = useRef<HTMLElement>(null);
   const pauseBtnRef = useRef<HTMLButtonElement>(null);
   const runBtnRef = useRef<HTMLButtonElement>(null);
+  const stepBtnRef = useRef<HTMLButtonElement>(null);
+  const backBtnRef = useRef<HTMLButtonElement>(null);
   const resetBtnRef = useRef<HTMLButtonElement>(null);
   const wasBusyRef = useRef<boolean>(isBusy);
+  const pendingFocusActionRef = useRef<"run" | "pause" | "step" | "back" | "reset" | null>(null);
 
-  // Preserve keyboard focus when Pause/Stop unmounts after a run finishes or stops (F08)
+  // C4: Preserve keyboard focus across every RunBar transition (run start/end, display limit,
+  // Reset experiment, Back to step 0, last Next step) — treating BOTH document.body AND a
+  // newly disabled focused button inside RunBar as lost focus across Chromium, Firefox, WebKit.
   useEffect(() => {
     const wasBusy = wasBusyRef.current;
     wasBusyRef.current = isBusy;
-    if (wasBusy && !isBusy) {
-      const active = document.activeElement;
-      if (active === null || active === document.body) {
-        if (atEnd) resetBtnRef.current?.focus();
-        else runBtnRef.current?.focus();
+    const action = pendingFocusActionRef.current;
+    pendingFocusActionRef.current = null;
+
+    const active = document.activeElement;
+    const isLostToBody = active === null || active === document.body;
+    const isDisabledInRunBar =
+      active instanceof HTMLButtonElement &&
+      Boolean(runbarRef.current?.contains(active)) &&
+      active.disabled;
+    const shouldRestore =
+      isDisabledInRunBar || (isLostToBody && (wasBusy !== isBusy || action !== null));
+
+    if (!shouldRestore) return;
+
+    const candidates: Array<HTMLButtonElement | null> = isBusy
+      ? [pauseBtnRef.current]
+      : atEnd || (status !== "idle" && step > 0)
+        ? [resetBtnRef.current, backBtnRef.current, runBtnRef.current, stepBtnRef.current]
+        : locked
+          ? [backBtnRef.current, resetBtnRef.current]
+          : [runBtnRef.current, stepBtnRef.current, backBtnRef.current, resetBtnRef.current];
+
+    for (const btn of candidates) {
+      if (btn && !btn.disabled) {
+        btn.focus();
+        break;
       }
     }
-  }, [isBusy, atEnd]);
+  }, [isBusy, atEnd, step, status, locked]);
 
   const stepText = toLocaleDigits(t.stepOf(step, totalSteps), locale);
 
   return (
-    <section className="tf-runbar" aria-label={regionLabel ?? t.runControlsLabel}>
+    <section ref={runbarRef} className="tf-runbar" aria-label={regionLabel ?? t.runControlsLabel}>
       <div className="tf-runbar__controls">
         {isBusy ? (
           <button
             ref={pauseBtnRef}
             type="button"
             className="tf-btn tf-btn--touch tf-btn--primary"
-            onClick={onPause}
+            onClick={() => {
+              pendingFocusActionRef.current = "pause";
+              onPause();
+            }}
           >
             {status === "computing-slow" ? t.stop : t.pause}
           </button>
@@ -91,25 +121,36 @@ export function RunBar({
             className="tf-btn tf-btn--touch tf-btn--primary"
             disabled={locked || atEnd}
             aria-describedby={locked && lockedReason ? lockId : undefined}
-            onClick={onRun}
+            onClick={() => {
+              pendingFocusActionRef.current = "run";
+              onRun();
+            }}
           >
             {runLabel ?? t.run}
           </button>
         )}
         <button
+          ref={stepBtnRef}
           type="button"
           className="tf-btn tf-btn--touch"
           disabled={locked || isBusy || atEnd}
           aria-describedby={locked && lockedReason ? lockId : undefined}
-          onClick={onStep}
+          onClick={() => {
+            pendingFocusActionRef.current = "step";
+            onStep();
+          }}
         >
           {t.step}
         </button>
         <button
+          ref={backBtnRef}
           type="button"
           className="tf-btn tf-btn--touch"
           disabled={isBusy || step <= 0}
-          onClick={onBack}
+          onClick={() => {
+            pendingFocusActionRef.current = "back";
+            onBack();
+          }}
         >
           {t.back}
         </button>
@@ -118,7 +159,10 @@ export function RunBar({
           type="button"
           className="tf-btn tf-btn--touch"
           disabled={isBusy || (step === 0 && status === "idle")}
-          onClick={onReset}
+          onClick={() => {
+            pendingFocusActionRef.current = "reset";
+            onReset();
+          }}
         >
           {t.resetExperiment}
         </button>

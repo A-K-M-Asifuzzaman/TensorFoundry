@@ -43,6 +43,7 @@ export function ParameterControl({
   const [draft, setDraft] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const prevValueRef = useRef<number>(value);
+  const numberInputRef = useRef<HTMLInputElement>(null);
 
   // Clear stale draft and validation error whenever the controlled value changes externally (F18).
   useEffect(() => {
@@ -94,6 +95,8 @@ export function ParameterControl({
     setLocalError(null);
     prevValueRef.current = defaultValue;
     onChange(defaultValue);
+    // C4: Reset parameter disables itself once value returns to default; move focus to numeric input.
+    numberInputRef.current?.focus();
   };
 
   const describedBy = [
@@ -134,6 +137,7 @@ export function ParameterControl({
         />
         <span className="tf-param__number-wrap">
           <input
+            ref={numberInputRef}
             id={numberId}
             type="number"
             className="tf-input tf-input--mono tf-param__number"
