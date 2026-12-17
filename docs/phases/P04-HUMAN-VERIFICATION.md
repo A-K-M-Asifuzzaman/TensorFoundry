@@ -2,7 +2,9 @@
 
 **Overall Status:** **PENDING HUMAN EXECUTION (NOT PASSED).**
 
-All automated P04 technical checks (unit tests, full scientific references, three-browser Playwright E2E, HTTP security headers, font budgets, delayed-font desktop-emulated mobile CLS, and automated `axe-core` WCAG 2.2 AA scans) have been implemented and verified. However, the three human-verification gates below **cannot be substituted by automated scripts or desktop emulation** and remain **PENDING** until executed by the repository owner and human testers. **Never mark P04 finally accepted until these gates are executed and recorded honestly.**
+All automated P04 technical checks (unit tests, full scientific references, `verify_lesson_examples.py`, three-browser Playwright E2E, HTTP security headers, font budgets, 84-run delayed-font CLS sweep, dark/light contrast, and automated `axe-core` WCAG 2.2 AA scans) have been implemented and verified. However, the three human-verification gates below **cannot be substituted by automated scripts or desktop emulation** and remain **PENDING** until executed by the repository owner and human testers. **Never mark P04 finally accepted until these gates are executed and recorded honestly.**
+
+> **Owner decision on deferred kernel benchmarks (P04-C01):** Measuring `PL-04` on a physical phone remains **mandatory for P04**. Because `PL-06`, `PL-22`, and `PL-24` do not yet exist in P04, the owner moved their physical-phone timing requirements to their respective implementation phases (`PL-06` → `P06`, `PL-22` → `P07`, `PL-24` → `P08`) while preserving the original `10 s` threshold unchanged (see [19-IMPLEMENTATION-ROADMAP.md](../planning/19-IMPLEMENTATION-ROADMAP.md)).
 
 ## Preparation (Run Locally Before Any Session)
 
@@ -16,33 +18,37 @@ Find your Mac's local LAN IP (for example `192.168.x.x`) so physical phones on t
 - `http://<LAN-IP>:4173/en/lessons/gradient-descent/`
 - `http://<LAN-IP>:4173/bn/lessons/gradient-descent/`
 
-> Note: Web Workers and `crypto.subtle` work cleanly over `localhost` and `127.0.0.1`. On Android Chrome over USB, prefer `adb reverse tcp:4173 tcp:4173` and open `http://127.0.0.1:4173` on the phone so the browser treats the origin as a secure context identical to HTTPS.
+> Note: On Android Chrome over USB, prefer `adb reverse tcp:4173 tcp:4173` and open `http://127.0.0.1:4173` on the phone so the browser treats the origin as a secure context identical to HTTPS, and Chrome DevTools Remote Inspection (`chrome://inspect/#devices`) can record exact Performance traces for `QR-02` and `QR-03`.
 
 ---
 
-## Gate 1 — Physical-Phone Measurements (Required by End of P04)
+## Gate 1 — Physical-Phone Measurements (`PL-04`, Required by End of P04)
 
 **Status:** **PENDING HUMAN EXECUTION — NOT PASSED**
 
 Automated desktop throttling does not validate real mobile CPU thermal limits, real touch ergonomics, real Bengali font shaping on mobile OSes, or real-device MathML rendering.
 
 ### Device & Network Profile
-- **Target device:** Mid-range physical phone (Android Chrome primary; iOS Safari secondary if available).
-- **Network conditions:** Measure both (a) local Wi-Fi cold cache (incognito / cleared site data) and (b) Chrome Remote Debugging `Slow 4G` / cellular network if testing over USB.
+- **Target device:** Mid-range physical phone (for example, Nothing Phone (3a) Pro / mid-range Android Chrome primary; iOS Safari secondary if available).
+- **Measurement method for `QR-02` and `QR-03`:** Attach Chrome DevTools (`chrome://inspect/#devices`) → **Performance** panel. Record while performing 20 repeated control changes (adjusting `η`, scrubbing the step slider, clicking `Next step`, and running `Valley · η = 0.039 (500)`).
+  - For **`QR-02`**, measure the exact time from each input event (`pointerup` / `input` / `click`) to the next rendered paint frame (`Paint` / `Composite Layers`) and compute the 95th percentile (`p95`).
+  - For **`QR-03`**, inspect the **Main** thread lane during the entire `PL-04` 500-step worker execution and verify that no main-thread Long Task exceeds `50 ms`.
 
 ### Measurements to Record
 
-| Metric / Check | Target | EN Lesson Measured | BN Lesson Measured | Pass / Fail |
+| Metric / Check | Authoritative Target | EN Lesson Measured | BN Lesson Measured | Pass / Fail |
 | --- | --- | --- | --- | --- |
-| Cold-load Largest Contentful Paint (`QR-02`) | `<= 2.5 s` | *(pending)* | *(pending)* | *(pending)* |
-| Real interaction latency / INP (`QR-03`) on prediction + Run + Seek | `<= 200 ms` | *(pending)* | *(pending)* | *(pending)* |
-| Initial JS transfer (`QR-04`, gzip) | `<= 300 KB` | *(pending)* | *(pending)* | *(pending)* |
+| **`QR-02`** Control change → first visual response (`p95`, 20 interactions) | **`p95 < 100 ms`** | *(pending)* | *(pending)* | *(pending)* |
+| **`QR-03`** Longest main-thread task caused by running `PL-04` kernel | **`<= 50 ms`** (zero tasks `> 50 ms`) | *(pending)* | *(pending)* | *(pending)* |
+| **`QR-04`** Initial JS transfer (gzip) | **`<= 300 KB`** | *(pending)* | *(pending)* | *(pending)* |
+| `PL-04` 500-step `Valley · η = 0.039 (500)` total run time on phone | **`<= 10 s`** (completes cleanly, no UI freeze) | *(pending)* | *(pending)* | *(pending)* |
 | Cold-load font transfer (EN / BN) | `<= 120 KB` EN / `<= 400 KB` BN | *(pending)* | *(pending)* | *(pending)* |
-| Real-phone CLS during cold load | `<= 0.10` | *(pending)* | *(pending)* | *(pending)* |
-| `PL-04` 500-step `Valley · η = 0.039 (500)` total run time & UI responsiveness | Completes cleanly, no UI freeze | *(pending)* | *(pending)* | *(pending)* |
-| Touch target comfort (sliders, radio choices, `Run`, `Scrub`) | `>= 44 × 44 px`, no accidental mis-taps | *(pending)* | *(pending)* | *(pending)* |
-| Horizontal scroll check (`360 px` portrait & `640 × 360` landscape) | Zero page-level horizontal overflow | *(pending)* | *(pending)* | *(pending)* |
-| MathML rendering (update equation, subscripts, symbols) | Clear, legible, no clipping | *(pending)* | *(pending)* | *(pending)* |
+| Core Web Vital — Cold-load Largest Contentful Paint (LCP) *(separate from `QR-02`)* | `<= 2.5 s` | *(pending)* | *(pending)* | *(pending)* |
+| Core Web Vital — Interaction to Next Paint (INP) *(separate from `QR-03`)* | `<= 200 ms` | *(pending)* | *(pending)* | *(pending)* |
+| Real-phone Cumulative Layout Shift (CLS) during cold load | `<= 0.10` | *(pending)* | *(pending)* | *(pending)* |
+| Primary touch target ergonomics (presets, surface buttons, sliders, radio choices, `Run`, `Scrub`) | `>= 44 × 44 px` for primary touch controls; no accidental mis-taps | *(pending)* | *(pending)* | *(pending)* |
+| Horizontal scroll & 2D path visibility (`360 px` portrait & `640 × 360` landscape) | Zero page-level overflow; 2D path visible without nested scroll box | *(pending)* | *(pending)* | *(pending)* |
+| MathML rendering (both surface formula and update rule) | Clear, legible, no clipping | *(pending)* | *(pending)* | *(pending)* |
 | Bengali conjuncts & digits (`পৃষ্ঠের`, `গ্রেডিয়েন্ট`, `ভ্রান্ত ধারণা`, `০.৬৮৬০`) | Clean shaping, no tofu boxes | N/A | *(pending)* | *(pending)* |
 
 ### Sign-Off (Gate 1)
@@ -63,12 +69,12 @@ Automated desktop throttling does not validate real mobile CPU thermal limits, r
 
 ### 30–45 Minute Session Protocol (Think-Aloud, Zero Coaching)
 1. **Setup (3 min):** Explain that you are testing the tool, not the learner. Ask the participant to think aloud and choose English (`/en/lessons/gradient-descent/`) or Bangla (`/bn/lessons/gradient-descent/`). Include at least two Bangla-reading sessions if possible.
-2. **Task 1 — Predict & Run Default Quadratic (5 min):** *"Read the objective and test what happens on the default Quadratic bowl with η = 0.07 over 20 steps."* Observe whether the learner understands why `Run 20 steps` is locked before saving a prediction, and whether they notice the oscillation in the 2D `(x, y)` path.
-3. **Task 2 — Compare a Second Learning Rate (5 min):** *"Now test η = 0.04 on the same bowl and compare both completed runs."* Observe whether they find the preset, predict again, and read the side-by-side comparison table (`0.685974` vs `2.442077`).
-4. **Task 3 — Scrub Back & Inspect Exact State (5 min):** *"Inspect the exact position and loss at step 10 without resetting."* Observe whether they use `Scrub computed step`, `Back`, or `Table view`.
-5. **Task 4 — Explore Curvature or Instability (5 min):** *"Try either the 500-step Narrow curved valley or the Saddle surface and explain what happened."* Observe whether `Free exploration` unlocking after 3 predictions feels natural.
-6. **Task 5 — Complete Both Transfer Exercises (5 min):** *"Answer the two transfer exercises at the bottom of the guidance column without re-running the experiment."* Record whether the wording and feedback make sense.
-7. **Debrief (5 min):** Ask (a) what felt confusing or slow, (b) whether the math/code/chart link helped, and (c) what one change would improve clarity.
+2. **Task 1 — Predict, Run, Observe & Explain Default Quadratic (6 min):** *"Read the objective and test what happens on the default Quadratic bowl with η = 0.07 over 20 steps, then complete the Observe, compare & explain step."* Observe whether the learner understands why `Run 20 steps` is locked before saving a prediction, notices the 2D `(x, y)` oscillation against the level contours, and connects the feedback to `1 < ηL < 2`.
+3. **Task 2 — Compare a Second Learning Rate (5 min):** *"Now test η = 0.04 on the same bowl and compare both completed runs."* Observe whether they find the preset, predict again, and read the side-by-side comparison table (`0.685974` vs `2.442077`, including original prediction and observed behaviour).
+4. **Task 3 — Scrub Back & Inspect Exact State (5 min):** *"Inspect the exact position and loss at step 10 without resetting."* Observe whether they use `Scrub computed step`, `Back`, or `Table view`, and whether keeping the Observe/Explain panel and solution visible while scrubbing helps.
+5. **Task 4 — Explore Curvature or Instability (5 min):** *"Try either the 500-step Narrow curved valley or the Saddle surface and explain what happened."* Observe whether `Free exploration` unlocking after completing a full predicted cycle (`Predict → Run → Explain`) feels natural.
+6. **Task 5 — Complete Both Transfer Exercises (5 min):** *"Answer the two transfer exercises at the bottom of the guidance column without re-running the experiment."* Record whether the wording, precomputed log, and feedback make sense.
+7. **Debrief (5 min):** Ask (a) what felt confusing or slow, (b) whether the math/code/chart link and contours helped, and (c) what one change would improve clarity.
 
 ### Session Summary Table
 
@@ -90,4 +96,4 @@ Automated desktop throttling does not validate real mobile CPU thermal limits, r
 
 **Status:** **PENDING HUMAN EXECUTION — NOT PASSED**
 
-Execute the full checklist in [VOICEOVER-CHECKLIST.md](../design-system/VOICEOVER-CHECKLIST.md) (including Section 2.E covering the live `/en/lessons/gradient-descent/` and `/bn/lessons/gradient-descent/` routes) in Safari + VoiceOver on macOS, and record the completed sign-off table there.
+Execute the full checklist in [VOICEOVER-CHECKLIST.md](../design-system/VOICEOVER-CHECKLIST.md) in Safari + VoiceOver on macOS, covering `/`, `/en/lessons/gradient-descent/`, and `/bn/lessons/gradient-descent/` on port `4173` (and optional internal specimens on port `4175`), and record the completed sign-off table there.

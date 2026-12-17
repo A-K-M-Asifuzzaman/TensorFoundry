@@ -471,10 +471,8 @@
   gap: var(--tf-space-2);
 }
 
-.tf-transfer-card fieldset > .tf-btn,
-.tf-transfer-card .tf-fieldset > .tf-btn {
-  align-self: flex-start;
-  margin-top: var(--tf-space-2);
+.tf-transfer-card .tf-choice-list {
+  margin-bottom: var(--tf-space-2);
 }
 
 .tf-transfer-card__prompt {
