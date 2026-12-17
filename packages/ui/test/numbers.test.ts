@@ -242,6 +242,41 @@ describe("Scientific number formatting and axis ticks (P03 numerical acceptance)
     expect(dense20kSegs).toHaveLength(5_000);
     expect(dense20kSegs.reduce((sum, s) => sum + s.length, 0)).toBeLessThanOrEqual(5_000);
     expect(dense20kSegs.filter((s) => s.some((p) => p.y === 100)).length).toBe(5_000);
+
+    // C7 property test: 90 randomized dense-gap series where totalSegs >= maxPoints / 2
+    // MUST preserve BOTH the exact global min AND exact global max while respecting maxPoints
+    let prng = 0x5f3759df;
+    const rand = () => {
+      prng = (prng + 0x6d2b79f5) | 0;
+      let t = Math.imul(prng ^ (prng >>> 15), 1 | prng);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let trial = 0; trial < 90; trial++) {
+      const series: Array<{ x: number; y: number | null }> = [];
+      let gMin = Number.POSITIVE_INFINITY;
+      let gMax = Number.NEGATIVE_INFINITY;
+      let x = 0;
+      const numSegs = 60 + Math.floor(rand() * 140);
+      for (let s = 0; s < numSegs; s++) {
+        const len = 2 + Math.floor(rand() * 6);
+        for (let k = 0; k < len; k++) {
+          const v = (rand() - 0.5) * 1000;
+          if (v < gMin) gMin = v;
+          if (v > gMax) gMax = v;
+          series.push({ x: x++, y: v });
+        }
+        series.push({ x: x++, y: null });
+      }
+      const budget = Math.max(numSegs, Math.floor(numSegs * (1.0 + rand() * 1.1)));
+      const out = splitFiniteSegments(series, budget);
+      const flat = out.flat();
+      expect(out.length).toBe(numSegs);
+      expect(flat.length).toBeLessThanOrEqual(budget);
+      const outYs = flat.map((p) => p.y);
+      expect(Math.min(...outYs)).toBe(gMin);
+      expect(Math.max(...outYs)).toBe(gMax);
+    }
   });
 
   it("matches exact closed-form quadratic gradient descent for all stored specimen presets (F11, F17)", () => {

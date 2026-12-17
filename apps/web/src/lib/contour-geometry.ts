@@ -1,5 +1,5 @@
 import { createStreams, gradientDescent, RANGES, type Surface } from "@tensorfoundry/kernels";
-import { computeAxisTicks } from "@tensorfoundry/ui";
+import { computeAxisTicks } from "@tensorfoundry/ui/format";
 
 /**
  * Pure mathematical geometry for the 2D (x, y) surface trajectory plot (Workstream C).
@@ -319,9 +319,23 @@ function chooseNiceLevels(
 
   // Saddle spans negative and positive values cleanly -> symmetric linear levels including 0
   if (surface === "saddle" || (minV < 0 && maxV > 0)) {
-    const scale = computeAxisTicks(minV, maxV, 8);
+    const scale = computeAxisTicks(minV, maxV, 9);
     if (!scale) return { values: [], spacing: "linear" };
-    const inner = scale.ticks.filter((t) => t > minV + span * 0.03 && t < maxV - span * 0.03);
+    let step = scale.step;
+    const collect = (s: number) => {
+      const out: number[] = [];
+      const kMin = Math.ceil((minV + span * 0.03) / s);
+      const kMax = Math.floor((maxV - span * 0.03) / s);
+      for (let k = kMin; k <= kMax; k++) {
+        out.push(Number((k * s).toPrecision(6)));
+      }
+      return out;
+    };
+    let inner = collect(step);
+    if (inner.length < 6 && step > 0) {
+      step /= 2;
+      inner = collect(step);
+    }
     return { values: inner.slice(0, 9), spacing: "linear" };
   }
 

@@ -8,6 +8,7 @@
     "build": "astro build",
     "build:specimens": "astro build --root test/specimens",
     "typecheck": "astro check",
+    "test": "node --import ./test/unit/ts-loader.ts --test test/unit/*.test.ts",
     "test:e2e": "astro build && node ../../scripts/security_headers.ts --write && astro build --root test/island && astro build --root test/specimens && playwright test"
   },
   "dependencies": {

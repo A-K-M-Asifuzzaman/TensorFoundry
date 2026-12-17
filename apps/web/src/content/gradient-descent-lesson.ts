@@ -1,5 +1,5 @@
 import type { Behaviour, GradientDescentConfig, Surface } from "@tensorfoundry/kernels";
-import { type Locale, toLocaleDigits } from "@tensorfoundry/ui";
+import { type Locale, toLocaleDigits } from "@tensorfoundry/ui/format";
 
 export interface SurfaceCodeLines {
   readonly init: number;

@@ -1,5 +1,10 @@
 import type { GradientDescentConfig } from "@tensorfoundry/kernels";
-import { type DataPoint, formatNumber, type Locale, toLocaleDigits } from "@tensorfoundry/ui";
+import {
+  type DataPoint,
+  formatNumber,
+  type Locale,
+  toLocaleDigits,
+} from "@tensorfoundry/ui/format";
 import type { CompletedRunSnapshot } from "./attempt-machine.ts";
 
 /**

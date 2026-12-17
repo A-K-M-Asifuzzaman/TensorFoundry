@@ -147,9 +147,9 @@ export function TrajectoryPathChart({
       return;
     }
     const { x, y } = mapSvgToData(sx, sy, bounds, innerW, innerH, PAD_L, PAD_T);
-    // Round cleanly to 0.05 grid matching Start x₀ / y₀ slider steps
-    const rx = Math.round(x * 20) / 20;
-    const ry = Math.round(y * 20) / 20;
+    // Round cleanly to 0.05 grid and clamp to valid PL-04 start range [-10, 10]
+    const rx = Math.max(-10, Math.min(10, Math.round(x * 20) / 20));
+    const ry = Math.max(-10, Math.min(10, Math.round(y * 20) / 20));
     onPickStart(rx, ry);
   };
 

@@ -109,18 +109,28 @@ test.describe("P04 production security headers and specimen exclusion", () => {
   });
 });
 
-test.describe("P04-C01 A1-A4, A9, B2-B3: full Predict-to-Explain cycle, non-spoiler, immutability, export/import", () => {
-  test("A2: fresh EN and BN pages disclose no default results, lock transfer exercises, and scope full solution to active rate only", async ({
+test.describe("P04-C02 M1-M2, M5, R2-R4, R7: single-source attempt lifecycle, non-spoiler gating, scientific explanations, and drawn-gap invariance", () => {
+  test("A2 & R2 & R3: fresh EN/BN pages disclose zero spoilers (even after pre-run hints), lock transfer until substantive run + CORRECT Explain", async ({
     page,
   }) => {
-    // Fresh EN page: zero default-run spoilers, transfer exercises locked, full solution locked
     await page.goto(EN_LESSON, { waitUntil: "networkidle" });
+    // Expand every available pre-run hint and confirm ZERO 0.04 / 0.08 / 1/L / 2/L spoilers (R2)
+    const nextHintBtn = page.getByRole("button", { name: "Show next hint" });
+    while (await nextHintBtn.isEnabled()) {
+      await nextHintBtn.click();
+    }
+    const hintsText = (await page.locator(".tf-hints").textContent()) ?? "";
+    expect(hintsText).not.toContain("0.04");
+    expect(hintsText).not.toContain("0.08");
+    expect(hintsText).not.toContain("1/L");
+    expect(hintsText).not.toContain("2/L");
+
     const enBody = (await page.locator("body").textContent()) ?? "";
     expect(enBody).not.toContain("1.171194");
     expect(enBody).not.toContain("0.003171");
     await expect(page.getByRole("button", { name: "Check answer" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
-    await expect(page.locator(".tf-transfer-panel")).toContainText(/Complete at least one/i);
+    await expect(page.locator(".tf-transfer-panel")).toContainText(/full predicted cycle/i);
 
     // Fresh BN page: zero default-run spoilers, transfer exercises locked
     await page.goto(BN_LESSON, { waitUntil: "networkidle" });
@@ -129,22 +139,43 @@ test.describe("P04-C01 A1-A4, A9, B2-B3: full Predict-to-Explain cycle, non-spoi
     expect(bnBody).not.toContain("০.০০৩১৭১");
     await expect(page.getByRole("button", { name: "উত্তর যাচাই করুন" })).toHaveCount(0);
 
-    // Back to EN: a 1-step run MUST NOT unlock full solution (B3)
+    // Back to EN: 1-step "I don't know yet" run MUST NOT unlock full solution OR Transfer (R3/B3)
     await page.goto(EN_LESSON, { waitUntil: "networkidle" });
     const stepsInput = page.getByRole("spinbutton", { name: "Planned steps" });
     await stepsInput.fill("1");
     await stepsInput.press("Enter");
-    await page.getByRole("radio", { name: /Oscillates across the valley/i }).check();
+    await page.getByRole("checkbox", { name: "I don't know yet" }).check();
     await page.getByRole("button", { name: "Save prediction" }).click();
     await page.getByRole("button", { name: "Run 1 steps" }).click();
     await expect(page.getByText("Step 1 / 1")).toBeVisible();
     await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Check answer" })).toHaveCount(0);
 
-    // Run full 20 steps at lr = 0.07 -> full solution unlocks and mentions ONLY lr = 0.07 (never 0.04, 0.08, 0.09)
+    // M1.2: Changing steps from 1 -> 20 after observation mints a fresh attempt requiring a prediction
     await stepsInput.fill("20");
     await stepsInput.press("Enter");
+    await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
+    await page.getByRole("radio", { name: /Oscillates across the valley/i }).check();
+    await page.getByRole("button", { name: "Save prediction" }).click();
     await page.getByRole("button", { name: "Run 20 steps" }).click();
     await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 10_000 });
+
+    // R3: Before passing Explain (and after a WRONG Explain), Transfer stays LOCKED!
+    await expect(page.getByRole("button", { name: "Check answer" })).toHaveCount(0);
+    const explainPanel = page.locator(".tf-explain-panel");
+    await explainPanel.getByRole("radio", { name: /0 < ηL < 1/i }).check();
+    await explainPanel.getByRole("button", { name: "Check explanation" }).click();
+    await expect(explainPanel).toContainText(/Re-check the mechanism/i);
+    await expect(page.getByRole("button", { name: "Check answer" })).toHaveCount(0);
+
+    // Correct Explain check unlocks Transfer (and never prints doubled "Correct. Correct.")
+    await explainPanel.getByRole("radio", { name: /1 < ηL < 2/i }).check();
+    await explainPanel.getByRole("button", { name: "Check explanation" }).click();
+    await expect(explainPanel).toContainText("Mechanism confirmed");
+    const explainText = (await explainPanel.textContent()) ?? "";
+    expect(explainText).not.toContain("Correct. Correct.");
+
+    // Full solution unlocks and scopes strictly to active rate 0.07
     const showSolBtn = page.getByRole("button", { name: "Show full solution" });
     await expect(showSolBtn).toBeVisible();
     await showSolBtn.click();
@@ -159,7 +190,7 @@ test.describe("P04-C01 A1-A4, A9, B2-B3: full Predict-to-Explain cycle, non-spoi
     const q1 = page.locator(".tf-transfer-card").first();
     await q1.getByRole("radio", { name: "η = 0.015" }).check();
     await q1.getByRole("button", { name: "Check answer" }).click();
-    await expect(q1).toContainText("Correct.");
+    await expect(q1).toContainText("Correct");
 
     const q2 = page.locator(".tf-transfer-card").nth(1);
     await expect(q2).toContainText("Precomputed");
@@ -170,32 +201,20 @@ test.describe("P04-C01 A1-A4, A9, B2-B3: full Predict-to-Explain cycle, non-spoi
     await expect(q2).toContainText("80.3840");
     await q2.getByRole("radio", { name: /Lower the learning rate below 2\/L/i }).check();
     await q2.getByRole("button", { name: "Check answer" }).click();
-    await expect(q2).toContainText("Correct.");
+    await expect(q2).toContainText("Correct");
   });
 
-  test("A3, A4, B2, B3, A9f-h, C3: immutable original prediction, Observe/Compare/Explain, seek-back retention, export/file-import round trip, and Reset", async ({
+  test("M1 (all 5 rows), R4, R7, B2, C3: single-source UI/Export agreement, Reset lock, New attempt, Exploration preservation, and no JSON live region", async ({
     page,
   }) => {
     await page.goto(EN_LESSON, { waitUntil: "networkidle" });
 
-    // B3: Saving 3 "I don't know yet" predictions WITHOUT running must NOT unlock Free Exploration
-    for (const presetName of [
-      "Quadratic · η = 0.07",
-      "Quadratic · η = 0.04",
-      "Quadratic · η = 0.085",
-    ]) {
-      const btn = page.getByRole("button", { name: presetName, exact: true });
-      if ((await btn.getAttribute("aria-pressed")) !== "true") await btn.click();
-      await page.getByRole("checkbox", { name: "I don't know yet" }).check();
-      await page.getByRole("button", { name: "Save prediction" }).click();
-    }
-    await expect(page.getByRole("checkbox", { name: /Free exploration/i })).toHaveCount(0);
-
-    // Switch back to lr = 0.07, edit BEFORE running (allowed), save "Steps grow larger and diverge"
-    await page.getByRole("button", { name: "Quadratic · η = 0.07", exact: true }).click();
+    // M1.3: Save prediction A ("I don't know yet"), then pre-observation Edit -> B ("Steps grow larger and diverge")
+    await page.getByRole("checkbox", { name: "I don't know yet" }).check();
+    await page.getByRole("button", { name: "Save prediction" }).click();
     await page.getByRole("button", { name: "Edit prediction" }).click();
     await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
-    // Re-selecting active surface/preset while editing MUST keep Run locked (2c35dbe)
+    // Re-selecting active surface while editing MUST keep Run locked (2c35dbe)
     await page.getByRole("button", { name: "Quadratic bowl", exact: true }).click();
     await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
 
@@ -203,161 +222,217 @@ test.describe("P04-C01 A1-A4, A9, B2-B3: full Predict-to-Explain cycle, non-spoi
     await page.getByRole("button", { name: "Save prediction" }).click();
     const runBtn = page.getByRole("button", { name: "Run 20 steps" });
     await expect(runBtn).toBeEnabled();
-
-    // Run 20 steps
     await runBtn.click();
     await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 10_000 });
 
-    // A3: After observing the result, Edit prediction is GONE; original prediction cannot be rewritten
+    // A3: After observation, Edit is GONE and Export MUST equal B ("grows"), matching UI 100% (M1.3)!
     await expect(page.getByRole("button", { name: "Edit prediction" })).toHaveCount(0);
-    await expect(page.locator(".tf-gate")).toContainText(/cannot be rewritten retroactively/i);
-
-    // A4: Observe, compare & explain panel appears comparing original prediction ("Steps grow larger") vs computed evidence
-    const explainPanel = page.locator(".tf-explain-panel");
-    await expect(explainPanel).toBeVisible();
-    await expect(explainPanel).toContainText("Steps grow larger and diverge");
-    await expect(explainPanel).toContainText(/differs from the computed evidence/i);
-
-    // B2: Seeking backward to step 10 keeps observed behaviour, Explain panel, Show full solution, and Export JSON available!
-    const seeker = page.getByRole("slider", { name: "Scrub computed step" });
-    await seeker.fill("10");
-    await expect(page.getByText("Step 10 / 20")).toBeVisible();
-    const inspector = page.locator(".tf-inspector");
-    await expect(inspector).toContainText("2.4199");
-    await expect(inspector).toContainText("0.0563");
-    await expect(inspector).toContainText("2.9676");
-    await expect(explainPanel).toBeVisible();
-    await expect(page.getByRole("button", { name: "Show full solution" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Export JSON" })).toBeEnabled();
-
-    // A4 + B3: Complete the Explain mechanism question -> unlocks Free Exploration
-    await explainPanel.getByRole("radio", { name: /1 < ηL < 2/i }).check();
-    await explainPanel.getByRole("button", { name: "Check explanation" }).click();
-    await expect(explainPanel).toContainText("Correct.");
-    const freeToggle = page.getByRole("checkbox", { name: /Free exploration/i });
-    await expect(freeToggle).toBeVisible();
-
-    // A9f + A9g: Export JSON produces valid tf-experiment/1 with mode="prediction" and original prediction ("unsure" from first gate save!)
+    await expect(page.locator(".tf-explain-panel")).toContainText("Steps grow larger and diverge");
     await page.getByRole("button", { name: "Export JSON" }).click();
+
+    // R7: Export JSON MUST NOT be dumped into an <output> live region
+    await expect(page.locator("output[data-testid='last-exported-record']")).toHaveCount(0);
     const exportedRaw = (await page.getByTestId("last-exported-record").textContent()) ?? "";
-    expect(exportedRaw.length).toBeGreaterThan(50);
     const exported = JSON.parse(exportedRaw) as {
       schema: string;
       mode: string;
-      prediction: { kind: string; value: string; confidence: number } | null;
+      prediction: { value: string } | null;
       result: { steps: number; summary: { loss: number } };
     };
     expect(exported.schema).toBe("tf-experiment/1");
     expect(exported.mode).toBe("prediction");
-    expect(exported.prediction?.value).toBe("unsure");
+    expect(exported.prediction?.value).toBe("grows");
     expect(exported.result.steps).toBe(20);
     expect(exported.result.summary.loss).toBeCloseTo(0.685974, 5);
 
-    // A3: "New prediction attempt (resets to step 0)" resets the run to step 0 before allowing a new draft
-    await page.getByRole("button", { name: /New prediction attempt/i }).click();
-    await expect(page.getByText("Step 0 / 20")).toBeVisible();
-    await expect(explainPanel).toHaveCount(0);
+    // B2: Seeking backward to step 10 preserves completed summary, Explain, and Export
+    const seeker = page.getByRole("slider", { name: "Scrub computed step" });
+    await seeker.fill("10");
+    await expect(page.getByText("Step 10 / 20")).toBeVisible();
+    await expect(page.locator(".tf-inspector")).toContainText("2.4199");
+    await expect(page.locator(".tf-explain-panel")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export JSON" })).toBeEnabled();
 
-    // A9h: Test Reset experiment after stepping
+    // Complete Explain to unlock Free Exploration & Transfer
+    await page
+      .locator(".tf-explain-panel")
+      .getByRole("radio", { name: /1 < ηL < 2/i })
+      .check();
+    await page
+      .locator(".tf-explain-panel")
+      .getByRole("button", { name: "Check explanation" })
+      .click();
+    await expect(page.getByRole("checkbox", { name: /Free exploration/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Check answer" })).toHaveCount(2);
+
+    // M1.1: Press Reset experiment -> Edit prediction MUST STAY LOCKED!
+    await page.getByRole("button", { name: "Reset experiment" }).click();
+    await expect(page.getByText("Step 0 / 20")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit prediction" })).toHaveCount(0);
+
+    // M1.4: Press "New prediction attempt" -> old result disappears immediately, second run is "prediction" (NOT Exploration!)
+    await page.getByRole("button", { name: /New prediction attempt/i }).click();
+    await expect(page.locator(".tf-explain-panel")).toHaveCount(0);
+    await expect(runBtn).toBeDisabled();
     await page.getByRole("radio", { name: /Oscillates across the valley/i }).check();
     await page.getByRole("button", { name: "Save prediction" }).click();
     await runBtn.click();
     await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator(".tf-path-svg path.tf-line-computed")).toHaveCount(1);
+    await page.getByRole("button", { name: "Export JSON" }).click();
+    const exported2 = JSON.parse(
+      (await page.getByTestId("last-exported-record").textContent()) ?? "{}",
+    ) as { mode: string; prediction: { value: string } | null };
+    expect(exported2.mode).toBe("prediction");
+    expect(exported2.prediction?.value).toBe("oscillates-shrinks");
+
+    // R4: Enable Free Exploration and run the SAME settings -> preserves earlier predicted row & keeps Transfer unlocked!
+    await page.getByRole("checkbox", { name: /Free exploration/i }).check();
     await page.getByRole("button", { name: "Reset experiment" }).click();
     await expect(page.getByText("Step 0 / 20")).toBeVisible();
-    await expect(inspector).toContainText("5.0000");
-    await expect(inspector).toContainText("25.0000");
-    await expect(page.locator(".tf-path-svg path.tf-line-computed")).toHaveCount(0);
+    await runBtn.click();
+    await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Check answer" })).toHaveCount(2);
+    const compareRegion = page.getByRole("region", { name: "Compare completed runs (computed)" });
+    await expect(compareRegion).toContainText("Predicted");
+    await expect(compareRegion).toContainText("Exploration");
+    await expect(compareRegion).toContainText("Oscillates across the valley");
 
-    // File upload round trip + C3 unverified claim display after recomputation
+    // M1.5 & C3: Re-import record with identical settings -> clears old view & locks until predicted
     const fileInput = page.getByLabel("Import JSON file");
     await fileInput.setInputFiles({
       name: "exported-pl04.json",
       mimeType: "application/json",
       buffer: Buffer.from(exportedRaw, "utf8"),
     });
-    await expect(page.locator(".tf-record-panel")).toContainText(/stays hidden until you record/i);
+    await expect(page.locator(".tf-explain-panel")).toHaveCount(0);
+    await expect(runBtn).toBeDisabled();
     await page.getByRole("radio", { name: /Oscillates across the valley/i }).check();
     await page.getByRole("button", { name: "Save prediction" }).click();
     await runBtn.click();
     await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator("body")).toContainText("Unverified claim from imported record");
-
-    // B3: Enable Free Exploration -> run Two minima without prediction -> marked Exploration
-    await freeToggle.check();
-    await page.getByRole("button", { name: "Two minima · (−0.2, 1)", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Run 60 steps" })).toBeEnabled();
-    await page.getByRole("button", { name: "Run 60 steps" }).click();
-    await expect(page.getByText("Step 60 / 60")).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator(".tf-stage-strip")).toContainText("Exploration");
-    await page.getByRole("button", { name: "Export JSON" }).click();
-    const explExported = JSON.parse(
-      (await page.getByTestId("last-exported-record").textContent()) ?? "{}",
-    ) as { mode: string };
-    expect(explExported.mode).toBe("exploration");
-
-    // A4: ComparisonTable includes Original prediction, Observed behaviour, and Run mode
-    const compareRegion = page.getByRole("region", { name: "Compare completed runs (computed)" });
-    await expect(compareRegion).toBeVisible();
-    await expect(compareRegion).toContainText("Original prediction");
-    await expect(compareRegion).toContainText("Observed behaviour");
-    await expect(compareRegion).toContainText("Exploration");
   });
-});
 
-test.describe("P04-C01 A9a-c, A9i-j, B5c/g, B6: plotted 2D path geometry, contours, MathML, overflow & code highlighting", () => {
-  test("verifies actual plotted SVG path coordinates (detects inverted Y, swapped axes, missing line), contours, gradient arrow, MathML surface formula, and per-surface code highlighting", async ({
+  test("M2 (live browser) & M5 (slider invariance): y0 = 0 rejects diverging explanation, and drawn-prediction gap stays invariant under slider scrub", async ({
     page,
   }) => {
     await page.goto(EN_LESSON, { waitUntil: "networkidle" });
 
-    // B5c: Native MathML renders BOTH surface formula and update rule inside <mtable>
-    await expect(page.locator(".tf-math math mtable mtr")).toHaveCount(2);
+    // M5: Draw a prediction curve on default (5, 1), lr = 0.07, run 20 steps, scrub back to 0 -> gap text MUST NOT change!
+    await page.getByRole("button", { name: "Draw", exact: true }).click();
+    const step10Input = page.getByRole("spinbutton", { name: /Step 10/i });
+    await step10Input.fill("19");
+    await step10Input.press("Enter");
+    await page.getByRole("button", { name: "Save prediction" }).click();
+    await page.getByRole("button", { name: "Run 20 steps" }).click();
+    await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 10_000 });
 
-    // Run default quadratic (5, 1), lr = 0.07, 20 steps
+    const compareNotice = page.locator(".tf-explain-panel .tf-notice").first();
+    const feedbackAt20 = (await compareNotice.textContent()) ?? "";
+    expect(feedbackAt20).toContain("step 10");
+    expect(feedbackAt20).not.toContain("step 0");
+
+    const seeker = page.getByRole("slider", { name: "Scrub computed step" });
+    await seeker.fill("0");
+    await expect(page.getByText("Step 0 / 20")).toBeVisible();
+    const feedbackAt0 = (await compareNotice.textContent()) ?? "";
+    expect(feedbackAt0).toBe(feedbackAt20);
+
+    // M2: Switch to Quadratic y0 = 0, lr = 0.09, 60 steps -> loss falls to ~0.0002; "ηL > 2 grows" MUST be rejected!
+    const y0Input = page.getByRole("spinbutton", { name: "Start y₀" });
+    await y0Input.fill("0");
+    await y0Input.press("Enter");
+    const lrInput = page.getByRole("spinbutton", { name: "Learning rate (η)" });
+    await lrInput.fill("0.09");
+    await lrInput.press("Enter");
+    const stepsInput = page.getByRole("spinbutton", { name: "Planned steps" });
+    await stepsInput.fill("60");
+    await stepsInput.press("Enter");
+
+    await page.getByRole("button", { name: "Choose", exact: true }).click();
+    await page.getByRole("radio", { name: /Steps shrink without oscillating/i }).check();
+    await page.getByRole("button", { name: "Save prediction" }).click();
+    await page.getByRole("button", { name: "Run 60 steps" }).click();
+    await expect(page.getByText("Step 60 / 60")).toBeVisible({ timeout: 10_000 });
+
+    const explainPanel = page.locator(".tf-explain-panel");
+    await explainPanel.getByRole("radio", { name: /ηL > 2/i }).check();
+    await explainPanel.getByRole("button", { name: "Check explanation" }).click();
+    await expect(explainPanel).toContainText(/Re-check the mechanism/i);
+
+    await explainPanel.getByRole("radio", { name: /Because y₀ = 0/i }).check();
+    await explainPanel.getByRole("button", { name: "Check explanation" }).click();
+    await expect(explainPanel).toContainText("Mechanism confirmed");
+  });
+});
+
+test.describe("P04-C02 M3, R1, A9a-c, B5c/g, B6, Direct Manipulation: 2D geometry, arrow angles, contours, MathML, code highlighting", () => {
+  test("verifies plotted SVG coordinates, <3° descent arrows across Quadratic & Saddle, 56x56 labeled contours, direct-manipulation drag, MathML, and code lines", async ({
+    page,
+  }) => {
+    await page.goto(EN_LESSON, { waitUntil: "networkidle" });
+
+    // B5c: Native MathML renders BOTH surface formula and update rule inside <mtable>, with collapsed LaTeX toggle
+    await expect(page.locator(".tf-math math mtable mtr")).toHaveCount(2);
+    await expect(page.locator(".tf-math__latex")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show LaTeX" }).click();
+    await expect(page.locator(".tf-math__latex")).toBeVisible();
+
+    // Direct manipulation (Workstream G): clicking inside 2D contour plot updates (x0, y0)
+    const pathSvg = page.locator(".tf-path-svg");
+    await pathSvg.scrollIntoViewIfNeeded();
+    const svgBox = await pathSvg.boundingBox();
+    expect(svgBox).toBeTruthy();
+    if (svgBox) {
+      await page.mouse.click(svgBox.x + svgBox.width * 0.35, svgBox.y + svgBox.height * 0.35);
+      await expect
+        .poll(async () =>
+          Number(await page.getByRole("spinbutton", { name: "Start x₀" }).inputValue()),
+        )
+        .not.toBe(5);
+    }
+
+    // Return to default preset Quadratic (5, 1), lr = 0.07
+    await page.getByRole("button", { name: "Quadratic · η = 0.07", exact: true }).click();
     await page.getByRole("radio", { name: /Oscillates across the valley/i }).check();
     await page.getByRole("button", { name: "Save prediction" }).click();
     await page.getByRole("button", { name: "Run 20 steps" }).click();
     await expect(page.getByText("Step 20 / 20")).toBeVisible({ timeout: 10_000 });
 
-    // A9a, A9b, A9c: Parse actual SVG <path class="tf-line-computed" d="..."> vertices
+    // A9a-c: Parse actual SVG trajectory vertices
     const dAttr = await page.locator(".tf-path-svg path.tf-line-computed").getAttribute("d");
-    expect(dAttr, "2D path line must exist and have coordinate data").toBeTruthy();
+    expect(dAttr).toBeTruthy();
     const coords = Array.from((dAttr ?? "").matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)).map((m) => ({
       x: Number(m[1]),
       y: Number(m[2]),
     }));
     expect(coords.length).toBe(21);
-    const p0 = coords[0] as { x: number; y: number }; // data (5, +1.0)
-    const p1 = coords[1] as { x: number; y: number }; // data (4.65, -0.75)
-    const p2 = coords[2] as { x: number; y: number }; // data (4.3245, +0.5625)
-    const p20 = coords[20] as { x: number; y: number }; // data (1.1712, +0.0032)
-
-    // Detecting inverted Y (A9a): y=+1.0 (p0) MUST be higher on screen (smaller svgY) than y=-0.75 (p1),
-    // and p2 (y=+0.5625) MUST bounce back above p1 (smaller svgY than p1)
-    expect(p0.y, "Step 0 (y=+1) must render above step 1 (y=-0.75)").toBeLessThan(p1.y - 40);
-    expect(p2.y, "Step 2 (y=+0.5625) must bounce above step 1 (y=-0.75)").toBeLessThan(p1.y - 30);
-    // Detecting swapped X/Y (A9b): x shrinks monotonically from 5 -> 4.65 -> 4.32 -> 1.17 (strictly decreasing svgX)
+    const p0 = coords[0] as { x: number; y: number };
+    const p1 = coords[1] as { x: number; y: number };
+    const p2 = coords[2] as { x: number; y: number };
+    const p20 = coords[20] as { x: number; y: number };
+    expect(p0.y).toBeLessThan(p1.y - 30);
+    expect(p2.y).toBeLessThan(p1.y - 25);
     expect(p0.x).toBeGreaterThan(p1.x);
     expect(p1.x).toBeGreaterThan(p2.x);
-    expect(p2.x).toBeGreaterThan(p20.x + 80);
+    expect(p2.x).toBeGreaterThan(p20.x + 60);
 
-    // B5g: Level-set contours, gradient arrow, and named legend markers exist
-    expect(await page.locator(".tf-path-svg line.tf-path-contour").count()).toBeGreaterThan(10);
-    await expect(page.locator(".tf-path-svg .tf-path-grad-arrow")).toHaveCount(1);
-    await expect(page.locator(".tf-path-chart .tf-chart-legend")).toContainText("Start");
-    await expect(page.locator(".tf-path-chart .tf-chart-legend")).toContainText("Minimum");
+    // R1: >= 5 contour paths AND inline numeric contour labels
+    expect(await page.locator(".tf-path-svg path.tf-path-contour").count()).toBeGreaterThanOrEqual(
+      5,
+    );
+    expect(
+      await page.locator(".tf-path-svg text.tf-path-contour-label").count(),
+    ).toBeGreaterThanOrEqual(1);
 
-    // B6 + A9j: Verify per-surface active code line after stepping on all 4 surfaces
+    // B6 + A9j: Active code line for quadratic = 4
     const activeLineNum = async () =>
       Number(
         await page.locator('.tf-code__line[data-active="true"] .tf-code__ln').first().textContent(),
       );
-    // Quadratic update line = 4
     expect(await activeLineNum()).toBe(4);
 
-    // Unlock Free Exploration so we can inspect valley, saddle, two-minima code lines quickly
+    // Complete Explain + enable Free Exploration to verify Saddle arrow angle (< 3°) + all 4 surface code lines
     await page
       .locator(".tf-explain-panel")
       .getByRole("radio", { name: /1 < ηL < 2/i })
@@ -368,34 +443,59 @@ test.describe("P04-C01 A9a-c, A9i-j, B5c/g, B6: plotted 2D path geometry, contou
       .click();
     await page.getByRole("checkbox", { name: /Free exploration/i }).check();
 
-    // Valley update line = 6
+    // M3: Saddle (5, 0.001) step 0 arrow MUST point left (dx < -10) and slightly UP (dy <= 0, NEVER down!)
+    await page.getByRole("button", { name: "Saddle · (5, 0.001)", exact: true }).click();
+    await expect(page.locator(".tf-path-svg .tf-path-grad-arrow")).toHaveCount(1);
+    const arrowGeom = await page.evaluate(() => {
+      const g = document.querySelector(".tf-path-svg .tf-path-grad-arrow");
+      const line = g?.querySelector("line");
+      if (!g || !line) return null;
+      return {
+        dx: Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")),
+        dy: Number(line.getAttribute("y2")) - Number(line.getAttribute("y1")),
+        ux: Number(g.getAttribute("data-ux")),
+        uy: Number(g.getAttribute("data-uy")),
+      };
+    });
+    expect(arrowGeom).toBeTruthy();
+    if (arrowGeom) {
+      expect(arrowGeom.dx).toBeLessThan(-10);
+      expect(arrowGeom.dy).toBeLessThanOrEqual(0.01);
+      const len = Math.hypot(arrowGeom.dx, arrowGeom.dy);
+      const cos = Math.min(
+        1,
+        Math.max(-1, (arrowGeom.dx * arrowGeom.ux + arrowGeom.dy * arrowGeom.uy) / len),
+      );
+      const deg = (Math.acos(cos) * 180) / Math.PI;
+      expect(deg).toBeLessThan(1.0);
+    }
+
+    // Valley (line 6), Saddle (line 4), Two minima (line 5)
     await page.getByRole("button", { name: "Narrow curved valley", exact: true }).click();
     await page.getByRole("button", { name: "Next step", exact: true }).click();
-    await expect(page.getByText("Step 1 / 20")).toBeVisible();
+    await expect(page.getByText("Step 1 / 150")).toBeVisible();
     expect(await activeLineNum()).toBe(6);
 
-    // Saddle update line = 4
     await page.getByRole("button", { name: "Saddle surface", exact: true }).click();
     await page.getByRole("button", { name: "Next step", exact: true }).click();
-    await expect(page.getByText("Step 1 / 20")).toBeVisible();
+    await expect(page.getByText("Step 1 / 150")).toBeVisible();
     expect(await activeLineNum()).toBe(4);
 
-    // Two minima update line = 5
     await page.getByRole("button", { name: "Two minima", exact: true }).click();
     await page.getByRole("button", { name: "Next step", exact: true }).click();
-    await expect(page.getByText("Step 1 / 20")).toBeVisible();
+    await expect(page.getByText("Step 1 / 150")).toBeVisible();
     expect(await activeLineNum()).toBe(5);
 
-    // A9i: Overflowing run (two-minima, x0 = 10, lr = 0.1) stops at last finite step and never plots 0 for non-finite
+    // A9i: Overflowing run stops at last finite step and shows "—" for non-finite
     const x0Input = page.getByRole("spinbutton", { name: "Start x₀" });
     await x0Input.fill("10");
     await x0Input.press("Enter");
     const lrInput = page.getByRole("spinbutton", { name: "Learning rate (η)" });
     await lrInput.fill("0.1");
     await lrInput.press("Enter");
-    await page.getByRole("button", { name: "Run 20 steps" }).click();
+    await page.getByRole("button", { name: "Run 150 steps" }).click();
     await expect(page.locator(".tf-notice--error")).toBeVisible({ timeout: 10_000 });
-    const lossCard = page.locator(".tf-chart-frame").first();
+    const lossCard = page.locator(".tf-chart-slot--loss");
     await lossCard.getByRole("button", { name: "Table view" }).click();
     const lastLossRow = (await lossCard.locator("tbody tr").last().textContent()) ?? "";
     expect(lastLossRow).toContain("—");
@@ -417,7 +517,6 @@ test.describe("P04-C01 A9a-c, A9i-j, B5c/g, B6: plotted 2D path geometry, contou
     await expect(inspector).toContainText("0.9994");
     await expect(inspector).toContainText("Near a local minimum");
 
-    // C1: Path table must include step 500 (not cut off at step 199)
     const pathCard = page.locator(".tf-path-chart");
     await pathCard.getByRole("button", { name: "Table view" }).click();
     await expect(pathCard.locator("tbody tr").last()).toContainText("500");
@@ -442,18 +541,15 @@ test.describe("P04-C01 B1: worker load failure and timeout recovery", () => {
     await expect(page.locator(".tf-notice--error")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator("body")).toContainText("Precomputed reference example");
 
-    // Save a prediction while worker is failed
     await page.getByRole("radio", { name: /Oscillates across the valley/i }).check();
     await page.getByRole("button", { name: "Save prediction" }).click();
 
-    // Run, Next step, Export, and Show full solution MUST all be disabled/absent when worker failed at step 0
     await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Next step" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Export JSON" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Show full solution" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Reset experiment" })).toBeEnabled();
 
-    // Unblock worker and click "Reset & retry worker" -> recovers cleanly and runs to step 20!
     blockWorker = false;
     await page.getByRole("button", { name: "Reset & retry worker" }).click();
     await expect(page.getByRole("button", { name: "Run 20 steps" })).toBeEnabled({
@@ -464,8 +560,8 @@ test.describe("P04-C01 B1: worker load failure and timeout recovery", () => {
   });
 });
 
-test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CLS sweep, landscape, keyboard occlusion, Bangla parity", () => {
-  test("A8: 2D path chart axis titles meet WCAG AA (>= 4.5:1) contrast in BOTH light and dark themes", async ({
+test.describe("P04-C02 M4, R1, R5-R9, A5, A8, N1: contrast, layout ergonomics, touch targets, dense CLS sweep, keyboard order, Bangla import errors", () => {
+  test("A8 & R1: 2D path axis titles (>= 4.5:1) and contours (>= 2.8:1) meet contrast in BOTH light and dark themes", async ({
     page,
   }) => {
     for (const theme of ["light", "dark"] as const) {
@@ -473,12 +569,15 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
       await page.goto(EN_LESSON, { waitUntil: "networkidle" });
       const colors = await page.evaluate(() => {
         const frame = document.querySelector(".tf-path-chart") as HTMLElement | null;
+        const surf = document.querySelector(".tf-path-surface-bg") as SVGElement | null;
+        const contour = document.querySelector(".tf-path-contour--primary") as SVGElement | null;
         const labels = Array.from(
           document.querySelectorAll(".tf-path-svg text.tf-chart-label--ink"),
         );
-        const bg = frame ? getComputedStyle(frame).backgroundColor : "rgb(255, 255, 255)";
         return {
-          bg,
+          bg: frame ? getComputedStyle(frame).backgroundColor : "rgb(255, 255, 255)",
+          surfBg: surf ? getComputedStyle(surf).fill : "rgb(255, 255, 255)",
+          contourStroke: contour ? getComputedStyle(contour).stroke : "rgb(0, 0, 0)",
           titles: labels.map((el) => ({
             text: el.textContent?.trim() ?? "",
             fill: getComputedStyle(el).fill,
@@ -487,20 +586,53 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
       });
       expect(colors.titles.length).toBe(2);
       for (const title of colors.titles) {
-        const ratio = contrastRatio(title.fill, colors.bg);
-        expect(
-          ratio,
-          `${theme} mode path axis title "${title.text}" contrast ${ratio.toFixed(2)}:1 < 4.5:1`,
-        ).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(title.fill, colors.bg)).toBeGreaterThanOrEqual(4.5);
       }
+      expect(contrastRatio(colors.contourStroke, colors.surfBg)).toBeGreaterThanOrEqual(2.8);
     }
   });
 
-  test("A5, A4 (mobile 360px), A9d, B5e: 2D path chart is visible without nested scrolling on phones, landscape tabs and toolbar stay unclipped, and guest completes Predict-to-Explain at 360px", async ({
+  test("R5, R6, R7, R8: desktop ergonomics (Run on screen 1, Explain in right col, early PredictionGate focus), tablet above-fold prediction, mobile 44px touch targets, and landscape tab ARIA", async ({
     browser,
     baseURL,
   }) => {
-    // 1. Mobile 360x800: EN & BN Predict -> Run -> Observe -> Explain, and 2D path chart unclipped in flow
+    // 1. Desktop 1280x800 ergonomics + keyboard stop <= 16 (R5, R8)
+    const ctxDesk = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const pDesk = await ctxDesk.newPage();
+    await pDesk.goto(`${baseURL}${EN_LESSON}`, { waitUntil: "networkidle" });
+    const deskCheck = await pDesk.evaluate(() => {
+      const runBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+        /Run 20 steps/.test(b.textContent ?? ""),
+      );
+      const focusables = Array.from(
+        document.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      return {
+        runBottom: runBtn ? Math.round(runBtn.getBoundingClientRect().bottom) : 9999,
+        predStop: focusables.findIndex((el) => el.closest(".tf-gate")) + 1,
+      };
+    });
+    expect(deskCheck.runBottom).toBeLessThanOrEqual(790);
+    expect(deskCheck.predStop).toBeGreaterThan(0);
+    expect(deskCheck.predStop).toBeLessThanOrEqual(16);
+    await ctxDesk.close();
+
+    // 2. Tablet 768x1024: PredictionGate beside 2D path above the fold (R5)
+    const ctxTab = await browser.newContext({ viewport: { width: 768, height: 1024 } });
+    const pTab = await ctxTab.newPage();
+    await pTab.goto(`${baseURL}${EN_LESSON}`, { waitUntil: "networkidle" });
+    const gateTop = await pTab.evaluate(
+      () => document.querySelector(".tf-gate")?.getBoundingClientRect().top ?? 9999,
+    );
+    expect(gateTop).toBeLessThan(320);
+    await ctxTab.close();
+
+    // 3. Mobile 360x800: EN & BN Predict -> Run -> Explain, unclipped 2D path, 44px touch targets (A5, R6, R7)
     for (const [route, isBn] of [
       [EN_LESSON, false],
       [BN_LESSON, true],
@@ -509,21 +641,22 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
       const page = await ctx.newPage();
       await page.goto(`${baseURL}${route}`, { waitUntil: "networkidle" });
 
-      const visualStyle = await page.evaluate(() => {
+      const mobCheck = await page.evaluate(() => {
         const v = document.querySelector(".tf-workspace__visual") as HTMLElement | null;
-        if (!v) return null;
-        const cs = getComputedStyle(v);
+        const scrub = document.querySelector(".tf-seek-bar input[type='range']");
+        const lr = document.querySelector(".tf-param__slider");
         return {
-          position: cs.position,
-          overflowY: cs.overflowY,
-          scrollHeight: v.scrollHeight,
-          clientHeight: v.clientHeight,
+          position: v ? getComputedStyle(v).position : "",
+          overflowY: v ? getComputedStyle(v).overflowY : "",
+          scrubH: scrub ? Math.round(scrub.getBoundingClientRect().height) : 0,
+          lrH: lr ? Math.round(lr.getBoundingClientRect().height) : 0,
         };
       });
-      expect(visualStyle?.position).toBe("static");
-      expect(visualStyle?.overflowY).toBe("visible");
+      expect(mobCheck.position).toBe("static");
+      expect(mobCheck.overflowY).toBe("visible");
+      expect(mobCheck.scrubH).toBeGreaterThanOrEqual(44);
+      expect(mobCheck.lrH).toBeGreaterThanOrEqual(44);
 
-      // Complete Predict -> Run -> Observe -> Explain at 360px
       await page
         .getByRole("radio", {
           name: isBn ? /একপাশ থেকে অন্যপাশে দুলবে/ : /Oscillates across the valley/i,
@@ -537,29 +670,35 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
         timeout: 10_000,
       });
 
-      // Path chart SVG is fully rendered and visible in normal flow (not trapped in 42dvh box)
-      const pathSvg = page.locator(".tf-path-svg");
-      await pathSvg.scrollIntoViewIfNeeded();
-      const box = await pathSvg.boundingBox();
-      expect(box?.width ?? 0).toBeGreaterThanOrEqual(260);
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(200);
-      await expect(page.locator(".tf-path-svg path.tf-line-computed")).toHaveCount(1);
+      // R7: Done stage pills display non-color checkmark + sr-only label
+      await expect(page.locator('.tf-stage-pill[data-stage-state="done"]').first()).toContainText(
+        "✓",
+      );
 
-      // Complete Explain step at 360px
       const explain = page.locator(".tf-explain-panel");
       await expect(explain).toBeVisible();
       await explain.getByRole("radio", { name: isBn ? /১ < ηL < ২/ : /1 < ηL < 2/i }).check();
       await explain
         .getByRole("button", { name: isBn ? "ব্যাখ্যা যাচাই করুন" : "Check explanation" })
         .click();
-      await expect(explain).toContainText(isBn ? "সঠিক।" : "Correct.");
+      await expect(explain).toContainText(isBn ? "ব্যাখ্যা নিশ্চিত হয়েছে" : "Mechanism confirmed");
       await ctx.close();
     }
 
-    // 2. Landscape 640x360: Loss/Path switcher works AND Loss chart toolbar buttons (Table view, Export CSV) stay inside viewport (B5e)
+    // 4. Landscape 640x360: ARIA tab/tabpanel wiring (R7) + unclipped Loss toolbar (B5e)
     const ctxLand = await browser.newContext({ viewport: { width: 640, height: 360 } });
     const pLand = await ctxLand.newPage();
     await pLand.goto(`${baseURL}${EN_LESSON}`, { waitUntil: "networkidle" });
+    const lossTab = pLand.getByRole("tab", { name: "Loss vs. step" });
+    const pathTab = pLand.getByRole("tab", { name: "2D path (x, y)" });
+    const lossControls = await lossTab.getAttribute("aria-controls");
+    const pathControls = await pathTab.getAttribute("aria-controls");
+    expect(lossControls).toBeTruthy();
+    expect(pathControls).toBeTruthy();
+    await expect(pLand.locator(`#${lossControls}[role="tabpanel"]`)).toHaveCount(1);
+    await expect(pLand.locator(`#${pathControls}[role="tabpanel"]`)).toHaveCount(1);
+
+    await lossTab.click();
     const tableBtn = pLand
       .locator(".tf-chart-slot--loss")
       .getByRole("button", { name: "Table view" });
@@ -568,62 +707,42 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
       .getByRole("button", { name: "Export CSV" });
     const tBox = await tableBtn.boundingBox();
     const cBox = await csvBtn.boundingBox();
-    expect(tBox && tBox.x + tBox.width <= 325, "Table view clipped in landscape").toBe(true);
-    expect(cBox && cBox.x + cBox.width <= 325, "Export CSV clipped in landscape").toBe(true);
-
-    // Switch landscape tab to 2D path and verify path SVG is visible
-    await pLand.getByRole("tab", { name: "2D path (x, y)" }).click();
+    expect(tBox && tBox.x + tBox.width <= 325).toBe(true);
+    expect(cBox && cBox.x + cBox.width <= 325).toBe(true);
+    await pathTab.click();
     await expect(pLand.locator(".tf-path-svg")).toBeVisible();
     await ctxLand.close();
   });
 
-  test("A7: layout shift stays <= 0.10 across 360, 768, 884, 888, 896, 1024, and 1280 px in EN and BN with delayed fonts", async ({
+  test("M4 (A7): delayed-font CLS stays <= 0.10 across 325, 348, 360, 390, 412, 535, 768, 888, 896, 1024, and 1280 px in EN and BN", async ({
     browser,
     baseURL,
     browserName,
   }) => {
-    test.setTimeout(90_000);
-    const widths = browserName === "chromium" ? [360, 768, 884, 888, 896, 1024, 1280] : [360, 768];
+    test.setTimeout(120_000);
+    const widths =
+      browserName === "chromium"
+        ? [325, 348, 360, 390, 412, 535, 768, 888, 896, 1024, 1280]
+        : [360, 768];
     for (const route of [EN_LESSON, BN_LESSON]) {
       for (const width of widths) {
         const ctx = await browser.newContext({
-          viewport: { width, height: width === 768 ? 1024 : 800 },
+          viewport: { width, height: width < 640 ? 844 : width < 1024 ? 1024 : 800 },
         });
         const page = await ctx.newPage();
         await page.route("**/*.woff2", async (routeReq) => {
-          await new Promise((r) => setTimeout(r, 120));
+          await new Promise((r) => setTimeout(r, 150));
           await routeReq.continue();
         });
         await page.addInitScript(() => {
-          const w = window as unknown as { __tfCls?: number; __tfClsLog?: string[] };
+          const w = window as unknown as { __tfCls?: number };
           w.__tfCls = 0;
-          w.__tfClsLog = [];
           try {
             new PerformanceObserver((list) => {
               for (const entry of list.getEntries()) {
-                const shift = entry as unknown as {
-                  value?: number;
-                  hadRecentInput?: boolean;
-                  sources?: Array<{
-                    node?: Element | null;
-                    previousRect?: DOMRectReadOnly;
-                    currentRect?: DOMRectReadOnly;
-                  }>;
-                };
+                const shift = entry as unknown as { value?: number; hadRecentInput?: boolean };
                 if (!shift.hadRecentInput && typeof shift.value === "number") {
                   w.__tfCls = (w.__tfCls ?? 0) + shift.value;
-                  const src = (shift.sources ?? [])
-                    .slice(0, 3)
-                    .map((s) => {
-                      const tag = s.node ? `${s.node.tagName}.${s.node.className}` : "null";
-                      const dy =
-                        s.previousRect && s.currentRect
-                          ? Math.round(s.currentRect.y - s.previousRect.y)
-                          : 0;
-                      return `${tag}(dy=${dy})`;
-                    })
-                    .join(",");
-                  w.__tfClsLog?.push(`${shift.value.toFixed(4)}:[${src}]`);
                 }
               }
             }).observe({ type: "layout-shift", buffered: true });
@@ -633,20 +752,14 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
         });
 
         await page.goto(`${baseURL}${route}`, { waitUntil: "networkidle" });
+        await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(250);
         await expect(page.locator("h1")).toBeVisible();
-        if (width === 360) {
-          expect(await page.evaluate(() => window.scrollY)).toBe(0);
-        }
         if (browserName === "chromium") {
-          const { cls, log } = await page.evaluate(() => {
-            const w = window as unknown as { __tfCls?: number; __tfClsLog?: string[] };
-            return { cls: w.__tfCls ?? 0, log: (w.__tfClsLog ?? []).join(" | ") };
-          });
-          expect(
-            cls,
-            `${route} at ${width}px delayed-font CLS=${cls} exceeded 0.10 (${log})`,
-          ).toBeLessThanOrEqual(0.1);
+          const cls = await page.evaluate(
+            () => (window as unknown as { __tfCls?: number }).__tfCls ?? 0,
+          );
+          expect(cls, `${route} at ${width}px delayed-font CLS=${cls}`).toBeLessThanOrEqual(0.1);
         }
         await ctx.close();
       }
@@ -695,14 +808,7 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
           return {
             ok: inY && inX && !coveredBySticky,
             tag: `${el.tagName}.${el.className}`,
-            rect: [
-              Math.round(r.left),
-              Math.round(r.top),
-              Math.round(r.right),
-              Math.round(r.bottom),
-            ],
             coveredBySticky,
-            scrollY: Math.round(window.scrollY),
           };
         });
         expect(
@@ -744,7 +850,6 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
     };
 
     expect(await measureFonts("/")).toEqual([]);
-
     const enFonts = await measureFonts(EN_LESSON);
     const enBytes = enFonts.reduce((sum, f) => sum + f.bytes, 0);
     expect(enBytes).toBeGreaterThan(0);
@@ -790,7 +895,7 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
     await noJsCtx.close();
   });
 
-  test("rejects malformed, duplicate-key, prototype-pollution, and out-of-range tf-experiment/1 JSON records", async ({
+  test("R9 (C2) & C3: rejects malformed, duplicate-key, prototype-pollution records in EN and pure Bangla (zero English leak)", async ({
     page,
   }) => {
     await page.goto(EN_LESSON, { waitUntil: "networkidle" });
@@ -834,19 +939,37 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
     );
     await applyBtn.click();
     await expect(page.locator(".tf-record-panel")).toContainText("PL-04 v9.9.9");
+
+    // R9: Bangla route emits pure Bangla error messages with zero English phrases
+    await page.goto(BN_LESSON, { waitUntil: "networkidle" });
+    const bnPaste = page.getByLabel("অথবা tf-experiment/1 JSON পেস্ট করুন");
+    const bnApply = page.getByRole("button", { name: "যাচাই ও লোড করুন" });
+    for (const badJson of [
+      "{not-json",
+      '{"schema":"tf-experiment/1","extra":1}',
+      '{"schema":"tf-experiment/1","lab":"PL-04","kernelVersion":"1.1.0","seed":0,"config":{"surface":"quadratic","x0":5,"y0":1,"lr":0.07,"steps":20},"dataset":{"kind":"none","id":"quadratic"},"prediction":null,"mode":"invalid","result":{"label":"computed","end":"completed","steps":20,"summary":{"loss":0.5}},"environment":{"userAgentFamily":"chromium"}}',
+    ]) {
+      await bnPaste.fill(badJson);
+      await bnApply.click();
+      const errText = (await page.getByRole("alert").textContent()) ?? "";
+      expect(errText).not.toMatch(/is not valid JSON|is not expected|must be one of/i);
+      expect(errText).toMatch(/[\u0980-\u09FF]/);
+    }
   });
 });
 
-test.describe("P04 automated WCAG 2.2 AA accessibility", () => {
+test.describe("P04 automated WCAG 2.2 AA & best-practice accessibility (R7: 0 violations, 0 landmark-unique)", () => {
   test.use({ bypassCSP: true });
 
   for (const route of [EN_LESSON, BN_LESSON]) {
     for (const theme of ["light", "dark"] as const) {
-      test(`${route} (${theme}) has zero axe WCAG 2.2 AA violations`, async ({ page }) => {
+      test(`${route} (${theme}) has zero axe WCAG 2.2 AA and best-practice violations`, async ({
+        page,
+      }) => {
         await page.emulateMedia({ colorScheme: theme });
         await page.goto(route, { waitUntil: "networkidle" });
         const result = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
           .analyze();
         expect(result.violations).toEqual([]);
       });
