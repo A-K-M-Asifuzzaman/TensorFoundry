@@ -30,7 +30,9 @@ Automated desktop throttling does not validate real mobile CPU thermal limits, r
 
 ### Device & Network Profile
 - **Target device:** Mid-range physical phone (for example, Nothing Phone (3a) Pro / mid-range Android Chrome primary; iOS Safari secondary if available).
-- **Measurement method for `QR-02` and `QR-03`:** Attach Chrome DevTools (`chrome://inspect/#devices`) → **Performance** panel. Record while performing 20 repeated control changes (adjusting `η`, scrubbing the step slider, clicking `Next step`, and running `Valley · η = 0.039 (500)`).
+- **Cold-load network condition (`R11`):** For cold-load LCP, CLS, and font transfer measurements, open Chrome DevTools (`chrome://inspect/#devices`) → **Network** panel → check **Disable cache** and select **Slow 4G** throttling before loading each route.
+- **Compression note for `QR-04` (`R11`):** `scripts/preview_server.ts` serves uncompressed static bytes (no HTTP `gzip`/`br` content-encoding on the local LAN wire). Measure actual `QR-04` gzipped JS transfer (`<= 300 KB`) from `pnpm build` (`scripts/check_build.ts`, which measures exact gzip and brotli sizes of every asset), while recording cold-load LCP, CLS, and font transfer on the physical phone under Slow 4G.
+- **Measurement method for `QR-02` and `QR-03`:** Attach Chrome DevTools (`chrome://inspect/#devices`) → **Performance** panel (without Slow 4G throttling during local compute interactions). Record while performing 20 repeated control changes (adjusting `η`, scrubbing the step slider, clicking `Next step`, and running `Valley · η = 0.039 (500)`).
   - For **`QR-02`**, measure the exact time from each input event (`pointerup` / `input` / `click`) to the next rendered paint frame (`Paint` / `Composite Layers`) and compute the 95th percentile (`p95`).
   - For **`QR-03`**, inspect the **Main** thread lane during the entire `PL-04` 500-step worker execution and verify that no main-thread Long Task exceeds `50 ms`.
 
@@ -46,7 +48,7 @@ Automated desktop throttling does not validate real mobile CPU thermal limits, r
 | Core Web Vital — Cold-load Largest Contentful Paint (LCP) *(separate from `QR-02`)* | `<= 2.5 s` | *(pending)* | *(pending)* | *(pending)* |
 | Core Web Vital — Interaction to Next Paint (INP) *(separate from `QR-03`)* | `<= 200 ms` | *(pending)* | *(pending)* | *(pending)* |
 | Real-phone Cumulative Layout Shift (CLS) during cold load | `<= 0.10` | *(pending)* | *(pending)* | *(pending)* |
-| Primary touch target ergonomics (presets, surface buttons, sliders, radio choices, `Run`, `Scrub`) | `>= 44 × 44 px` for primary touch controls; no accidental mis-taps | *(pending)* | *(pending)* | *(pending)* |
+| Primary touch target ergonomics (presets, surface buttons, parameter sliders, `Scrub`, `Run`, `Check`, `Export`) | `>= 44 × 44 px` in portrait mobile/tablet (`<= 1279 px`); `>= 34 px` compact in constrained `640 × 360` landscape; no accidental mis-taps | *(pending)* | *(pending)* | *(pending)* |
 | Horizontal scroll & 2D path visibility (`360 px` portrait & `640 × 360` landscape) | Zero page-level overflow; 2D path visible without nested scroll box | *(pending)* | *(pending)* | *(pending)* |
 | MathML rendering (both surface formula and update rule) | Clear, legible, no clipping | *(pending)* | *(pending)* | *(pending)* |
 | Bengali conjuncts & digits (`পৃষ্ঠের`, `গ্রেডিয়েন্ট`, `ভ্রান্ত ধারণা`, `০.৬৮৬০`) | Clean shaping, no tofu boxes | N/A | *(pending)* | *(pending)* |

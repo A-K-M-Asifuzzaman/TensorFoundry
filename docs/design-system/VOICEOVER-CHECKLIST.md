@@ -31,9 +31,9 @@
 - [ ] On `/no-such-page/`, `Page not found` and `Go to the start page` announce clearly and pressing `Enter` returns to `/`.
 
 ### B. Live English L05 / PL-04 Lesson (`http://127.0.0.1:4173/en/lessons/gradient-descent/`)
-- [ ] **Skip link & initial reading order:** First `Tab` reaches *"Skip to main content"*; activating moves focus to `<main>`. Loading the page starts cleanly at the top (does not jump down to `Run controls`). VoiceOver reads the heading (`L05 · PL-04 · Gradient descent on surfaces`), `Computed` badge, learning objective (`MA-05`), misconception callout, and expandable Hessian derivation `<details>` in natural order.
-- [ ] **Landmarks (Rotor `VO + U` → Landmarks):** Header, Concept path navigation (explicitly labelled `Illustrative`), Main, Scientific learning cycle stepper (`1. Predict … 5. Transfer`), Run controls region, and Guidance aside are all clearly named and distinguishable.
-- [ ] **No early answer disclosure:** Before predicting, presets read neutrally (`Quadratic · η = 0.07`, `Quadratic · η = 0.04`, `Quadratic · η = 0.085`, `Valley · η = 0.039 (500)`, `Saddle · (0, 0)`, `Two minima · (−0.2, 1)`), no final loss or outcome is spoken, transfer exercises are locked, and `Show full solution` is absent.
+- [ ] **Skip link & initial reading order:** First `Tab` reaches *"Skip to main content"*; activating moves focus to `<main>`. Loading the page starts cleanly at the top (does not jump down to `Run controls`). VoiceOver reads the heading (`L05 · PL-04 · Gradient descent on surfaces`), `Computed` badge, and collapsible `Lesson brief, testable misconception & Hessian background (MA-05)` `<details>` summary in natural order; expanding it exposes the learning objective (`MA-05`), non-spoiler testable hypothesis, and Hessian derivation.
+- [ ] **Landmarks (Rotor `VO + U` → Landmarks):** Header, Concept path navigation (explicitly labelled `Illustrative`), Main, Scientific learning cycle stepper (`1. Predict … 5. Transfer`), Run controls region, and Guidance aside are all clearly named and distinguishable with zero duplicate landmark labels.
+- [ ] **No early answer disclosure:** Before predicting, presets read neutrally (`Quadratic · η = 0.07`, `Quadratic · η = 0.04`, `Quadratic · η = 0.085`, `Valley · η = 0.039 (500)`, `Saddle · (5, 0.001)`, `Two minima · (−0.2, 1)`), no final loss or threshold (`0.04`, `0.08`, `1/L`, `2/L`) is spoken even when expanding pre-run hints, transfer exercises are locked, and `Show full solution` is absent.
 - [ ] **Prediction Gate, immutability & focus preservation:**
   - [ ] Before predicting, `Run 20 steps` announces as disabled with its reason (*"Save your prediction for this configuration before running."*).
   - [ ] Saving a prediction (`Choose`, `Draw`, `Type`, or `I don't know yet`) moves focus to a meaningful control without dropping to `document.body`.
@@ -46,13 +46,14 @@
   - [ ] Both `Loss vs. step` and `2D path (x, y)` `<svg role="img">` elements read their titles and plain-language summaries, and switch cleanly to semantic `<table>` views via `Table view`.
   - [ ] On the 500-step `Valley · η = 0.039 (500)` run, confirm step `500` appears in the `2D path` table view.
 - [ ] **Observe, compare & explain + Transfer exercises:**
-  - [ ] The `Observe, compare & explain` panel announces your original prediction, the computed outcome, deterministic comparison feedback, the mechanism question, and the optional reflection field cleanly.
-  - [ ] Completing the mechanism explanation unlocks `Free exploration mode`; completing at least one predicted run unlocks both `L05` transfer exercises (including the `Precomputed` log in Exercise 2).
+  - [ ] The `Observe, compare & explain` panel announces your original prediction, the computed outcome, deterministic comparison feedback, the mechanism question, and the optional reflection field cleanly (never doubled `"Correct. Correct."`).
+  - [ ] Transfer exercises and `Free exploration mode` stay locked after a 1-step run or a wrong explanation check, and unlock only after completing a full predicted cycle (`Predict → Run >= 2 steps → Correct Explain`).
 - [ ] **Native MathML & linked code:**
-  - [ ] The equation region reads BOTH the active surface formula and the gradient-descent update rule via its plain-language spoken alternative.
+  - [ ] The equation region reads BOTH the active surface formula and the gradient-descent update rule via its plain-language spoken alternative; raw LaTeX stays collapsed behind `Show LaTeX` until requested.
   - [ ] Focusing `η: learning rate` previews highlights across equation, code, and chart; pressing `Enter` pins it; pressing `Escape` clears it; `Copy LaTeX` announces `"Copied"`.
   - [ ] `Reference step (Python)` announces the read-only code cleanly and highlights the active algorithm line per surface.
 - [ ] **Experiment record import/export (`tf-experiment/1`):**
+  - [ ] Exporting JSON does **not** dump raw JSON into an `aria-live` `<output>` region.
   - [ ] Submitting malformed or duplicate-key JSON announces an immediate error alert; importing a valid record announces that its stored summary stays hidden until you predict and recompute, and displays it as an unverified claim afterward.
 - [ ] **Tablet Modal Drawer (`768 px`) & Mobile Portrait (`360 × 800`):**
   - [ ] At `768 px`, `Concept path` opens a native modal `<dialog>`, moves focus into the dialog, closes on `Escape`, and restores focus to the trigger.

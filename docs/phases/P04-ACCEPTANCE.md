@@ -1,13 +1,13 @@
 # P04 Acceptance Record — Laboratory Shell and First Complete Lesson (`L05`, `PL-04`)
 
-**Phase Status:** **P04-C01 REMEDIATION COMPLETE — READY FOR TARGETED INDEPENDENT RE-AUDIT (`P04-R02`) — NOT FINALLY ACCEPTED.**
+**Phase Status:** **P04-C02 TECHNICAL REMEDIATION COMPLETE — PENDING P04-R03 AND HUMAN VERIFICATION — NOT FINALLY ACCEPTED.**
 
 - **Primary Implementer:** Gemini
-- **Independent Reviewer:** Claude (`P04-R01` returned `ACCEPT WITH CONDITIONS`, Design Score `67/100`; `P04-R02` targeted re-audit pending)
+- **Independent Reviewer:** Claude (`P04-R01` `ACCEPT WITH CONDITIONS`, Design `67/100`; `P04-R02` `ACCEPT WITH CONDITIONS`, Design `68/100`; `P04-R03` targeted re-audit pending)
 - **Branch:** `feature/p04-first-scientific-laboratory` (targeting `dev`)
 - **Accepted `dev` Baseline:** `23b00ae153a01f98fa4b069be26d52a36729b05e`
 - **Accepted `main` Baseline:** `d64240c922f9f1e7afe1821cd5ffde89e11bf0e3`
-- **Remediation Record:** [P04-C01-REMEDIATION.md](P04-C01-REMEDIATION.md)
+- **Remediation Records:** [P04-C01-REMEDIATION.md](P04-C01-REMEDIATION.md) · [P04-C02-REMEDIATION.md](P04-C02-REMEDIATION.md)
 
 > **Honesty notice:** This record documents verified technical and automated evidence only. Physical-phone measurements (`PL-04`), five informal usability sessions, and manual macOS VoiceOver screen-reader testing are explicitly **PENDING HUMAN EXECUTION (NOT PASSED)** and block final P04 acceptance.
 >
@@ -32,14 +32,15 @@
    - `apps/web/out/_headers` generated and verified via `scripts/security_headers.ts`, `scripts/check_build.ts`, and `scripts/preview_server.ts`.
    - Strict CSP with exact SHA-256 hashes, zero `'unsafe-inline'`/`'unsafe-eval'`, `worker-src 'self'`, `frame-ancestors 'none'`, plus `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`, `COOP`, and `CORP`.
    - Development specimens moved to `apps/web/test/specimens/`; HTTP 404 verified on production builds and guarded by `scripts/self_test.py`.
-5. **Performance, CLS, Contrast & Font Budgets (Verified on Static Build + Clean Browser Contexts):**
+5. **Performance, CLS, Contrast & Font Budgets (Verified on Static Build + Clean Browser Contexts in P04-C02):**
    - `/` (status page): `957 B` gzip HTML, `0 B` external JS, `0 B` inline JS, `0 B` CSS, `0 B` fonts.
-   - `/en/lessons/gradient-descent/`: `15,203 B` gzip HTML, `7,134 B` gzip CSS, **`129,332 B` gzip total JS** (`<= 300,000 B` `QR-04` budget), **`112,892 B` cold-load fonts** (`<= 120,000 B`, `0 B` Bengali).
-   - `/bn/lessons/gradient-descent/`: `16,544 B` gzip HTML, `7,134 B` gzip CSS, **`129,332 B` gzip total JS** (`<= 300,000 B`), **`372,840 B` cold-load fonts** (`<= 400,000 B` Bangla long-reading budget, `0 B` Latin UI/Serif webfonts).
-   - **84-run CLS sweep (`A7`):** `<= 0.0708` across all 21 widths (`320..1440 px`, EN & BN, delayed & non-delayed fonts) and `<= 0.0061` at the previously failing `768 px` (BN) and `884–896 px` (EN) widths (`<= 0.10` budget).
-   - **Dark/Light contrast (`A8`):** 2D path axis titles `>= 4.5:1` verified in both themes across Chromium, Firefox, and WebKit.
-6. **Visual Inspection & Committed Theme Screenshots (`C10`):**
-   - Personally inspected Chromium screenshots across desktop (`1280 × 800` light/dark EN & BN), tablet (`768 × 1024` BN), mobile portrait (`360 × 800`), and landscape (`640 × 360`). Committed verified light and dark screenshots in [docs/phases/screenshots/](screenshots/).
+   - `/en/lessons/gradient-descent/`: `15,005 B` gzip HTML, `8,008 B` gzip CSS, **`137,641 B` gzip total JS** (`<= 300,000 B` `QR-04` budget), **`112,892 B` cold-load fonts** (`<= 120,000 B`, `0 B` Bengali).
+   - `/bn/lessons/gradient-descent/`: `16,163 B` gzip HTML, `8,008 B` gzip CSS, **`137,641 B` gzip total JS** (`<= 300,000 B`), **`372,840 B` cold-load fonts** (`<= 400,000 B` Bangla long-reading budget, `0 B` Latin UI/Serif webfonts).
+   - **56-load delayed-font CLS sweep (`M4 / A7`):** Worst EN CLS = **`0.0086`** and worst BN CLS = **`0.0365`** across 28 widths (`320..1920 px`, 250 ms delayed fonts, `0` exceedances above `0.10`, `0 px` horizontal overflow).
+   - **Dark/Light contrast (`A8` & `R1`):** 2D path axis titles `>= 4.5:1` and primary contour lines `>= 2.8:1` (`6.1:1` light / `7.1:1` dark) verified in both themes across Chromium, Firefox, and WebKit.
+   - **25/25 Mutation-Verified Invariant Suite (`R10` / Workstream F):** All 12 original (`G1`–`G12`) + all 13 independent `P04-R02` (`R1`–`R13`) mutations killed (`25/25`, up from `2/13`).
+6. **Visual Inspection & Committed Theme Screenshots (`C10` / Workstream G):**
+   - Personally inspected Chromium screenshots across desktop (`1280 × 800` light/dark EN & BN, initial & completed), tablet (`768 × 1024`), mobile portrait (`360 × 800`), and landscape (`640 × 360`). Committed updated screenshots in [docs/phases/screenshots/](screenshots/).
 
 ---
 
@@ -49,15 +50,15 @@
 | --- | --- | --- | --- |
 | Inherited P03 prediction-edit regression (`Run` stays locked) | Technical | **PASSED** | Commit `2c35dbe`; 3-browser regression |
 | Live `PL-04` Web Worker integration, zero duplicated UI math | Technical | **PASSED** | `a30b43c`, `6888bad`; `lesson-gradient-descent.spec.ts` |
-| `P04-R01` blockers `A1`–`A9`, `B1`–`B6`, `N1`, `C1`–`C10` | Technical | **PASSED (awaiting `P04-R02`)** | [P04-C01-REMEDIATION.md](P04-C01-REMEDIATION.md); 12/12 mutation proofs |
+| `P04-R01` & `P04-R02` blockers (`M1`–`M5`, `R1`–`R11`, `A1`–`A9`, `B1`–`B6`, `C1`–`C10`, `N1`) | Technical | **PASSED (awaiting `P04-R03`)** | [P04-C02-REMEDIATION.md](P04-C02-REMEDIATION.md); 25/25 mutation proofs; 21/21 web unit + 60/60 3-browser E2E |
 | Failed-seek snapshot/metrics/events preservation | Technical | **PASSED** | Commit `26be3d7`; `packages/runtime` unit tests |
 | `PL-04` 500-step narrow valley test (without raising `RANGES.steps`) | Technical | **PASSED** | Commit `26be3d7`; Python + TS + 3-browser E2E |
 | Min/max/gap-preserving downsampling (`5,000+` points, including dense gaps `C7`) | Technical | **PASSED** | `26be3d7`, `56058d9`; `packages/ui` unit + render tests |
 | Bangla long-reading font budget (`<= 400,000 B`) | Technical | **PASSED** | `372,840 B` verified across 3 browsers |
 | Strict CSP + actual HTTP security response headers + zero inline styles | Technical | **PASSED** | `apps/web/out/_headers`, `check_build.ts`, 3-browser E2E, `self_test.py` |
 | Development specimens excluded from production builds | Technical | **PASSED** | HTTP 404 on port `4173`, `check_build.ts`, `self_test.py` |
-| Automated WCAG 2.2 AA (`axe-core`) + keyboard focus visibility (`N1`) + CLS (`A7`) | Technical | **PASSED** | 57/57 3-browser `lesson-gradient-descent.spec.ts` |
-| Targeted independent re-audit (`P04-R02` by Claude) | Review | **PENDING** | Handed back on PR #13 |
+| Automated WCAG 2.2 AA & best-practice (`axe-core`: `0` violations, `0` `landmark-unique`) + focus (`N1`) + CLS (`M4`) | Technical | **PASSED** | 60/60 3-browser `lesson-gradient-descent.spec.ts` |
+| Targeted independent re-audit (`P04-R03` by Claude) | Review | **PENDING** | Handed back on PR #13 |
 | Physical-phone measurements (`PL-04`: `QR-02`, `QR-03`, `QR-04`, CLS, MathML, touch) | Human | **PENDING HUMAN EXECUTION (NOT PASSED)** | [P04-HUMAN-VERIFICATION.md](P04-HUMAN-VERIFICATION.md) |
 | Five informal usability sessions (`S1`–`S5`) | Human | **PENDING HUMAN EXECUTION (NOT PASSED)** | [P04-HUMAN-VERIFICATION.md](P04-HUMAN-VERIFICATION.md) |
 | Manual macOS VoiceOver testing (deferred from P03) | Human | **PENDING HUMAN EXECUTION (NOT PASSED)** | [VOICEOVER-CHECKLIST.md](../design-system/VOICEOVER-CHECKLIST.md) |
