@@ -21,11 +21,10 @@ const copy = LESSON_COPY.bn;
         </div>
       </div>
 
-      <p class="tf-lesson-summary">{copy.readingSummary}</p>
-
       <details class="tf-lesson-advanced">
         <summary class="tf-lesson-advanced__summary">{copy.backgroundSummary}</summary>
         <div class="tf-lesson-advanced__body">
+          <p class="tf-prose">{copy.readingSummary}</p>
           {copy.readingParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
           {copy.advancedParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
         </div>

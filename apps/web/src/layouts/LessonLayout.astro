@@ -11,9 +11,12 @@ interface Props {
   description?: string;
 }
 const { title, lang, description } = Astro.props;
+const primaryFont =
+  lang === "bn" ? "/fonts/anek-bangla-var-bengali.woff2" : "/fonts/anek-latin-var-latin.woff2";
 ---
 
 <Page title={title} lang={lang} bodyClass="tf-app" wrapMain={false}>
   {description ? <meta slot="head" name="description" content={description} /> : null}
+  <link slot="head" rel="preload" as="font" href={primaryFont} type="font/woff2" crossorigin />
   <slot />
 </Page>
