@@ -3,13 +3,20 @@
 
 @font-face {
   font-family: "Anek Bangla Fallback";
-  src:
-    local("Kohinoor Bangla"), local("Bangla Sangam MN"), local("Noto Sans Bengali"),
-    local("Lohit Bengali"), local("FreeSans");
+  src: local("Kohinoor Bangla"), local("Bangla Sangam MN");
   ascent-override: 96%;
   descent-override: 32%;
   line-gap-override: 0%;
   size-adjust: 112%;
+}
+
+@font-face {
+  font-family: "Anek Bangla Linux Fallback";
+  src: local("Noto Sans Bengali"), local("Lohit Bengali"), local("FreeSans");
+  ascent-override: 96%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+  size-adjust: 124%;
 }
 
 @font-face {

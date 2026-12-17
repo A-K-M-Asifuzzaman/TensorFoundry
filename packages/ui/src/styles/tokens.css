@@ -72,8 +72,8 @@
 
   /* Typography with metric-adjusted fallbacks to minimize layout shift (F28) */
   --tf-font-ui:
-    "Anek Latin", "Anek Latin Fallback", "Anek Bangla", "Anek Bangla Fallback", system-ui,
-    -apple-system, sans-serif;
+    "Anek Latin", "Anek Latin Fallback", "Anek Bangla", "Anek Bangla Fallback",
+    "Anek Bangla Linux Fallback", system-ui, -apple-system, sans-serif;
   --tf-font-serif:
     "Noto Serif", "Noto Serif Fallback", "Noto Serif Linux Fallback", "Noto Serif Bengali",
     "Noto Serif Bengali Fallback", "Noto Serif Bengali Linux Fallback", Georgia, serif;
@@ -188,7 +188,9 @@
 /* Bangla routes prefer Bengali webfonts directly without requesting Latin UI/Serif webfonts,
  * keeping Bangla long-reading cold-load fonts at 372,840 B (<= 400,000 B P04 budget). */
 :root:lang(bn) {
-  --tf-font-ui: "Anek Bangla", "Anek Bangla Fallback", system-ui, -apple-system, sans-serif;
+  --tf-font-ui:
+    "Anek Bangla", "Anek Bangla Fallback", "Anek Bangla Linux Fallback", system-ui, -apple-system,
+    sans-serif;
   --tf-font-serif:
     "Noto Serif Bengali", "Noto Serif Bengali Fallback", "Noto Serif Bengali Linux Fallback",
     Georgia, serif;
