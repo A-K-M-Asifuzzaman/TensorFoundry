@@ -290,11 +290,11 @@ export function splitFiniteSegments(
     return Math.min(run.len, Math.max(4, share));
   });
 
-  // Trim excess proportionally if minimum-floor rounding pushed sum above safeMax
+  // Trim excess proportionally if minimum-floor rounding pushed sum above safeMax (C7: allow trimming to 1 when dense gaps exceed maxPoints/2)
   let budgetSum = budgets.reduce((a, b) => a + b, 0);
   while (budgetSum > safeMax) {
     let bestIdx = -1;
-    let bestVal = 2;
+    let bestVal = 1;
     for (let i = 0; i < budgets.length; i++) {
       const b = budgets[i] ?? 0;
       if (b > bestVal) {
@@ -307,6 +307,22 @@ export function splitFiniteSegments(
     budgetSum--;
   }
 
+  const pickExtremum = (start: number, end: number): number => {
+    const firstY = (points[start] as { readonly y: number }).y;
+    const lastY = (points[end] as { readonly y: number }).y;
+    const baseline = (firstY + lastY) / 2;
+    let bestIdx = start;
+    let bestDist = Math.abs(firstY - baseline);
+    for (let i = start + 1; i <= end; i++) {
+      const d = Math.abs((points[i] as { readonly y: number }).y - baseline);
+      if (d > bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
   return runs.map((run, runIdx) => {
     const budget = budgets[runIdx] ?? run.len;
     if (run.len <= budget) {
@@ -314,16 +330,25 @@ export function splitFiniteSegments(
       for (let i = run.start; i <= run.end; i++) seg.push(toPlottable(i));
       return seg;
     }
+    if (budget <= 1) {
+      return [toPlottable(pickExtremum(run.start, run.end))];
+    }
+    if (budget === 2) {
+      const ext = pickExtremum(run.start, run.end);
+      if (ext !== run.start && ext !== run.end) {
+        return [toPlottable(run.start), toPlottable(ext)];
+      }
+      return [toPlottable(run.start), toPlottable(run.end)];
+    }
+    if (budget === 3) {
+      const ext = pickExtremum(run.start + 1, run.end - 1);
+      return [toPlottable(run.start), toPlottable(ext), toPlottable(run.end)];
+    }
+
     const seg: PlottablePoint[] = [toPlottable(run.start)];
     const innerStart = run.start + 1;
     const innerEnd = run.end - 1;
     const innerLen = innerEnd - innerStart + 1;
-
-    if (budget <= 2) {
-      // Preserve at least the global extremum if budget === 3; for 2 emit endpoints
-      seg.push(toPlottable(run.end));
-      return seg;
-    }
 
     const bucketCount = Math.max(1, Math.floor((budget - 2) / 2));
     for (let b = 0; b < bucketCount; b++) {

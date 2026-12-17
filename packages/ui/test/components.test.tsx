@@ -432,5 +432,26 @@ describe("Rendered component markup coverage for all nine design-system componen
     expect(pathMatches.length).toBe(2);
     // Axis scale includes the 900 spike at step 1 (not cropped to ~5)
     expect(html).toContain("1000");
+    // A9i: Explicit missing/non-finite loss point renders an em dash in the table and never draws y = 0
+    const gapHtml = renderToStaticMarkup(
+      <ChartFrame
+        title="Gap check"
+        provenance="computed"
+        xLabel="Step"
+        yLabel="Loss"
+        resultSeries={[
+          { x: 0, y: 25 },
+          { x: 1, y: null },
+          { x: 2, y: 12 },
+        ]}
+        summary="Gap at step 1"
+      />,
+    );
+    const gapPaths = gapHtml.match(/<path class="tf-line-computed"[^>]*>/g) ?? [];
+    expect(gapPaths.length).toBe(2); // Two separate segments around the null gap — never bridged through 0
+    for (const p of gapPaths) {
+      expect(p).not.toContain("L");
+    }
+    expect(gapHtml).not.toContain("NaN");
   });
 });

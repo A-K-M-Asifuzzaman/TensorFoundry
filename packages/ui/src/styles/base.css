@@ -15,9 +15,14 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
-/* Reserve top scroll margin on portrait mobile lab pages so sticky visual never hides focused controls (F09). */
+/* Reserve top scroll margin on portrait mobile lab pages with sticky visual (F09);
+ * live lessons (.tf-workspace--lesson) keep charts in normal flow on phones (A5), so only 16 px padding is needed. */
 @media (max-width: 767px) {
-  html:has(.tf-workspace--lab) {
+  html:has(.tf-workspace--lesson) {
+    scroll-padding-top: 16px;
+  }
+
+  html:has(.tf-workspace--lab:not(.tf-workspace--lesson)) {
     scroll-padding-top: 48dvh;
   }
 }

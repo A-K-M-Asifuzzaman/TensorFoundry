@@ -222,6 +222,26 @@ describe("Scientific number formatting and axis ticks (P03 numerical acceptance)
     expect(oscPts.at(-1)?.x).toBe(19_999);
     expect(Math.min(...oscPts.map((p) => p.y))).toBe(-610);
     expect(Math.max(...oscPts.map((p) => p.y))).toBe(10);
+
+    // 4) C7: Dense gaps (every 4th missing -> 2,500 peaks in 10,000 pts, and 5,000 runs in 20,000 pts)
+    const dense10k = Array.from({ length: 10_000 }, (_, i) => ({
+      x: i,
+      y: i % 4 === 3 ? null : i % 4 === 1 ? 100 : 0,
+    }));
+    const dense10kSegs = splitFiniteSegments(dense10k, 5_000);
+    expect(dense10kSegs).toHaveLength(2_500);
+    const preservedPeaks = dense10kSegs.filter((s) => s.some((p) => p.y === 100)).length;
+    expect(preservedPeaks).toBe(2_500);
+    expect(dense10kSegs.reduce((sum, s) => sum + s.length, 0)).toBeLessThanOrEqual(5_000);
+
+    const dense20k = Array.from({ length: 20_000 }, (_, i) => ({
+      x: i,
+      y: i % 4 === 3 ? null : i % 4 === 1 ? 100 : 0,
+    }));
+    const dense20kSegs = splitFiniteSegments(dense20k, 5_000);
+    expect(dense20kSegs).toHaveLength(5_000);
+    expect(dense20kSegs.reduce((sum, s) => sum + s.length, 0)).toBeLessThanOrEqual(5_000);
+    expect(dense20kSegs.filter((s) => s.some((p) => p.y === 100)).length).toBe(5_000);
   });
 
   it("matches exact closed-form quadratic gradient descent for all stored specimen presets (F11, F17)", () => {

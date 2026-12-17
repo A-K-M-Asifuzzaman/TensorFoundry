@@ -50,7 +50,15 @@ import {
   useLinkedTerm,
   WorkspaceShell,
 } from "@tensorfoundry/ui";
-import { type ReactNode, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   buildExplainChallenge,
   buildScopedSolution,
@@ -422,11 +430,17 @@ export function GradientDescentLessonLab({
     (activeRunMatchesConfig && view.furthest > 0) ||
     (activeCompletedRun !== null && activeCompletedRun.configKey === activeCfgKey);
 
-  // Capture completed run honestly whenever the worker reaches a genuine computed terminal state
+  // Capture completed run honestly ONCE per terminal completion so later toggles (e.g. Free exploration)
+  // never retroactively overwrite the completed run's original prediction or mode (A3, B3).
+  const lastRecordedCompletionRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!activeRunMatchesConfig || !isComputedTerminal(view) || !view.summary) return;
     if (effectiveNeedsPred) return;
     const summary = view.summary;
+    const completionSig = `${activeCfgKey}|${view.status}|${view.furthest}|${String(summary.loss ?? "")}`;
+    if (lastRecordedCompletionRef.current === completionSig) return;
+    lastRecordedCompletionRef.current = completionSig;
     const finalLoss = typeof summary.loss === "number" ? summary.loss : null;
     const finalX = typeof summary.x === "number" ? summary.x : null;
     const finalY = typeof summary.y === "number" ? summary.y : null;
@@ -542,6 +556,9 @@ export function GradientDescentLessonLab({
           pathPts.push({ step: s, x: xVal, y: yVal });
         }
       }
+      if (view.status === "failed" && view.furthest > 0) {
+        lossPts.push({ x: maxShown + 1, y: null });
+      }
     }
 
     const activeBase = stride > 0 ? view.step * stride : -1;
@@ -563,7 +580,7 @@ export function GradientDescentLessonLab({
         update: readCol(updIdx),
       },
     };
-  }, [activeRunMatchesConfig, view.columns, view.rows, view.step]);
+  }, [activeRunMatchesConfig, view.columns, view.rows, view.step, view.status, view.furthest]);
 
   const surfaceMeta = copy.surfaces[config.surface];
 
@@ -581,6 +598,7 @@ export function GradientDescentLessonLab({
       next.lr === config.lr &&
       next.steps === config.steps;
     if (sameConfig) return;
+    lastRecordedCompletionRef.current = null;
     setConfig(next);
     setActiveCompletedRun(null);
     setImportedReadOnly(null);
@@ -590,6 +608,7 @@ export function GradientDescentLessonLab({
   };
 
   const handleResetRun = () => {
+    lastRecordedCompletionRef.current = null;
     setActiveCompletedRun(null);
     if (workerUnavailable) {
       session?.init(gradientDescent, config, seed);
@@ -600,6 +619,7 @@ export function GradientDescentLessonLab({
 
   const handleStartNewAttempt = () => {
     // A3: Changing prediction after observation always resets to step 0 first (no retroactive rewrite)
+    lastRecordedCompletionRef.current = null;
     setActiveCompletedRun(null);
     session?.reset();
     setUiPredictionsByHyp((prev) => {
@@ -715,6 +735,12 @@ export function GradientDescentLessonLab({
       const nextCfg = parsed.record.config as unknown as GradientDescentConfig;
       const nextSeed = parsed.record.seed;
       const nextCfgKey = configIdentity(nextCfg, nextSeed);
+      const nextHyp = hypothesis({
+        surface: nextCfg.surface,
+        x0: nextCfg.x0,
+        y0: nextCfg.y0,
+        lr: nextCfg.lr,
+      });
       const sum = parsed.record.result.summary;
       setImportedClaim({
         configKey: nextCfgKey,
@@ -725,10 +751,18 @@ export function GradientDescentLessonLab({
         y: typeof sum.y === "number" ? sum.y : null,
         behaviour: typeof sum.behaviour === "string" ? sum.behaviour : null,
       });
+      lastRecordedCompletionRef.current = null;
       setConfig(nextCfg);
       setSeed(nextSeed);
       setActiveCompletedRun(null);
+      setUiPredictionsByHyp((prev) => {
+        if (!prev[nextHyp]) return prev;
+        const copyMap = { ...prev };
+        delete copyMap[nextHyp];
+        return copyMap;
+      });
       setEditingPrediction(true);
+      session?.init(gradientDescent, nextCfg, nextSeed);
       setImportedNotice(copy.labels.importedHiddenNote);
     } catch (err) {
       const rawMsg =
