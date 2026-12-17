@@ -76,7 +76,7 @@
     -apple-system, sans-serif;
   --tf-font-serif:
     "Noto Serif", "Noto Serif Fallback", "Noto Serif Linux Fallback", "Noto Serif Bengali",
-    "Noto Serif Bengali Fallback", Georgia, serif;
+    "Noto Serif Bengali Fallback", "Noto Serif Bengali Linux Fallback", Georgia, serif;
   --tf-font-mono:
     "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace;
   --tf-font-math: "STIX Two Math", "Cambria Math", "Apple Symbols", math, var(--tf-font-serif);

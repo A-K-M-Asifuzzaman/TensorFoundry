@@ -161,26 +161,26 @@
 .tf-lesson-callout__body,
 .tf-lesson-callout p {
   margin: 0;
-  font-family: var(--tf-font-serif);
+  font-family: var(--tf-font-ui);
   font-size: var(--tf-text-ui);
   line-height: 1.5;
 }
 
 :lang(bn) .tf-lesson-callout__body,
 :lang(bn) .tf-lesson-callout p {
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
 .tf-lesson-summary {
   margin: 0;
-  font-family: var(--tf-font-serif);
+  font-family: var(--tf-font-ui);
   font-size: var(--tf-text-ui);
   line-height: 1.55;
   color: var(--tf-ink);
 }
 
 :lang(bn) .tf-lesson-summary {
-  line-height: 1.75;
+  line-height: 1.7;
 }
 
 .tf-lesson-advanced,

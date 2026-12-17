@@ -711,7 +711,28 @@
     overflow-x: visible;
   }
 
+  .tf-workspace--lesson .tf-workspace__runbar-slot .tf-runbar {
+    padding: 3px var(--tf-space-2);
+    gap: 3px;
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot .tf-runbar__lock-reason {
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
   .tf-workspace--lesson .tf-workspace__grid {
-    scroll-padding-top: 136px;
+    scroll-padding-top: 196px;
+  }
+
+  .tf-workspace--lesson
+    .tf-workspace__prediction-slot
+    :is(button, input, select, textarea, a, [tabindex]),
+  .tf-workspace--lesson .tf-workspace__controls :is(button, input, select, textarea, a, [tabindex]),
+  .tf-workspace--lesson
+    .tf-workspace__guidance
+    :is(button, input, select, textarea, a, [tabindex]) {
+    scroll-margin-top: 16px;
+    scroll-margin-bottom: 16px;
   }
 }
