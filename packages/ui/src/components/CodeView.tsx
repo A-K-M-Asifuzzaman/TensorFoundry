@@ -44,10 +44,8 @@ export function CodeView({
       </div>
       <div
         className="tf-code__scroll"
-        role="group"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: horizontal scroll region must be keyboard focusable per WCAG 2.1.1 (C7)
         tabIndex={0}
-        aria-label={title}
       >
         <pre className="tf-code__pre">
           <code>
