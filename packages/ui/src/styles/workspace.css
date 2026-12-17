@@ -483,11 +483,17 @@
     overflow-x: auto;
   }
 
-  .tf-workspace--lab .tf-workspace__bar .tf-badge--precomputed {
+  .tf-workspace--lab .tf-workspace__bar .tf-badge {
     display: none;
   }
 
-  .tf-workspace--lab .tf-workspace__title-row,
+  .tf-workspace--lab .tf-workspace__title-row {
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: var(--tf-space-1);
+  }
+
   .tf-workspace--lab .tf-workspace__bar .tf-topbar__nav {
     flex-wrap: nowrap;
     flex-shrink: 0;
@@ -506,6 +512,9 @@
     font-size: var(--tf-text-ui);
     line-height: var(--tf-leading-ui);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
 
   .tf-workspace--lab .tf-workspace__path,

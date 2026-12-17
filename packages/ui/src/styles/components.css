@@ -386,6 +386,12 @@
   stroke-width: 1.5;
 }
 
+.tf-point-computed {
+  fill: var(--tf-computed);
+  stroke: var(--tf-bg);
+  stroke-width: 2;
+}
+
 .tf-swatch-dot {
   display: inline-flex;
   align-items: center;
@@ -457,6 +463,18 @@
   padding: var(--tf-space-3);
   border: 1px solid var(--tf-rule-subtle);
   background-color: var(--tf-bg);
+}
+
+.tf-transfer-card .tf-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-transfer-card fieldset > .tf-btn,
+.tf-transfer-card .tf-fieldset > .tf-btn {
+  align-self: flex-start;
+  margin-top: var(--tf-space-2);
 }
 
 .tf-transfer-card__prompt {
@@ -1031,7 +1049,8 @@
   line-height: var(--tf-leading-chart);
 }
 
-.tf-legend-item {
+.tf-legend-item,
+.tf-chart-legend__item {
   display: inline-flex;
   align-items: center;
   gap: var(--tf-space-2);

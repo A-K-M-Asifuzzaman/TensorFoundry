@@ -492,6 +492,7 @@ FOLDERS = (
     ".github/",
     "apps/web/",
     "benchmarks/",
+    "docs/phases/screenshots/",
     "packages/kernels/",
     "packages/lab-ui/",
     "packages/runtime/",
