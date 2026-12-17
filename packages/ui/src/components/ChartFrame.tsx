@@ -135,8 +135,9 @@ export function ChartFrame({
   const t = STRINGS[locale];
   const [view, setView] = useState<"chart" | "table">("chart");
   const plotWrapRef = useRef<HTMLDivElement>(null);
-  // Pixel-true SVG dimensions so tick labels ALWAYS render at exact 13 CSS px (F10).
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 560, height: 280 });
+  // Pixel-true SVG dimensions so tick labels ALWAYS render at exact 13 CSS px (F10),
+  // with fixed non-landscape height (260 px) matching SSR so hydration causes zero vertical CLS (A7).
+  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 560, height: 260 });
 
   useEffect(() => {
     if (view !== "chart") return;
@@ -148,7 +149,7 @@ export function ChartFrame({
       const isLandscapeShort = window.innerHeight <= 480 && window.innerWidth >= 640;
       const h = isLandscapeShort
         ? Math.max(280, Math.round(rect.height > 240 ? rect.height : 280))
-        : Math.max(220, Math.min(310, Math.round(w * 0.48)));
+        : 260;
       setDims((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
     };
     measure();

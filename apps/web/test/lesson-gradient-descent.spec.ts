@@ -595,14 +595,35 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
           await routeReq.continue();
         });
         await page.addInitScript(() => {
-          const w = window as unknown as { __tfCls?: number };
+          const w = window as unknown as { __tfCls?: number; __tfClsLog?: string[] };
           w.__tfCls = 0;
+          w.__tfClsLog = [];
           try {
             new PerformanceObserver((list) => {
               for (const entry of list.getEntries()) {
-                const shift = entry as unknown as { value?: number; hadRecentInput?: boolean };
+                const shift = entry as unknown as {
+                  value?: number;
+                  hadRecentInput?: boolean;
+                  sources?: Array<{
+                    node?: Element | null;
+                    previousRect?: DOMRectReadOnly;
+                    currentRect?: DOMRectReadOnly;
+                  }>;
+                };
                 if (!shift.hadRecentInput && typeof shift.value === "number") {
                   w.__tfCls = (w.__tfCls ?? 0) + shift.value;
+                  const src = (shift.sources ?? [])
+                    .slice(0, 3)
+                    .map((s) => {
+                      const tag = s.node ? `${s.node.tagName}.${s.node.className}` : "null";
+                      const dy =
+                        s.previousRect && s.currentRect
+                          ? Math.round(s.currentRect.y - s.previousRect.y)
+                          : 0;
+                      return `${tag}(dy=${dy})`;
+                    })
+                    .join(",");
+                  w.__tfClsLog?.push(`${shift.value.toFixed(4)}:[${src}]`);
                 }
               }
             }).observe({ type: "layout-shift", buffered: true });
@@ -618,12 +639,13 @@ test.describe("P04-C01 A5, A7, A8, B5e, N1: mobile path visibility, contrast, CL
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
         }
         if (browserName === "chromium") {
-          const cls = await page.evaluate(
-            () => (window as unknown as { __tfCls?: number }).__tfCls ?? 0,
-          );
+          const { cls, log } = await page.evaluate(() => {
+            const w = window as unknown as { __tfCls?: number; __tfClsLog?: string[] };
+            return { cls: w.__tfCls ?? 0, log: (w.__tfClsLog ?? []).join(" | ") };
+          });
           expect(
             cls,
-            `${route} at ${width}px delayed-font CLS=${cls} exceeded 0.10`,
+            `${route} at ${width}px delayed-font CLS=${cls} exceeded 0.10 (${log})`,
           ).toBeLessThanOrEqual(0.1);
         }
         await ctx.close();
