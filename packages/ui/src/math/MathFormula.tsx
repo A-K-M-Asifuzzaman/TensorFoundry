@@ -145,11 +145,10 @@ export function MathFormula({
 
   return (
     <section className="tf-math" aria-label={label ?? spokenText}>
-      <section
+      <div
         className="tf-math__scroll"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: horizontal scroll region must be keyboard focusable per WCAG 2.1.1 (C7)
         tabIndex={0}
-        aria-label={label ? `${label}: ${spokenText}` : spokenText}
       >
         <div className="tf-math__expr" aria-hidden="true">
           <math display="block" xmlns="http://www.w3.org/1998/Math/MathML">
@@ -157,7 +156,7 @@ export function MathFormula({
           </math>
         </div>
         <span className="tf-sr-only">{spokenText}</span>
-      </section>
+      </div>
       {linkedTerms.length > 0 && onTermHover ? (
         <div className="tf-gate__modes">
           {linkedTerms.map((term) => {

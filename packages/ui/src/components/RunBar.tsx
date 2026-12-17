@@ -5,7 +5,13 @@ import { STRINGS } from "../i18n/strings.ts";
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export type RunStatus =
-  "idle" | "running" | "computing-slow" | "limit-reached" | "display-limit" | "diverged";
+  | "idle"
+  | "running"
+  | "computing-slow"
+  | "limit-reached"
+  | "display-limit"
+  | "diverged"
+  | "interrupted";
 
 export interface RunBarProps {
   readonly locale?: Locale;
@@ -122,7 +128,7 @@ export function RunBar({
             ref={runBtnRef}
             type="button"
             className="tf-btn tf-btn--touch tf-btn--primary"
-            disabled={locked || atEnd}
+            disabled={locked || atEnd || status === "interrupted"}
             aria-describedby={locked && lockedReason ? lockId : undefined}
             onClick={() => {
               pendingFocusActionRef.current = "run";
@@ -136,7 +142,7 @@ export function RunBar({
           ref={stepBtnRef}
           type="button"
           className="tf-btn tf-btn--touch"
-          disabled={locked || isBusy || atEnd}
+          disabled={locked || isBusy || atEnd || status === "interrupted"}
           aria-describedby={locked && lockedReason ? lockId : undefined}
           onClick={() => {
             pendingFocusActionRef.current = "step";

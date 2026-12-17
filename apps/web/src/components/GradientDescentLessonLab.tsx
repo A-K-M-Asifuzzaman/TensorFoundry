@@ -4,14 +4,22 @@ import {
   gradientDescent,
   RANGES,
   SURFACES,
+  type Surface,
 } from "@tensorfoundry/kernels";
 import {
   can,
+  EMPTY_GATE,
   type ExperimentRecord,
+  explore,
+  finishRun,
+  type Gate,
   hypothesis,
   type Imported,
-  isBusy,
   MAX_RECORD_BYTES,
+  modeOf,
+  needsPrediction,
+  predict,
+  predictionFor,
   RECORD_SCHEMA,
   RecordError,
   readRecord,
@@ -43,9 +51,20 @@ import {
   WorkspaceShell,
 } from "@tensorfoundry/ui";
 import { type ReactNode, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
-import { LESSON_COPY } from "../content/gradient-descent-lesson.ts";
+import {
+  buildExplainChallenge,
+  buildScopedSolution,
+  LESSON_COPY,
+  localizeRuntimeError,
+} from "../content/gradient-descent-lesson.ts";
 import { loadLessonState, saveLessonState } from "../lib/lesson-state.ts";
 import { type PathPoint, TrajectoryPathChart } from "./TrajectoryPathChart.tsx";
+
+export interface GradientDescentLessonLabProps {
+  readonly locale: Locale;
+  readonly siteName: string;
+  readonly preGrid?: ReactNode;
+}
 
 const DEFAULT_CONFIG: GradientDescentConfig = {
   surface: "quadratic",
@@ -94,59 +113,265 @@ function detectEngine(): ExperimentRecord["environment"]["userAgentFamily"] {
 }
 
 function mapSessionStatus(view: SessionView): RunStatus {
-  if (view.status === "running") {
-    return "running";
-  }
+  if (view.status === "running") return "running";
   if (view.status === "pausing" || view.status === "cancelling") return "computing-slow";
-  if (view.status === "failed") return "diverged";
+  if (view.status === "interrupted") return "interrupted";
+  if (view.status === "failed") {
+    return view.furthest === 0 ? "interrupted" : "diverged";
+  }
   if (view.status === "limited") return "limit-reached";
   return "idle";
 }
 
-function isTerminalStatus(status: SessionView["status"]): boolean {
+function isComputedTerminal(view: SessionView): boolean {
+  if (view.run <= 0) return false;
+  if (view.status === "completed" || view.status === "limited") return true;
+  if (view.status === "failed" && view.furthest > 0) return true;
+  return false;
+}
+
+function toRuntimePrediction(sub: PredictionSubmission): {
+  readonly kind: "choice";
+  readonly value: string;
+  readonly confidence: number;
+} {
+  const value = sub.unknown
+    ? "unsure"
+    : sub.mode === "choose" && sub.choiceId
+      ? sub.choiceId.toLowerCase().replace(/[^a-z0-9-]/g, "-")
+      : sub.mode === "draw"
+        ? "drawn-curve"
+        : "typed-note";
+  return {
+    kind: "choice",
+    value,
+    confidence: Math.min(5, Math.max(1, Math.round(sub.confidence))),
+  };
+}
+
+/** Native MathML rendering for the active surface equation (closes B5c). */
+function renderSurfaceMathMl(surface: Surface): ReactNode {
+  if (surface === "quadratic") {
+    return (
+      <mrow>
+        <mi>f</mi>
+        <mo>(</mo>
+        <mi>x</mi>
+        <mo>,</mo>
+        <mi>y</mi>
+        <mo>)</mo>
+        <mo>=</mo>
+        <mfrac>
+          <mrow>
+            <msup>
+              <mi>x</mi>
+              <mn>2</mn>
+            </msup>
+            <mo>+</mo>
+            <mn>25</mn>
+            <msup>
+              <mi>y</mi>
+              <mn>2</mn>
+            </msup>
+          </mrow>
+          <mn>2</mn>
+        </mfrac>
+      </mrow>
+    );
+  }
+  if (surface === "valley") {
+    return (
+      <mrow>
+        <mi>f</mi>
+        <mo>(</mo>
+        <mi>x</mi>
+        <mo>,</mo>
+        <mi>y</mi>
+        <mo>)</mo>
+        <mo>=</mo>
+        <mfrac>
+          <mrow>
+            <msup>
+              <mrow>
+                <mo>(</mo>
+                <mn>1</mn>
+                <mo>−</mo>
+                <mi>x</mi>
+                <mo>)</mo>
+              </mrow>
+              <mn>2</mn>
+            </msup>
+            <mo>+</mo>
+            <mn>10</mn>
+            <msup>
+              <mrow>
+                <mo>(</mo>
+                <mi>y</mi>
+                <mo>−</mo>
+                <msup>
+                  <mi>x</mi>
+                  <mn>2</mn>
+                </msup>
+                <mo>)</mo>
+              </mrow>
+              <mn>2</mn>
+            </msup>
+          </mrow>
+          <mn>2</mn>
+        </mfrac>
+      </mrow>
+    );
+  }
+  if (surface === "saddle") {
+    return (
+      <mrow>
+        <mi>f</mi>
+        <mo>(</mo>
+        <mi>x</mi>
+        <mo>,</mo>
+        <mi>y</mi>
+        <mo>)</mo>
+        <mo>=</mo>
+        <mfrac>
+          <mrow>
+            <msup>
+              <mi>x</mi>
+              <mn>2</mn>
+            </msup>
+            <mo>−</mo>
+            <msup>
+              <mi>y</mi>
+              <mn>2</mn>
+            </msup>
+          </mrow>
+          <mn>2</mn>
+        </mfrac>
+      </mrow>
+    );
+  }
   return (
-    status === "completed" ||
-    status === "stopped" ||
-    status === "limited" ||
-    status === "failed" ||
-    status === "interrupted"
+    <mrow>
+      <mi>f</mi>
+      <mo>(</mo>
+      <mi>x</mi>
+      <mo>,</mo>
+      <mi>y</mi>
+      <mo>)</mo>
+      <mo>=</mo>
+      <mfrac>
+        <msup>
+          <mrow>
+            <mo>(</mo>
+            <msup>
+              <mi>x</mi>
+              <mn>2</mn>
+            </msup>
+            <mo>−</mo>
+            <mn>1</mn>
+            <mo>)</mo>
+          </mrow>
+          <mn>2</mn>
+        </msup>
+        <mn>4</mn>
+      </mfrac>
+      <mo>+</mo>
+      <mfrac>
+        <msup>
+          <mi>y</mi>
+          <mn>2</mn>
+        </msup>
+        <mn>2</mn>
+      </mfrac>
+    </mrow>
   );
 }
 
 interface CompletedRunRecord {
   readonly key: string;
+  readonly configKey: string;
   readonly label: string;
   readonly config: GradientDescentConfig;
+  readonly seed: number;
+  readonly end: ExperimentRecord["result"]["end"];
   readonly finalStep: number;
   readonly finalLoss: number | null;
   readonly finalX: number | null;
   readonly finalY: number | null;
-  readonly behaviour: string;
+  readonly behaviour: Behaviour;
+  readonly behaviourLabel: string;
+  readonly near: "minimum" | "saddle" | "none";
+  readonly hiddenWarning: boolean;
+  readonly summary: NonNullable<SessionView["summary"]>;
+  readonly originalPrediction: PredictionSubmission | null;
+  readonly runtimePrediction: ReturnType<typeof toRuntimePrediction> | null;
+  readonly mode: "prediction" | "exploration";
 }
 
-export interface GradientDescentLessonLabProps {
-  readonly locale: Locale;
-  readonly siteName: string;
-  readonly children?: ReactNode;
+interface ImportedClaim {
+  readonly configKey: string;
+  readonly steps: number;
+  readonly end: string;
+  readonly loss: number | null;
+  readonly x: number | null;
+  readonly y: number | null;
+  readonly behaviour: string | null;
+}
+
+function configIdentity(cfg: GradientDescentConfig, seed: number): string {
+  return `${cfg.surface}|${cfg.x0}|${cfg.y0}|${cfg.lr}|${cfg.steps}|${seed}`;
 }
 
 export function GradientDescentLessonLab({
   locale,
   siteName,
-  children,
+  preGrid,
 }: GradientDescentLessonLabProps) {
   const copy = LESSON_COPY[locale];
-  const [session, view] = useLiveSession();
   const linked = useLinkedTerm();
+  const [session, view] = useLiveSession();
   const seekId = useId();
   const importFileId = useId();
   const importPasteId = useId();
+  const reflectionId = useId();
 
   const [config, setConfig] = useState<GradientDescentConfig>(DEFAULT_CONFIG);
   const [seed, setSeed] = useState<number>(42);
-  const [greyscale, setGreyscale] = useState<boolean>(false);
 
-  // Hypothesis-keyed predictions: keyed by { surface, x0, y0, lr } — steps and seed do NOT invalidate (Doc 07)
+  // Authoritative runtime prediction gate (A3, B3): immutable original prediction per hypothesis
+  const [gate, setGate] = useState<Gate>(EMPTY_GATE);
+  const [uiPredictionsByHyp, setUiPredictionsByHyp] = useState<
+    Readonly<Record<string, PredictionSubmission>>
+  >({});
+  const [editingPrediction, setEditingPrediction] = useState<boolean>(true);
+
+  // Completed runs preserved across seek-back (B2)
+  const [completedRuns, setCompletedRuns] = useState<readonly CompletedRunRecord[]>([]);
+  const [activeCompletedRun, setActiveCompletedRun] = useState<CompletedRunRecord | null>(null);
+
+  // Explain stage state per completed run key (A4)
+  const [explainChoiceByKey, setExplainChoiceByKey] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
+  const [explainCheckedByKey, setExplainCheckedByKey] = useState<Readonly<Record<string, boolean>>>(
+    {},
+  );
+  const [reflectionByKey, setReflectionByKey] = useState<Readonly<Record<string, string>>>({});
+
+  // Landscape phone chart tab (A5)
+  const [landscapeChartTab, setLandscapeChartTab] = useState<"loss" | "path">("loss");
+
+  // Experiment record import / export state (tf-experiment/1, C3)
+  const [importText, setImportText] = useState<string>("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importedNotice, setImportedNotice] = useState<string | null>(null);
+  const [importedReadOnly, setImportedReadOnly] = useState<Imported | null>(null);
+  const [importedClaim, setImportedClaim] = useState<ImportedClaim | null>(null);
+  const [lastExportedJson, setLastExportedJson] = useState<string | null>(null);
+
+  // Transfer exercises state (L05 — locked until a predicted run finishes, A2)
+  const [transferAnswers, setTransferAnswers] = useState<Readonly<Record<string, string>>>({});
+  const [transferChecked, setTransferChecked] = useState<Readonly<Record<string, boolean>>>({});
+
   const hypKey = useMemo(
     () =>
       hypothesis({
@@ -157,32 +382,13 @@ export function GradientDescentLessonLab({
       }),
     [config.surface, config.x0, config.y0, config.lr],
   );
-  const [predictionsByHyp, setPredictionsByHyp] = useState<
-    Readonly<Record<string, PredictionSubmission>>
-  >({});
-  const [editingPrediction, setEditingPrediction] = useState<boolean>(true);
-  const [freeExploration, setFreeExploration] = useState<boolean>(false);
-  const [storedPredCount, setStoredPredCount] = useState<number>(0);
+  const activeCfgKey = configIdentity(config, seed);
 
-  // Completed runs map (honestly populated ONLY when a predicted run reaches a terminal status — R1)
-  const [completedRuns, setCompletedRuns] = useState<readonly CompletedRunRecord[]>([]);
-
-  // Experiment record import / export state (tf-experiment/1)
-  const [importText, setImportText] = useState<string>("");
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importedNotice, setImportedNotice] = useState<string | null>(null);
-  const [importedReadOnly, setImportedReadOnly] = useState<Imported | null>(null);
-
-  // Transfer exercises state (L05)
-  const [transferAnswers, setTransferAnswers] = useState<Readonly<Record<string, string>>>({});
-  const [transferChecked, setTransferChecked] = useState<Readonly<Record<string, boolean>>>({});
-
-  // Restore non-PII local learning state after hydration (never read storage during SSR)
+  // Restore non-PII local learning state after hydration (only if a real cycle was previously completed)
   useEffect(() => {
     const saved = loadLessonState();
-    setStoredPredCount(saved.predictedHypotheses.length);
-    if (saved.freeExploration && saved.predictedHypotheses.length >= 3) {
-      setFreeExploration(true);
+    if (saved.predictedHypotheses.length > 0 && saved.freeExploration) {
+      setGate((prev) => ({ ...prev, cycleDone: true, exploring: true }));
     }
   }, []);
 
@@ -192,14 +398,17 @@ export function GradientDescentLessonLab({
     session.init(gradientDescent, config, seed);
   }, [session, config, seed]);
 
-  const currentPrediction = predictionsByHyp[hypKey] ?? null;
-  const predictedCount = Math.max(storedPredCount, Object.keys(predictionsByHyp).length);
-  const freeExploreUnlocked = predictedCount >= 3;
-  const needsPred = currentPrediction === null && !freeExploration;
-  const runLocked = needsPred || (editingPrediction && !freeExploration);
+  const currentPrediction = uiPredictionsByHyp[hypKey] ?? null;
+  const runtimePredForHyp = predictionFor(gate, hypKey);
+  const effectiveNeedsPred = needsPrediction(gate, hypKey) && currentPrediction === null;
+  const workerUnavailable =
+    view.status === "interrupted" || (view.status === "failed" && view.furthest === 0);
+  const runLocked =
+    workerUnavailable ||
+    effectiveNeedsPred ||
+    (editingPrediction && !gate.exploring && currentPrediction === null) ||
+    (editingPrediction && !gate.exploring && currentPrediction !== null);
 
-  // Track genuinely completed runs (only when view matches active config & has reached a terminal state)
-  const runEnded = isTerminalStatus(view.status) && view.run > 0;
   const activeRunMatchesConfig =
     view.config !== null &&
     view.config.surface === config.surface &&
@@ -208,42 +417,108 @@ export function GradientDescentLessonLab({
     view.config.lr === config.lr &&
     view.config.steps === config.steps;
 
-  const isCurrentRunCompleted = runEnded && activeRunMatchesConfig && !needsPred;
+  // Once the learner has observed >= 1 computed step (or completed this run), lock the original prediction (A3)
+  const hasObservedForActiveConfig =
+    (activeRunMatchesConfig && view.furthest > 0) ||
+    (activeCompletedRun !== null && activeCompletedRun.configKey === activeCfgKey);
 
+  // Capture completed run honestly whenever the worker reaches a genuine computed terminal state
   useEffect(() => {
-    if (!isCurrentRunCompleted || !view.summary) return;
+    if (!activeRunMatchesConfig || !isComputedTerminal(view) || !view.summary) return;
+    if (effectiveNeedsPred) return;
     const summary = view.summary;
     const finalLoss = typeof summary.loss === "number" ? summary.loss : null;
     const finalX = typeof summary.x === "number" ? summary.x : null;
     const finalY = typeof summary.y === "number" ? summary.y : null;
-    const behRaw = typeof summary.behaviour === "string" ? (summary.behaviour as Behaviour) : null;
-    const behLabel = behRaw ? (copy.behaviours[behRaw] ?? behRaw) : "—";
+    const behRaw: Behaviour =
+      typeof summary.behaviour === "string" ? (summary.behaviour as Behaviour) : "undecided";
+    const nearRaw: "minimum" | "saddle" | "none" =
+      summary.near === "minimum" ? "minimum" : summary.near === "saddle" ? "saddle" : "none";
+    const behLabel = copy.behaviours[behRaw] ?? behRaw;
     const runKey = `${hypKey}|steps=${config.steps}`;
     const label = `${copy.surfaces[config.surface].name} · η = ${toLocaleDigits(String(config.lr), locale)}`;
+    const endMap: Record<string, ExperimentRecord["result"]["end"]> = {
+      completed: "completed",
+      stopped: "stopped",
+      limited: "limited",
+      failed: "failed",
+    };
 
+    const origPred = currentPrediction;
+    const rtPred = runtimePredForHyp ?? (origPred ? toRuntimePrediction(origPred) : null);
+    const runMode = modeOf(gate, hypKey);
+
+    const record: CompletedRunRecord = {
+      key: runKey,
+      configKey: activeCfgKey,
+      label,
+      config,
+      seed,
+      end: endMap[view.status] ?? "completed",
+      finalStep: view.furthest,
+      finalLoss,
+      finalX,
+      finalY,
+      behaviour: behRaw,
+      behaviourLabel: behLabel,
+      near: nearRaw,
+      hiddenWarning: summary.hidden === "part-does-not-shrink",
+      summary,
+      originalPrediction: origPred,
+      runtimePrediction: rtPred,
+      mode: runMode,
+    };
+
+    setActiveCompletedRun(record);
     setCompletedRuns((prev) => {
-      const nextItem: CompletedRunRecord = {
-        key: runKey,
-        label,
-        config,
-        finalStep: view.furthest,
-        finalLoss,
-        finalX,
-        finalY,
-        behaviour: behLabel,
-      };
       const idx = prev.findIndex((r) => r.key === runKey);
       if (idx >= 0) {
-        const copyList = [...prev];
-        copyList[idx] = nextItem;
-        return copyList;
+        const nextList = [...prev];
+        nextList[idx] = record;
+        return nextList;
       }
-      return [...prev, nextItem];
+      return [...prev, record];
     });
-  }, [isCurrentRunCompleted, view.summary, view.furthest, hypKey, config, copy, locale]);
+  }, [
+    activeRunMatchesConfig,
+    view,
+    effectiveNeedsPred,
+    hypKey,
+    activeCfgKey,
+    config,
+    seed,
+    copy,
+    locale,
+    currentPrediction,
+    runtimePredForHyp,
+    gate,
+  ]);
 
-  // Extract live computed loss & 2D (x, y) series directly from Web Worker Float64Array trace rows
+  // Clear activeCompletedRun only when activeCfgKey no longer matches it (NEVER on seek-back — B2)
+  const completedForCurrent =
+    activeCompletedRun && activeCompletedRun.configKey === activeCfgKey ? activeCompletedRun : null;
+
+  const hasAnyCompletedPredictedRun = useMemo(
+    () => completedRuns.some((r) => r.mode === "prediction"),
+    [completedRuns],
+  );
+
+  // Extract live computed loss & 2D (x, y) series only when view matches active config (fixes V1 single-frame flicker)
   const { lossSeries, pathPoints, currentStepState } = useMemo(() => {
+    if (!activeRunMatchesConfig) {
+      return {
+        lossSeries: [] as DataPoint[],
+        pathPoints: [] as PathPoint[],
+        currentStepState: {
+          x: null as number | null,
+          y: null as number | null,
+          loss: null as number | null,
+          gx: null as number | null,
+          gy: null as number | null,
+          update: null as number | null,
+        },
+      };
+    }
     const cols = view.columns;
     const stride = cols.length;
     const xIdx = cols.indexOf("x");
@@ -288,7 +563,7 @@ export function GradientDescentLessonLab({
         update: readCol(updIdx),
       },
     };
-  }, [view.columns, view.rows, view.step]);
+  }, [activeRunMatchesConfig, view.columns, view.rows, view.step]);
 
   const surfaceMeta = copy.surfaces[config.surface];
 
@@ -307,23 +582,45 @@ export function GradientDescentLessonLab({
       next.steps === config.steps;
     if (sameConfig) return;
     setConfig(next);
+    setActiveCompletedRun(null);
     setImportedReadOnly(null);
     if (nextHyp !== hypKey) {
-      setEditingPrediction(!predictionsByHyp[nextHyp]);
+      setEditingPrediction(!uiPredictionsByHyp[nextHyp]);
     }
+  };
+
+  const handleResetRun = () => {
+    setActiveCompletedRun(null);
+    if (workerUnavailable) {
+      session?.init(gradientDescent, config, seed);
+    } else {
+      session?.reset();
+    }
+  };
+
+  const handleStartNewAttempt = () => {
+    // A3: Changing prediction after observation always resets to step 0 first (no retroactive rewrite)
+    setActiveCompletedRun(null);
+    session?.reset();
+    setUiPredictionsByHyp((prev) => {
+      const next = { ...prev };
+      delete next[hypKey];
+      return next;
+    });
+    setEditingPrediction(true);
   };
 
   const choices: readonly PredictionChoice[] =
     locale === "bn"
       ? [
-          { id: "shrinks", label: "দোলন ছাড়াই ধাপগুলো ক্রমাগত ছোট হবে" },
+          { id: "shrinks", label: "শেষের দিকে দোলন ছাড়াই ধাপগুলো ছোট হতে থাকবে" },
           { id: "oscillates-shrinks", label: "একপাশ থেকে অন্যপাশে দুলবে এবং ধাপগুলো ছোট হতে থাকবে" },
           { id: "cycles", label: "সমান বিস্তারে দুই পাশে দুলতে থাকবে (চক্র)" },
           { id: "grows", label: "ধাপগুলো আরও বড় হয়ে দ্রুত বেড়ে যাবে" },
           { id: "stationary", label: "শুরুর বিন্দুতেই স্থির থাকবে" },
         ]
       : [
-          { id: "shrinks", label: "Steps shrink monotonically without oscillating" },
+          { id: "shrinks", label: "Steps shrink without oscillating by the end of the run" },
           { id: "oscillates-shrinks", label: "Oscillates across the valley while steps shrink" },
           { id: "cycles", label: "Cycles back and forth with constant amplitude" },
           { id: "grows", label: "Steps grow larger and diverge" },
@@ -370,161 +667,344 @@ export function GradientDescentLessonLab({
   const textualPredictionNote =
     currentPrediction && currentPrediction.mode !== "draw" ? currentPrediction.summary : undefined;
 
-  // Export valid tf-experiment/1 JSON record (uses runtime writeRecord — validated round-trip)
+  // Export valid tf-experiment/1 JSON record preserving immutable original prediction & runtime mode (A3, B2, A9)
   const handleExportRecord = () => {
-    if (!view.summary || !isCurrentRunCompleted) return;
-    const endMap: Record<string, ExperimentRecord["result"]["end"]> = {
-      completed: "completed",
-      stopped: "stopped",
-      limited: "limited",
-      failed: "failed",
-      interrupted: "stopped",
-    };
+    if (!completedForCurrent) return;
     const record: ExperimentRecord = {
       schema: RECORD_SCHEMA,
       lab: gradientDescent.id,
       kernelVersion: gradientDescent.version,
-      seed,
-      config,
-      dataset: { kind: "none", id: config.surface },
-      prediction: currentPrediction
-        ? {
-            kind: "choice",
-            value: currentPrediction.unknown
-              ? "unsure"
-              : currentPrediction.mode === "choose" && currentPrediction.choiceId
-                ? currentPrediction.choiceId.toLowerCase().replace(/[^a-z0-9-]/g, "-")
-                : currentPrediction.mode === "draw"
-                  ? "drawn-curve"
-                  : "typed-note",
-            confidence: Math.min(5, Math.max(1, Math.round(currentPrediction.confidence))),
-          }
-        : null,
-      mode: freeExploration ? "exploration" : "prediction",
+      seed: completedForCurrent.seed,
+      config: completedForCurrent.config,
+      dataset: { kind: "none", id: completedForCurrent.config.surface },
+      prediction: completedForCurrent.runtimePrediction,
+      mode: completedForCurrent.mode,
       result: {
         label: "computed",
-        end: endMap[view.status] ?? "completed",
-        steps: view.furthest,
-        summary: view.summary,
+        end: completedForCurrent.end,
+        steps: completedForCurrent.finalStep,
+        summary: completedForCurrent.summary,
       },
       environment: { userAgentFamily: detectEngine() },
     };
     const json = writeRecord(record);
+    setLastExportedJson(json);
     const blob = new Blob([json], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `pl04-${config.surface}-lr-${config.lr}-steps-${view.furthest}.tf-experiment.json`;
+    a.download = `tensorfoundry-${gradientDescent.id.toLowerCase()}-${completedForCurrent.config.surface}-eta${completedForCurrent.config.lr}.json`;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
   };
 
-  const applyImportedSource = (source: string) => {
+  const applyImportedSource = (raw: string) => {
     setImportError(null);
     setImportedNotice(null);
     setImportedReadOnly(null);
-    if (source.length > MAX_RECORD_BYTES) {
-      setImportError(
-        locale === "bn"
-          ? "ফাইলটি ১ মেগাবাইট সীমার চেয়ে বড় হওয়ায় প্রত্যাখ্যান করা হয়েছে।"
-          : "Record rejected: file exceeds the 1 MB import limit.",
-      );
-      return;
-    }
+    if (!raw.trim()) return;
     try {
-      const parsed = readRecord(source, [gradientDescent]);
+      const parsed = readRecord(raw, [gradientDescent]);
       if (parsed.kernel === null) {
         setImportedReadOnly(parsed);
         setImportedNotice(copy.labels.importedReadOnlyNote);
         return;
       }
-      const nextCfg = gradientDescent.parseConfig(parsed.record.config);
-      setConfig(nextCfg);
-      setSeed(parsed.record.seed);
-      // Security & pedagogy (P02-F02): never reveal imported result.summary before learner predicts & runs!
-      const nextHyp = hypothesis({
-        surface: nextCfg.surface,
-        x0: nextCfg.x0,
-        y0: nextCfg.y0,
-        lr: nextCfg.lr,
+      const nextCfg = parsed.record.config as unknown as GradientDescentConfig;
+      const nextSeed = parsed.record.seed;
+      const nextCfgKey = configIdentity(nextCfg, nextSeed);
+      const sum = parsed.record.result.summary;
+      setImportedClaim({
+        configKey: nextCfgKey,
+        steps: parsed.record.result.steps,
+        end: parsed.record.result.end,
+        loss: typeof sum.loss === "number" ? sum.loss : null,
+        x: typeof sum.x === "number" ? sum.x : null,
+        y: typeof sum.y === "number" ? sum.y : null,
+        behaviour: typeof sum.behaviour === "string" ? sum.behaviour : null,
       });
-      setEditingPrediction(!predictionsByHyp[nextHyp]);
+      setConfig(nextCfg);
+      setSeed(nextSeed);
+      setActiveCompletedRun(null);
+      setEditingPrediction(true);
       setImportedNotice(copy.labels.importedHiddenNote);
-    } catch (e) {
-      if (e instanceof RecordError) {
-        setImportError(e.message);
-      } else {
-        setImportError(
-          locale === "bn" ? "অবৈধ tf-experiment/1 রেকর্ড।" : "Invalid tf-experiment/1 record.",
-        );
-      }
+    } catch (err) {
+      const rawMsg =
+        err instanceof RecordError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Invalid record";
+      setImportError(localizeRuntimeError(rawMsg, locale));
     }
   };
 
-  const activeLine = view.step === 0 ? 2 : view.status === "failed" ? 6 : 4;
-  const runStatus = mapSessionStatus(view);
-  const busy = isBusy(view.status);
+  // B6: Event-driven per-surface active code line mapped from PL-04 KernelEvents & linked terms
+  const activeLine = useMemo(() => {
+    const lines = surfaceMeta.codeLines;
+    if (linked.activeTermId === "grad") return lines.grad;
+    if (linked.activeTermId === "theta" || linked.activeTermId === "eta") return lines.update;
+    if (linked.activeTermId === "loss") return lines.loss;
+    if (!activeRunMatchesConfig || view.step === 0) return lines.init;
+    if (view.status === "failed") return lines.loss;
+    const gradEvt = view.events.find((e) => e.line === "gradient");
+    if (gradEvt && gradEvt.values.gx === 0 && gradEvt.values.gy === 0) return lines.grad;
+    const updateEvt = view.events.find((e) => e.line === "update");
+    if (updateEvt) return lines.update;
+    const lossEvt = view.events.find((e) => e.line === "loss");
+    if (lossEvt) return lines.loss;
+    return lines.update;
+  }, [
+    linked.activeTermId,
+    activeRunMatchesConfig,
+    view.step,
+    view.status,
+    view.events,
+    surfaceMeta.codeLines,
+  ]);
 
-  const workerStatusMessage = view.error
-    ? view.error.message
-    : view.status === "completed"
-      ? locale === "bn"
-        ? `সম্পন্ন হয়েছে (${toLocaleDigits(String(view.furthest), locale)} ধাপ, ${toLocaleDigits(view.timing.computeMs.toFixed(1), locale)} ms)`
-        : `Completed (${view.furthest} steps in ${view.timing.computeMs.toFixed(1)} ms)`
-      : view.status === "stopped"
-        ? locale === "bn"
-          ? `ধাপ ${toLocaleDigits(String(view.furthest), locale)}-এ বাতিল করা হয়েছে`
-          : `Cancelled at step ${view.furthest}`
-        : undefined;
+  const runStatus = mapSessionStatus(view);
+  const busy =
+    view.status === "running" ||
+    view.status === "initializing" ||
+    view.status === "seeking" ||
+    view.status === "pausing" ||
+    view.status === "cancelling";
+
+  const workerStatusMessage =
+    view.status === "interrupted"
+      ? copy.labels.workerInterruptedMsg
+      : view.status === "failed" && view.furthest === 0
+        ? copy.labels.workerLoadFailedMsg
+        : view.status === "failed" && view.error
+          ? localizeRuntimeError(view.error.message, locale)
+          : view.status === "limited"
+            ? locale === "bn"
+              ? "রানটাইম সীমা পূর্ণ হওয়ায় গণনা থেমেছে।"
+              : "Stopped at the runtime safety limit."
+            : undefined;
+
+  // Explain stage state & deterministic comparison feedback (A4)
+  const explainKey = completedForCurrent ? completedForCurrent.key : "";
+  const explainChallenge = useMemo(
+    () =>
+      completedForCurrent
+        ? buildExplainChallenge(completedForCurrent.config, completedForCurrent.behaviour, locale)
+        : null,
+    [completedForCurrent, locale],
+  );
+  const selectedExplainId = explainKey ? (explainChoiceByKey[explainKey] ?? "") : "";
+  const isExplainChecked = explainKey ? Boolean(explainCheckedByKey[explainKey]) : false;
+  const selectedExplainObj =
+    explainChallenge?.choices.find((c) => c.id === selectedExplainId) ?? null;
+
+  const predictionComparison = useMemo(() => {
+    if (!completedForCurrent) return null;
+    const orig = completedForCurrent.originalPrediction;
+    if (!orig) {
+      return {
+        kind: "info" as const,
+        text:
+          locale === "bn"
+            ? "এই রানটি মুক্ত অনুসন্ধান মোডে অনুমান ছাড়াই চালানো হয়েছে।"
+            : "This run was executed in Exploration mode without a pre-run prediction.",
+      };
+    }
+    if (orig.unknown) {
+      return {
+        kind: "info" as const,
+        text:
+          locale === "bn"
+            ? "চালানোর আগে আপনি ‘এখনো নিশ্চিত নই’ নির্বাচন করেছেন—এটি সৎ বৈজ্ঞানিক চর্চা। এখন নিচের হিসাবকৃত প্রমাণ দেখে মূল কারণটি শনাক্ত করুন।"
+            : "You selected “I don't know yet” before running—good scientific honesty. Use the computed trajectory above to identify the underlying mechanism below.",
+      };
+    }
+    if (orig.mode === "choose") {
+      const agreed = orig.choiceId === completedForCurrent.behaviour;
+      return {
+        kind: agreed ? ("success" as const) : ("warning" as const),
+        text: agreed
+          ? locale === "bn"
+            ? `আপনার মূল অনুমান হিসাবকৃত প্রমাণের সাথে মিলেছে: ${completedForCurrent.behaviourLabel}।`
+            : `Your original prediction matched the computed outcome: ${completedForCurrent.behaviourLabel}.`
+          : locale === "bn"
+            ? `আপনার মূল অনুমান (“${orig.summary}”) হিসাবকৃত ফলাফল (“${completedForCurrent.behaviourLabel}”) থেকে ভিন্ন। নিচের ধাপগুলোতে এর গাণিতিক কারণ যাচাই করুন।`
+            : `Your original prediction (“${orig.summary}”) differs from the computed evidence (“${completedForCurrent.behaviourLabel}”). Use the mechanism question below to diagnose why.`,
+      };
+    }
+    if (orig.mode === "draw" && orig.drawnSeries && orig.drawnSeries.length > 0) {
+      const lossMap = new Map<number, number>();
+      for (const pt of lossSeries) {
+        if (typeof pt.y === "number" && Number.isFinite(pt.y)) lossMap.set(pt.x, pt.y);
+      }
+      let worst: { step: number; delta: number; pred: number; comp: number } | null = null;
+      for (const p of orig.drawnSeries) {
+        if (typeof p.y !== "number" || !Number.isFinite(p.y)) continue;
+        const c = lossMap.get(p.x);
+        if (c === undefined) continue;
+        const delta = Math.abs(p.y - c);
+        if (!worst || delta > worst.delta) {
+          worst = { step: p.x, delta, pred: p.y, comp: c };
+        }
+      }
+      return {
+        kind: "info" as const,
+        text: worst
+          ? locale === "bn"
+            ? `আঁকা অনুমান ও হিসাবকৃত ক্ষতির মধ্যে সর্বোচ্চ পার্থক্য ছিল ধাপ ${toLocaleDigits(String(worst.step), "bn")}-এ: Δ = ${formatNumber(worst.delta, { digits: 4, locale: "bn" })} (অনুমান ${formatNumber(worst.pred, { digits: 2, locale: "bn" })} বনাম হিসাবকৃত ${formatNumber(worst.comp, { digits: 4, locale: "bn" })})।`
+            : `Largest gap between your drawn curve and computed loss was at step ${worst.step}: Δ = ${formatNumber(worst.delta, { digits: 4, locale })} (drawn ${formatNumber(worst.pred, { digits: 2, locale })} vs. computed ${formatNumber(worst.comp, { digits: 4, locale })}).`
+          : locale === "bn"
+            ? "আঁকা অনুমানের সাথে হিসাবকৃত ক্ষতির বক্ররেখা পাশাপাশি দেখানো হয়েছে।"
+            : "Your drawn prediction is plotted beside the computed loss curve for comparison.",
+      };
+    }
+    // Typed prediction: never invent semantic grading (A4)
+    return {
+      kind: "info" as const,
+      text:
+        locale === "bn"
+          ? `আপনার লিখিত অনুমান (“${orig.summary}”) অক্ষত রাখা হয়েছে (মুক্ত-লেখা স্বয়ংক্রিয়ভাবে নম্বর পায় না)। হিসাবকৃত ফলাফলের সাথে এটি মিলিয়ে নিচের কারণটি বেছে নিন।`
+          : `Your written prediction (“${orig.summary}”) is preserved verbatim (free text is not auto-graded). Compare your reasoning with the computed evidence and select the mechanism below.`,
+    };
+  }, [completedForCurrent, lossSeries, locale]);
+
+  // Run-scoped solution eligibility (A2, B2, B3):
+  // Requires a genuinely completed run of >= 2 steps (or stationary/overflow stop), NEVER unlocked by 1-step config or worker failure
+  const canRevealSolution =
+    completedForCurrent !== null &&
+    (completedForCurrent.finalStep >= 2 ||
+      completedForCurrent.behaviour === "stationary" ||
+      completedForCurrent.end === "failed");
+
+  const scopedSolutionText = completedForCurrent
+    ? buildScopedSolution(
+        completedForCurrent.config,
+        completedForCurrent.finalStep,
+        completedForCurrent.finalX,
+        completedForCurrent.finalY,
+        completedForCurrent.finalLoss,
+        completedForCurrent.behaviour,
+        locale,
+      )
+    : "";
+
+  // Determine current active stage for the 5-stage stepper (Predict -> Run -> Observe -> Explain -> Transfer)
+  const activeStageIndex =
+    !currentPrediction && !gate.exploring
+      ? 0
+      : !completedForCurrent
+        ? 1
+        : !isExplainChecked
+          ? 3
+          : 4;
+
+  // Live ARIA announcement when a run completes (C5)
+  const liveRunAnnouncement = completedForCurrent
+    ? locale === "bn"
+      ? `রান সম্পন্ন হয়েছে: ${toLocaleDigits(String(completedForCurrent.finalStep), "bn")} ধাপ, শেষ ক্ষতি ${formatNumber(completedForCurrent.finalLoss, { digits: 4, locale: "bn" })}, আচরণ: ${completedForCurrent.behaviourLabel}।`
+      : `Run completed: ${completedForCurrent.finalStep} steps, final loss ${formatNumber(completedForCurrent.finalLoss, { digits: 4, locale })}, observed behaviour: ${completedForCurrent.behaviourLabel}.`
+    : "";
 
   const visual = (
-    <div className="tf-lesson-visuals">
-      <ChartFrame
-        title={`${copy.labels.lossChartTitle} · ${surfaceMeta.name}`}
-        provenance="computed"
-        provenanceNote={copy.labels.computedNote}
-        locale={locale}
-        xLabel={copy.labels.stepUnit}
-        yLabel={copy.labels.lossUnit}
-        xDomain={[0, config.steps]}
-        resultSeries={lossSeries.length > 0 ? lossSeries : [{ x: 0, y: null }]}
-        predictionSeries={drawnPredictionSeries}
-        {...(textualPredictionNote ? { predictionTextNote: textualPredictionNote } : {})}
-        activeIndex={view.step}
-        activeTermId={linked.activeTermId}
-        onTermSelect={linked.onHover}
-        greyscale={greyscale}
-        summary={
-          locale === "bn"
-            ? `গণনাকৃত ডেটা (${surfaceMeta.name}, η = ${toLocaleDigits(String(config.lr), locale)}): ধাপ ${toLocaleDigits(String(view.step), locale)}-এ ক্ষতি ${formatNumber(currentStepState.loss, { digits: 6, locale })}।`
-            : `Computed data (${surfaceMeta.name}, η = ${config.lr}): at step ${view.step}, loss is ${formatNumber(currentStepState.loss, { digits: 6, locale })}.`
-        }
-        extraActions={
-          <button
-            type="button"
-            className={`tf-btn tf-btn--compact ${greyscale ? "tf-btn--selected" : ""}`}
-            aria-pressed={greyscale}
-            onClick={() => setGreyscale((g) => !g)}
+    <div className="tf-live-visual-stack" data-landscape-tab={landscapeChartTab}>
+      <nav
+        className="tf-stage-strip"
+        aria-label={locale === "bn" ? "বৈজ্ঞানিক শিখন ধাপ" : "Scientific learning cycle"}
+      >
+        {copy.labels.stageLabels.map((lbl, idx) => (
+          <span
+            key={lbl}
+            className="tf-stage-pill"
+            data-stage-state={
+              idx < activeStageIndex ? "done" : idx === activeStageIndex ? "current" : "upcoming"
+            }
+            aria-current={idx === activeStageIndex ? "step" : undefined}
           >
-            {locale === "bn" ? "সাদা-কালো" : "Greyscale"}
-          </button>
-        }
-      />
+            {lbl}
+          </span>
+        ))}
+        {gate.exploring ? (
+          <span className="tf-badge tf-badge--illustrative">{copy.labels.explorationBadge}</span>
+        ) : null}
+      </nav>
 
-      <TrajectoryPathChart
-        title={`${copy.labels.pathChartTitle} · ${surfaceMeta.name}`}
-        locale={locale}
-        provenanceLabel={copy.labels.computedBadge}
-        provenanceNote={copy.labels.computedNote}
-        points={pathPoints}
-        activeStep={view.step}
-        stationaryPoints={surfaceMeta.stationaryPoints}
-        summary={
-          locale === "bn"
-            ? `গণনাকৃত দ্বিমাত্রিক গতিপথ: ধাপ ${toLocaleDigits(String(view.step), locale)}-এ অবস্থান (${formatNumber(currentStepState.x, { digits: 4, locale })}, ${formatNumber(currentStepState.y, { digits: 4, locale })})।`
-            : `Computed 2D path: at step ${view.step}, position is (${formatNumber(currentStepState.x, { digits: 4, locale })}, ${formatNumber(currentStepState.y, { digits: 4, locale })}).`
-        }
-      />
+      <div
+        className="tf-landscape-chart-tabs"
+        role="tablist"
+        aria-label={locale === "bn" ? "চার্ট পরিবর্তন" : "Switch chart view"}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={landscapeChartTab === "loss"}
+          className={`tf-btn tf-btn--compact ${landscapeChartTab === "loss" ? "tf-btn--selected" : ""}`}
+          onClick={() => setLandscapeChartTab("loss")}
+        >
+          {copy.labels.chartTabLoss}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={landscapeChartTab === "path"}
+          className={`tf-btn tf-btn--compact ${landscapeChartTab === "path" ? "tf-btn--selected" : ""}`}
+          onClick={() => setLandscapeChartTab("path")}
+        >
+          {copy.labels.chartTabPath}
+        </button>
+      </div>
+
+      <div className="tf-chart-slot tf-chart-slot--loss">
+        <ChartFrame
+          title={`${copy.labels.lossChartTitle} · ${surfaceMeta.name}`}
+          locale={locale}
+          provenance="computed"
+          provenanceNote={copy.labels.computedNote}
+          xLabel={copy.labels.stepUnit}
+          yLabel={copy.labels.lossUnit}
+          xDomain={[0, config.steps]}
+          resultSeries={lossSeries.length > 0 ? lossSeries : [{ x: 0, y: null }]}
+          predictionSeries={drawnPredictionSeries}
+          {...(textualPredictionNote ? { predictionTextNote: textualPredictionNote } : {})}
+          activeIndex={Math.min(
+            activeRunMatchesConfig ? view.step : 0,
+            Math.max(0, lossSeries.length - 1),
+          )}
+          activeTermId={linked.activeTermId}
+          summary={
+            locale === "bn"
+              ? `হিসাবকৃত ডেটা (${surfaceMeta.name}, η = ${toLocaleDigits(String(config.lr), locale)}): ধাপ ${toLocaleDigits(String(activeRunMatchesConfig ? view.step : 0), locale)}-এ ক্ষতি ${formatNumber(currentStepState.loss, { digits: 6, locale })}।`
+              : `Computed data (${surfaceMeta.name}, η = ${config.lr}): at step ${activeRunMatchesConfig ? view.step : 0}, loss is ${formatNumber(currentStepState.loss, { digits: 6, locale })}.`
+          }
+        />
+      </div>
+
+      <div className="tf-chart-slot tf-chart-slot--path">
+        <TrajectoryPathChart
+          title={`${copy.labels.pathChartTitle} · ${surfaceMeta.name}`}
+          surface={config.surface}
+          locale={locale}
+          provenanceLabel={copy.labels.computedBadge}
+          provenanceNote={copy.labels.computedNote}
+          points={pathPoints}
+          activeStep={activeRunMatchesConfig ? view.step : 0}
+          activeGrad={
+            currentStepState.gx !== null && currentStepState.gy !== null
+              ? { gx: currentStepState.gx, gy: currentStepState.gy }
+              : null
+          }
+          stationaryPoints={surfaceMeta.stationaryPoints}
+          summary={
+            locale === "bn"
+              ? `হিসাবকৃত দ্বিমাত্রিক গতিপথ: ধাপ ${toLocaleDigits(String(activeRunMatchesConfig ? view.step : 0), locale)}-এ অবস্থান (${formatNumber(currentStepState.x, { digits: 4, locale })}, ${formatNumber(currentStepState.y, { digits: 4, locale })})।`
+              : `Computed 2D path: at step ${activeRunMatchesConfig ? view.step : 0}, position is (${formatNumber(currentStepState.x, { digits: 4, locale })}, ${formatNumber(currentStepState.y, { digits: 4, locale })}).`
+          }
+        />
+      </div>
+      <div className="tf-sr-only" aria-live="polite" role="status">
+        {liveRunAnnouncement}
+      </div>
     </div>
   );
 
@@ -532,7 +1012,7 @@ export function GradientDescentLessonLab({
     <div className="tf-live-run-stack">
       <RunBar
         locale={locale}
-        step={view.step}
+        step={activeRunMatchesConfig ? view.step : 0}
         totalSteps={config.steps}
         seed={seed}
         status={runStatus}
@@ -543,15 +1023,17 @@ export function GradientDescentLessonLab({
         }
         locked={runLocked}
         lockedReason={
-          locale === "bn"
-            ? "নতুন সেটিংস চালানোর আগে আপনার অনুমান সংরক্ষণ করুন।"
-            : "Save your prediction for this configuration before running."
+          workerUnavailable
+            ? copy.labels.workerInterruptedMsg
+            : locale === "bn"
+              ? "নতুন সেটিংস চালানোর আগে আপনার অনুমান সংরক্ষণ করুন।"
+              : "Save your prediction for this configuration before running."
         }
         {...(workerStatusMessage ? { statusSummary: workerStatusMessage } : {})}
         onRun={() => {
           if (!session || runLocked) return;
           if (view.status === "completed" && view.step === view.furthest) {
-            session.reset();
+            handleResetRun();
             return;
           }
           session.run();
@@ -562,50 +1044,16 @@ export function GradientDescentLessonLab({
           session.step(1);
         }}
         onBack={() => {
-          if (!session || view.step <= 0) return;
+          if (!session || !activeRunMatchesConfig || view.step <= 0) return;
           session.seek(view.step - 1);
         }}
-        onReset={() => {
-          session?.reset();
-        }}
+        onReset={handleResetRun}
         onSeedChange={(nextSeed) => {
           const clamped = Math.max(0, Math.min(4_294_967_295, Math.trunc(nextSeed)));
           setSeed(clamped);
+          setActiveCompletedRun(null);
         }}
       />
-      <div className="tf-seek-bar">
-        <label className="tf-seek-bar__label" htmlFor={seekId}>
-          <span>{copy.labels.seekLabel}</span>
-          <span className="tf-num">
-            {toLocaleDigits(String(view.step), locale)} /{" "}
-            {toLocaleDigits(String(view.furthest), locale)}
-          </span>
-        </label>
-        <input
-          id={seekId}
-          type="range"
-          className="tf-slider"
-          min={0}
-          max={Math.max(0, view.furthest)}
-          step={1}
-          value={Math.min(view.step, view.furthest)}
-          disabled={view.furthest === 0 || !can(view.status, "seek")}
-          aria-label={copy.labels.seekLabel}
-          onChange={(e) => {
-            const target = Number(e.target.value);
-            if (Number.isInteger(target)) session?.seek(target);
-          }}
-        />
-        {busy && can(view.status, "cancel") ? (
-          <button
-            type="button"
-            className="tf-btn tf-btn--compact"
-            onClick={() => session?.cancel()}
-          >
-            {copy.labels.cancelBtn}
-          </button>
-        ) : null}
-      </div>
     </div>
   );
 
@@ -625,29 +1073,31 @@ export function GradientDescentLessonLab({
         drawMaxY={drawMaxY}
         drawSteps={drawSteps}
         submitted={currentPrediction}
+        lockedAfterObservation={hasObservedForActiveConfig}
+        lockedAfterObservationNote={copy.labels.lockedAfterObsNote}
+        onStartNewAttempt={handleStartNewAttempt}
+        newAttemptLabel={copy.labels.newAttemptBtn}
         onEditingChange={setEditingPrediction}
         onSubmit={(sub) => {
-          setPredictionsByHyp((prev) => {
-            const next = { ...prev, [hypKey]: sub };
-            const keys = Object.keys(next);
-            const saved = loadLessonState();
-            const mergedKeys = Array.from(new Set([...saved.predictedHypotheses, ...keys]));
-            setStoredPredCount(mergedKeys.length);
-            saveLessonState({ predictedHypotheses: mergedKeys });
-            return next;
-          });
+          // A3: Record immutable original prediction in the runtime gate (never overwritten once saved)
+          setGate((prev) => predict(prev, hypKey, toRuntimePrediction(sub)));
+          setUiPredictionsByHyp((prev) => ({ ...prev, [hypKey]: sub }));
           setEditingPrediction(false);
         }}
       />
-      {freeExploreUnlocked ? (
+      {gate.cycleDone ? (
         <label className="tf-radio-item tf-free-explore">
           <input
             type="checkbox"
-            checked={freeExploration}
+            checked={gate.exploring}
             onChange={(e) => {
               const checked = e.target.checked;
-              setFreeExploration(checked);
-              saveLessonState({ freeExploration: checked });
+              setGate((prev) => explore(prev, checked));
+              const saved = loadLessonState();
+              saveLessonState({
+                predictedHypotheses: Array.from(new Set([...saved.predictedHypotheses, hypKey])),
+                freeExploration: checked,
+              });
             }}
           />
           <span>
@@ -658,25 +1108,213 @@ export function GradientDescentLessonLab({
     </div>
   );
 
-  const behaviourVal =
-    isCurrentRunCompleted && typeof view.summary?.behaviour === "string"
-      ? (copy.behaviours[view.summary.behaviour as Behaviour] ?? view.summary.behaviour)
-      : copy.labels.pendingOutcome;
+  const behaviourVal = completedForCurrent
+    ? completedForCurrent.behaviourLabel
+    : copy.labels.pendingOutcome;
 
-  const nearVal =
-    isCurrentRunCompleted && view.summary
-      ? view.summary.near === "minimum"
-        ? copy.nearLabels.minimum
-        : view.summary.near === "saddle"
-          ? copy.nearLabels.saddle
-          : copy.nearLabels.none
-      : copy.labels.pendingOutcome;
+  const nearVal = completedForCurrent
+    ? copy.nearLabels[completedForCurrent.near]
+    : copy.labels.pendingOutcome;
 
-  const showHiddenWarning =
-    isCurrentRunCompleted && view.summary?.hidden === "part-does-not-shrink";
+  const showHiddenWarning = Boolean(completedForCurrent?.hiddenWarning);
+  const isSeekingHistoricalStep =
+    completedForCurrent !== null &&
+    activeRunMatchesConfig &&
+    view.step < completedForCurrent.finalStep;
 
   const controls = (
     <>
+      <div className="tf-seek-bar">
+        <label className="tf-seek-bar__label" htmlFor={seekId}>
+          <span>{copy.labels.seekLabel}</span>
+          <span className="tf-num">
+            {toLocaleDigits(String(activeRunMatchesConfig ? view.step : 0), locale)} /{" "}
+            {toLocaleDigits(String(activeRunMatchesConfig ? view.furthest : 0), locale)}
+          </span>
+        </label>
+        <input
+          id={seekId}
+          type="range"
+          className="tf-slider"
+          min={0}
+          max={Math.max(0, activeRunMatchesConfig ? view.furthest : 0)}
+          step={1}
+          value={Math.min(
+            activeRunMatchesConfig ? view.step : 0,
+            activeRunMatchesConfig ? view.furthest : 0,
+          )}
+          disabled={!activeRunMatchesConfig || view.furthest === 0 || !can(view.status, "seek")}
+          aria-label={copy.labels.seekLabel}
+          onChange={(e) => {
+            const target = Number(e.target.value);
+            if (Number.isInteger(target)) session?.seek(target);
+          }}
+        />
+        {busy && can(view.status, "cancel") ? (
+          <button
+            type="button"
+            className="tf-btn tf-btn--compact"
+            onClick={() => session?.cancel()}
+          >
+            {copy.labels.cancelBtn}
+          </button>
+        ) : null}
+      </div>
+
+      {workerUnavailable ? (
+        <div className="tf-panel-pad">
+          <Notice
+            kind="error"
+            title={copy.labels.workerStoppedTitle}
+            message={
+              view.status === "interrupted"
+                ? copy.labels.workerInterruptedMsg
+                : copy.labels.workerLoadFailedMsg
+            }
+            actionLabel={copy.labels.retryWorkerBtn}
+            onAction={handleResetRun}
+          />
+          <Notice
+            kind="info"
+            title={copy.labels.precomputedFallbackTitle}
+            message={copy.labels.precomputedFallbackNote}
+          />
+        </div>
+      ) : view.error ? (
+        <div className="tf-panel-pad">
+          <Notice
+            kind="error"
+            title={copy.labels.workerStoppedTitle}
+            message={localizeRuntimeError(view.error.message, locale)}
+          />
+        </div>
+      ) : null}
+
+      {completedForCurrent && explainChallenge ? (
+        <section className="tf-explain-panel" aria-labelledby="l05-explain-heading">
+          <div className="tf-explain-panel__head">
+            <h3 className="tf-subheading" id="l05-explain-heading">
+              {copy.labels.explainHeading}
+            </h3>
+            <span className="tf-badge tf-badge--computed">{copy.labels.computedBadge}</span>
+          </div>
+
+          <div className="tf-explain-compare">
+            <div className="tf-explain-compare__row">
+              <strong>{copy.labels.explainOriginalPredLabel}:</strong>{" "}
+              <span>
+                {completedForCurrent.originalPrediction
+                  ? completedForCurrent.originalPrediction.summary
+                  : copy.labels.modeExplorationLabel}
+              </span>
+            </div>
+            <div className="tf-explain-compare__row">
+              <strong>{copy.labels.explainObservedLabel}:</strong>{" "}
+              <span>
+                {completedForCurrent.behaviourLabel} ({copy.labels.lossUnit}:{" "}
+                <span className="tf-num">
+                  {formatNumber(completedForCurrent.finalLoss, { digits: 4, locale })}
+                </span>
+                )
+              </span>
+            </div>
+          </div>
+
+          {predictionComparison ? (
+            <Notice
+              kind={predictionComparison.kind}
+              title={copy.labels.explainCompareTitle}
+              message={predictionComparison.text}
+            />
+          ) : null}
+
+          <div className="tf-explain-challenge">
+            <fieldset className="tf-fieldset-reset">
+              <legend className="tf-transfer-card__prompt">{explainChallenge.prompt}</legend>
+              <div className="tf-radio-list">
+                {explainChallenge.choices.map((ch) => (
+                  <label
+                    key={ch.id}
+                    className="tf-radio-item"
+                    data-selected={selectedExplainId === ch.id ? "true" : "false"}
+                  >
+                    <input
+                      type="radio"
+                      name={`explain-${completedForCurrent.key}`}
+                      value={ch.id}
+                      checked={selectedExplainId === ch.id}
+                      onChange={() => {
+                        setExplainChoiceByKey((prev) => ({
+                          ...prev,
+                          [completedForCurrent.key]: ch.id,
+                        }));
+                        setExplainCheckedByKey((prev) => ({
+                          ...prev,
+                          [completedForCurrent.key]: false,
+                        }));
+                      }}
+                    />
+                    <span>{ch.label}</span>
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="tf-btn tf-btn--compact"
+                disabled={!selectedExplainId}
+                onClick={() => {
+                  setExplainCheckedByKey((prev) => ({
+                    ...prev,
+                    [completedForCurrent.key]: true,
+                  }));
+                  // B3: Unlock Free Exploration only after completing a full predicted cycle (Predict -> Run -> Explain)
+                  if (completedForCurrent.mode === "prediction") {
+                    setGate((prev) => finishRun(prev, hypKey));
+                    const saved = loadLessonState();
+                    saveLessonState({
+                      predictedHypotheses: Array.from(
+                        new Set([...saved.predictedHypotheses, hypKey]),
+                      ),
+                    });
+                  }
+                }}
+              >
+                {copy.labels.explainCheckBtn}
+              </button>
+              {isExplainChecked && selectedExplainObj ? (
+                <Notice
+                  kind={selectedExplainObj.matches ? "success" : "warning"}
+                  title={
+                    selectedExplainObj.matches
+                      ? copy.labels.transferCorrect
+                      : copy.labels.transferIncorrect
+                  }
+                  message={selectedExplainObj.feedback}
+                />
+              ) : null}
+            </fieldset>
+          </div>
+
+          <label className="tf-draw-point-field" htmlFor={reflectionId}>
+            <span>{copy.labels.explainReflectionLabel}</span>
+            <textarea
+              id={reflectionId}
+              className="tf-input"
+              rows={2}
+              placeholder={copy.labels.explainReflectionPlaceholder}
+              value={reflectionByKey[completedForCurrent.key] ?? ""}
+              onChange={(e) =>
+                setReflectionByKey((prev) => ({
+                  ...prev,
+                  [completedForCurrent.key]: e.target.value,
+                }))
+              }
+            />
+            <span className="tf-muted">{copy.labels.explainReflectionNote}</span>
+          </label>
+        </section>
+      ) : null}
+
       <div className="tf-preset-row">
         <fieldset className="tf-segmented tf-fieldset-reset">
           <legend className="tf-param__label">{copy.labels.surfaceLegend}</legend>
@@ -766,24 +1404,28 @@ export function GradientDescentLessonLab({
         />
       </div>
 
-      {view.error ? (
-        <Notice
-          kind="error"
-          title={locale === "bn" ? "গণনা থেমেছে" : "Computation stopped"}
-          message={view.error.message}
-        />
+      {isSeekingHistoricalStep && completedForCurrent ? (
+        <div className="tf-panel-pad">
+          <Notice
+            kind="info"
+            title={locale === "bn" ? "ঐতিহাসিক ধাপ পরিদর্শন" : "Inspecting historical step"}
+            message={copy.labels.inspectedStepNote(view.step, completedForCurrent.finalStep)}
+          />
+        </div>
       ) : null}
 
       {showHiddenWarning ? (
-        <Notice
-          kind="warning"
-          title={locale === "bn" ? "লুকানো অস্থিতিশীল দিক" : "Hidden non-shrinking direction"}
-          message={copy.hiddenWarning}
-        />
+        <div className="tf-panel-pad">
+          <Notice
+            kind="warning"
+            title={copy.labels.hiddenWarningTitle}
+            message={copy.hiddenWarning}
+          />
+        </div>
       ) : null}
 
       <StateInspector
-        title={`${copy.labels.inspectorPrefix} ${toLocaleDigits(String(view.step), locale)} (${copy.labels.computedBadge})`}
+        title={`${copy.labels.inspectorPrefix} ${toLocaleDigits(String(activeRunMatchesConfig ? view.step : 0), locale)} (${copy.labels.computedBadge})`}
         locale={locale}
         entries={[
           { key: "x", label: "x", value: currentStepState.x },
@@ -797,10 +1439,20 @@ export function GradientDescentLessonLab({
           {
             key: "trace",
             label: copy.labels.workerStatsLabel,
-            value: `${toLocaleDigits(String(view.trace.snapshots), locale)} snapshots · ${toLocaleDigits(String(view.trace.bytes), locale)} B`,
+            value: `${toLocaleDigits(String(view.trace.snapshots), locale)} ${copy.labels.snapshotsUnit} · ${toLocaleDigits(String(view.trace.bytes), locale)} B`,
           },
         ]}
       />
+
+      {completedForCurrent && importedClaim && importedClaim.configKey === activeCfgKey ? (
+        <div className="tf-panel-pad">
+          <Notice
+            kind="info"
+            title={copy.labels.importedClaimHeading}
+            message={`${copy.labels.importedClaimNote} (${copy.labels.lossUnit}: ${formatNumber(importedClaim.loss, { digits: 4, locale })}, x: ${formatNumber(importedClaim.x, { digits: 4, locale })}, y: ${formatNumber(importedClaim.y, { digits: 4, locale })}, ${copy.labels.stepsLabel}: ${toLocaleDigits(String(importedClaim.steps), locale)})`}
+          />
+        </div>
+      ) : null}
 
       <section className="tf-record-panel" aria-label={copy.labels.recordSectionTitle}>
         <div className="tf-record-panel__head">
@@ -808,7 +1460,7 @@ export function GradientDescentLessonLab({
           <button
             type="button"
             className="tf-btn tf-btn--compact"
-            disabled={!isCurrentRunCompleted}
+            disabled={!completedForCurrent}
             onClick={handleExportRecord}
           >
             {copy.labels.exportJsonBtn}
@@ -826,7 +1478,7 @@ export function GradientDescentLessonLab({
                 const file = e.target.files?.[0];
                 if (!file) return;
                 if (file.size > MAX_RECORD_BYTES) {
-                  setImportError("file: exceeds 1 MB limit");
+                  setImportError(localizeRuntimeError("file: exceeds 1 MB limit", locale));
                   return;
                 }
                 void file.text().then((txt) => {
@@ -855,19 +1507,16 @@ export function GradientDescentLessonLab({
             {copy.labels.importApplyBtn}
           </button>
         </div>
+        {lastExportedJson ? (
+          <output className="tf-sr-only" data-testid="last-exported-record">
+            {lastExportedJson}
+          </output>
+        ) : null}
         {importError ? (
-          <Notice
-            kind="error"
-            title={locale === "bn" ? "আমদানি প্রত্যাখ্যাত" : "Import rejected"}
-            message={importError}
-          />
+          <Notice kind="error" title={copy.labels.importRejectedTitle} message={importError} />
         ) : null}
         {importedNotice ? (
-          <Notice
-            kind="info"
-            title={locale === "bn" ? "রেকর্ড লোড হয়েছে" : "Record loaded"}
-            message={importedNotice}
-          />
+          <Notice kind="info" title={copy.labels.importLoadedTitle} message={importedNotice} />
         ) : null}
         {importedReadOnly ? (
           <p className="tf-muted">
@@ -897,60 +1546,78 @@ export function GradientDescentLessonLab({
           { id: "loss", symbol: "f(x, y)", meaning: locale === "bn" ? "ক্ষতি" : "loss" },
         ]}
       >
-        <mrow>
-          <LinkedMathTerm
-            termId="theta"
-            activeTermId={linked.activeTermId}
-            onTermHover={linked.onHover}
-            onTermPin={linked.onTogglePin}
-          >
-            <msub>
-              <mi>p</mi>
+        <mtable>
+          <mtr>
+            <mtd>
+              <LinkedMathTerm
+                termId="loss"
+                activeTermId={linked.activeTermId}
+                onTermHover={linked.onHover}
+                onTermPin={linked.onTogglePin}
+              >
+                {renderSurfaceMathMl(config.surface)}
+              </LinkedMathTerm>
+            </mtd>
+          </mtr>
+          <mtr>
+            <mtd>
               <mrow>
-                <mi>t</mi>
-                <mo>+</mo>
-                <mn>1</mn>
+                <LinkedMathTerm
+                  termId="theta"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
+                  <msub>
+                    <mi>p</mi>
+                    <mrow>
+                      <mi>t</mi>
+                      <mo>+</mo>
+                      <mn>1</mn>
+                    </mrow>
+                  </msub>
+                </LinkedMathTerm>
+                <mo>=</mo>
+                <LinkedMathTerm
+                  termId="theta"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
+                  <msub>
+                    <mi>p</mi>
+                    <mi>t</mi>
+                  </msub>
+                </LinkedMathTerm>
+                <mo>−</mo>
+                <LinkedMathTerm
+                  termId="eta"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
+                  <mi>η</mi>
+                </LinkedMathTerm>
+                <mo>⋅</mo>
+                <LinkedMathTerm
+                  termId="grad"
+                  activeTermId={linked.activeTermId}
+                  onTermHover={linked.onHover}
+                  onTermPin={linked.onTogglePin}
+                >
+                  <mo>∇</mo>
+                  <mi>f</mi>
+                  <mo>(</mo>
+                  <msub>
+                    <mi>p</mi>
+                    <mi>t</mi>
+                  </msub>
+                  <mo>)</mo>
+                </LinkedMathTerm>
               </mrow>
-            </msub>
-          </LinkedMathTerm>
-          <mo>=</mo>
-          <LinkedMathTerm
-            termId="theta"
-            activeTermId={linked.activeTermId}
-            onTermHover={linked.onHover}
-            onTermPin={linked.onTogglePin}
-          >
-            <msub>
-              <mi>p</mi>
-              <mi>t</mi>
-            </msub>
-          </LinkedMathTerm>
-          <mo>−</mo>
-          <LinkedMathTerm
-            termId="eta"
-            activeTermId={linked.activeTermId}
-            onTermHover={linked.onHover}
-            onTermPin={linked.onTogglePin}
-          >
-            <mi>η</mi>
-          </LinkedMathTerm>
-          <mo>⋅</mo>
-          <LinkedMathTerm
-            termId="grad"
-            activeTermId={linked.activeTermId}
-            onTermHover={linked.onHover}
-            onTermPin={linked.onTogglePin}
-          >
-            <mo>∇</mo>
-            <mi>f</mi>
-            <mo>(</mo>
-            <msub>
-              <mi>p</mi>
-              <mi>t</mi>
-            </msub>
-            <mo>)</mo>
-          </LinkedMathTerm>
-        </mrow>
+            </mtd>
+          </mtr>
+        </mtable>
       </MathFormula>
 
       <CodeView
@@ -963,18 +1630,17 @@ export function GradientDescentLessonLab({
         pinnedTermId={linked.pinnedTermId}
         onTermHover={linked.onHover}
         onTermPin={linked.onTogglePin}
-        onTermClear={linked.onClear}
         locale={locale}
       />
 
       <HintLadder
-        key={hypKey}
+        key={`${hypKey}|${config.steps}`}
         locale={locale}
         title={copy.labels.hintTitle}
-        allowSolution={isCurrentRunCompleted}
+        allowSolution={canRevealSolution}
         solutionLockedReason={copy.labels.hintLockedReason}
         hints={surfaceMeta.hints}
-        fullSolution={surfaceMeta.fullExplanation}
+        fullSolution={scopedSolutionText}
       />
 
       {completedRuns.length >= 2 ? (
@@ -1007,6 +1673,30 @@ export function GradientDescentLessonLab({
                   runB: toLocaleDigits(String(runB.finalStep), locale),
                 },
                 {
+                  id: "mode",
+                  label: copy.labels.compareModeRow,
+                  runA:
+                    runA.mode === "prediction"
+                      ? copy.labels.modePredictionLabel
+                      : copy.labels.modeExplorationLabel,
+                  runB:
+                    runB.mode === "prediction"
+                      ? copy.labels.modePredictionLabel
+                      : copy.labels.modeExplorationLabel,
+                },
+                {
+                  id: "prediction",
+                  label: copy.labels.comparePredictionRow,
+                  runA: runA.originalPrediction?.summary ?? "—",
+                  runB: runB.originalPrediction?.summary ?? "—",
+                },
+                {
+                  id: "behaviour",
+                  label: copy.labels.compareBehaviourRow,
+                  runA: runA.behaviourLabel,
+                  runB: runB.behaviourLabel,
+                },
+                {
                   id: "loss",
                   label: copy.labels.lossUnit,
                   runA: formatNumber(runA.finalLoss, { digits: 6, locale }),
@@ -1022,7 +1712,7 @@ export function GradientDescentLessonLab({
             />
           );
         })()
-      ) : isCurrentRunCompleted ? (
+      ) : completedForCurrent ? (
         <p className="tf-disabled-reason tf-compare-hint">{copy.labels.compareWaitNote}</p>
       ) : null}
 
@@ -1030,79 +1720,100 @@ export function GradientDescentLessonLab({
         <h3 className="tf-subheading" id="l05-transfer-heading">
           {copy.transferHeading}
         </h3>
-        <p className="tf-muted">{copy.transferIntro}</p>
-        {copy.transferQuestions.map((q) => {
-          const picked = transferAnswers[q.id] ?? "";
-          const checked = Boolean(transferChecked[q.id]);
-          const isCorrect = picked === q.correctId;
-          return (
-            <fieldset key={q.id} className="tf-transfer-card tf-fieldset-reset">
-              <legend className="tf-transfer-card__prompt">{q.prompt}</legend>
-              {q.contextTable ? (
-                <div className="tf-table-scroll">
-                  <table className="tf-data-table">
-                    <thead>
-                      <tr>
-                        {q.contextTable.headers.map((h) => (
-                          <th key={h} scope="col">
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {q.contextTable.rows.map((row) => (
-                        <tr key={row.join("|")}>
-                          {row.map((cell) => (
-                            <td key={cell} className="tf-num">
-                              {cell}
-                            </td>
-                          ))}
-                        </tr>
+        {!hasAnyCompletedPredictedRun ? (
+          <p className="tf-disabled-reason">{copy.transferLockedNote}</p>
+        ) : (
+          <>
+            <p className="tf-muted">{copy.transferIntro}</p>
+            {copy.transferQuestions.map((q) => {
+              const picked = transferAnswers[q.id] ?? "";
+              const checked = Boolean(transferChecked[q.id]);
+              const isCorrect = picked === q.correctId;
+              return (
+                <div key={q.id} className="tf-transfer-card">
+                  <fieldset className="tf-fieldset-reset">
+                    <legend className="tf-transfer-card__prompt">{q.prompt}</legend>
+                    {q.contextTable ? (
+                      <div className="tf-transfer-table-wrap">
+                        <div className="tf-transfer-table-meta">
+                          <span
+                            className="tf-badge tf-badge--precomputed"
+                            data-provenance={q.contextTable.provenance}
+                          >
+                            {q.contextTable.provenanceLabel}
+                          </span>
+                          <span className="tf-muted">{q.contextTable.provenanceSource}</span>
+                        </div>
+                        <div className="tf-table-scroll">
+                          <table className="tf-data-table">
+                            <thead>
+                              <tr>
+                                {q.contextTable.headers.map((h) => (
+                                  <th key={h} scope="col">
+                                    {h}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {q.contextTable.rows.map((row) => (
+                                <tr key={row.join("|")}>
+                                  {row.map((cell) => (
+                                    <td key={cell} className="tf-num">
+                                      {cell}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="tf-radio-list">
+                      {q.options.map((opt) => (
+                        <label
+                          key={opt.id}
+                          className="tf-radio-item"
+                          data-selected={picked === opt.id ? "true" : "false"}
+                        >
+                          <input
+                            type="radio"
+                            name={`transfer-${q.id}`}
+                            value={opt.id}
+                            checked={picked === opt.id}
+                            onChange={() => {
+                              setTransferAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
+                              setTransferChecked((prev) => ({ ...prev, [q.id]: false }));
+                            }}
+                          />
+                          <span>{opt.label}</span>
+                        </label>
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+                    <button
+                      type="button"
+                      className="tf-btn tf-btn--compact"
+                      disabled={!picked}
+                      onClick={() => setTransferChecked((prev) => ({ ...prev, [q.id]: true }))}
+                    >
+                      {copy.labels.transferCheckBtn}
+                    </button>
+                    {checked ? (
+                      <Notice
+                        kind={isCorrect ? "success" : "warning"}
+                        title={
+                          isCorrect ? copy.labels.transferCorrect : copy.labels.transferIncorrect
+                        }
+                        message={q.explanation}
+                      />
+                    ) : null}
+                  </fieldset>
                 </div>
-              ) : null}
-              <div className="tf-radio-list">
-                {q.options.map((opt) => (
-                  <label
-                    key={opt.id}
-                    className="tf-radio-item"
-                    data-selected={picked === opt.id ? "true" : "false"}
-                  >
-                    <input
-                      type="radio"
-                      name={`transfer-${q.id}`}
-                      value={opt.id}
-                      checked={picked === opt.id}
-                      onChange={() => {
-                        setTransferAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
-                        setTransferChecked((prev) => ({ ...prev, [q.id]: false }));
-                      }}
-                    />
-                    <span>{opt.label}</span>
-                  </label>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="tf-btn tf-btn--compact"
-                disabled={!picked}
-                onClick={() => setTransferChecked((prev) => ({ ...prev, [q.id]: true }))}
-              >
-                {copy.labels.transferCheckBtn}
-              </button>
-              {checked ? (
-                <Notice
-                  kind={isCorrect ? "success" : "warning"}
-                  title={isCorrect ? copy.labels.transferCorrect : copy.labels.transferIncorrect}
-                  message={q.explanation}
-                />
-              ) : null}
-            </fieldset>
-          );
-        })}
+              );
+            })}
+          </>
+        )}
       </section>
     </>
   );
@@ -1117,12 +1828,13 @@ export function GradientDescentLessonLab({
       statusHref={copy.statusHref}
       switchLanguageHref={copy.switchHref}
       conceptSteps={conceptSteps}
-      preGrid={children}
+      preGrid={preGrid}
       visual={visual}
       prediction={predictionSlot}
       runBar={runBar}
       controls={controls}
       guidance={guidance}
+      variant="lesson"
     />
   );
 }

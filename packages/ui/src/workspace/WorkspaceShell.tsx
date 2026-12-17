@@ -25,6 +25,8 @@ export interface WorkspaceShellProps {
   readonly prediction: ReactNode;
   readonly controls: ReactNode;
   readonly guidance: ReactNode;
+  /** Optional layout variant ("lesson" removes mobile nested chart scroll and stabilizes tablet header wrapping). */
+  readonly variant?: "specimen" | "lesson";
 }
 
 const STORAGE_KEY = "tf-ui-prefs/1";
@@ -140,6 +142,7 @@ export function WorkspaceShell({
   prediction,
   controls,
   guidance,
+  variant = "specimen",
 }: WorkspaceShellProps) {
   const t = STRINGS[locale];
   const [theme, setTheme] = useTheme();
@@ -219,7 +222,9 @@ export function WorkspaceShell({
   );
 
   return (
-    <div className="tf-workspace tf-workspace--lab">
+    <div
+      className={`tf-workspace tf-workspace--lab ${variant === "lesson" ? "tf-workspace--lesson" : ""}`}
+    >
       <a className="tf-skip-link" href="#workspace-main">
         {t.skipToMain}
       </a>

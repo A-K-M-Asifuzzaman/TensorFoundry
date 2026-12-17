@@ -39,6 +39,12 @@ export interface PredictionGateProps {
   readonly onSubmit: (submission: PredictionSubmission) => void;
   readonly onEdit?: () => void;
   readonly onEditingChange?: (editing: boolean) => void;
+  /** When true (after observing computed steps), hides Edit to preserve original prediction integrity (A3). */
+  readonly lockedAfterObservation?: boolean;
+  readonly lockedAfterObservationNote?: string;
+  /** Optional action to reset the run to step 0 and begin a new prediction attempt. */
+  readonly onStartNewAttempt?: () => void;
+  readonly newAttemptLabel?: string;
 }
 
 const DEFAULT_DRAW_POINTS: readonly (number | null)[] = [null, null, null, null, null];
@@ -99,6 +105,10 @@ export function PredictionGate({
   onSubmit,
   onEdit,
   onEditingChange,
+  lockedAfterObservation = false,
+  lockedAfterObservationNote,
+  onStartNewAttempt,
+  newAttemptLabel,
 }: PredictionGateProps) {
   const t = STRINGS[locale];
   const baseId = useId();
@@ -371,19 +381,35 @@ export function PredictionGate({
               ({t.predictionConfidence.split("(")[0]?.trim()}:{" "}
               {toLocaleDigits(String(submitted.confidence), locale)}/{toLocaleDigits("5", locale)})
             </span>
+            {lockedAfterObservation && lockedAfterObservationNote ? (
+              <p className="tf-muted tf-gate__lock-note">{lockedAfterObservationNote}</p>
+            ) : null}
           </div>
-          <button
-            ref={editBtnRef}
-            type="button"
-            className="tf-btn"
-            onClick={() => {
-              hydrateFromSubmission(submitted);
-              setEditing(true);
-              onEdit?.();
-            }}
-          >
-            {t.predictionEdit}
-          </button>
+          {lockedAfterObservation ? (
+            onStartNewAttempt && newAttemptLabel ? (
+              <button
+                ref={editBtnRef}
+                type="button"
+                className="tf-btn tf-btn--compact"
+                onClick={onStartNewAttempt}
+              >
+                {newAttemptLabel}
+              </button>
+            ) : null
+          ) : (
+            <button
+              ref={editBtnRef}
+              type="button"
+              className="tf-btn"
+              onClick={() => {
+                hydrateFromSubmission(submitted);
+                setEditing(true);
+                onEdit?.();
+              }}
+            >
+              {t.predictionEdit}
+            </button>
+          )}
         </div>
       ) : (
         <>

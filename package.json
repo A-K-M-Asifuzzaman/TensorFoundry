@@ -12,7 +12,7 @@
     "check": "pnpm check:ts && pnpm check:py && pnpm check:docs",
     "check:ts": "biome ci . && tsc && pnpm -r typecheck && node scripts/check_boundaries.ts",
     "check:py": "uv run --locked ruff format --check . && uv run --locked ruff check . && uv run --locked mypy",
-    "check:docs": "uv run --locked python scripts/validate_planning.py && uv run --locked python scripts/test_validate_planning.py && uv run --locked python scripts/test_reference.py",
+    "check:docs": "uv run --locked python scripts/validate_planning.py && uv run --locked python scripts/test_validate_planning.py && uv run --locked python scripts/test_reference.py && uv run --locked python scripts/verify_lesson_examples.py",
     "check:deps": "pnpm audit --audit-level high && uv audit --locked --preview-features audit-command",
     "check:secrets": "uv run --locked python scripts/secret_scan.py",
     "format": "biome check --write . && uv run --locked ruff format . && uv run --locked ruff check --fix .",

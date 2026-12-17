@@ -2,33 +2,34 @@
 import { GradientDescentLessonLab } from "../../../components/GradientDescentLessonLab.tsx";
 import { LESSON_COPY } from "../../../content/gradient-descent-lesson.ts";
 import EnglishLessonLayout from "../../../layouts/EnglishLessonLayout.astro";
-import { SITE_NAME } from "../../../../site";
+import { SITE_NAME } from "../../../../site.ts";
 
 const copy = LESSON_COPY.en;
 ---
 
 <EnglishLessonLayout title={copy.pageTitle} description={copy.metaDescription}>
   <GradientDescentLessonLab client:load locale="en" siteName={SITE_NAME}>
-    <article class="tf-lesson-reading" aria-label="Lesson conceptual framing">
+    <section slot="preGrid" class="tf-lesson-reading" aria-label="Lesson introduction">
       <div class="tf-lesson-reading__meta">
         <div class="tf-lesson-callout">
           <h2 class="tf-lesson-callout__title">{copy.objectiveTitle}</h2>
-          <p>{copy.objectiveBody}</p>
+          <p class="tf-lesson-callout__body">{copy.objectiveBody}</p>
         </div>
         <div class="tf-lesson-callout tf-lesson-callout--misconception">
           <h2 class="tf-lesson-callout__title">{copy.misconceptionTitle}</h2>
-          <p>{copy.misconceptionBody}</p>
+          <p class="tf-lesson-callout__body">{copy.misconceptionBody}</p>
         </div>
       </div>
 
-      {copy.readingParagraphs.map((para) => <p class="tf-prose">{para}</p>)}
+      <p class="tf-lesson-summary">{copy.readingSummary}</p>
 
-      <details class="tf-lesson-details">
-        <summary>{copy.advancedSummary}</summary>
-        <div class="tf-lesson-details__body">
-          {copy.advancedParagraphs.map((para) => <p class="tf-prose">{para}</p>)}
+      <details class="tf-lesson-advanced">
+        <summary class="tf-lesson-advanced__summary">{copy.backgroundSummary}</summary>
+        <div class="tf-lesson-advanced__body">
+          {copy.readingParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
+          {copy.advancedParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
         </div>
       </details>
-    </article>
+    </section>
   </GradientDescentLessonLab>
 </EnglishLessonLayout>
