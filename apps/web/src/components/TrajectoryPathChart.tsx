@@ -1,335 +1,223 @@
-import { createStreams, gradientDescent, type Surface } from "@tensorfoundry/kernels";
+import type { Surface } from "@tensorfoundry/kernels";
+import { formatNumber, type Locale, toLocaleDigits } from "@tensorfoundry/ui";
 import {
-  computeAxisTicks,
-  finiteExtent,
-  formatNumber,
-  formatTick,
-  type Locale,
-  toLocaleDigits,
-} from "@tensorfoundry/ui";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  computeContours,
+  computeDescentArrow,
+  computeSurfaceBounds,
+  mapDataToSvg,
+  mapSvgToData,
+  type Point2D,
+  SURFACE_MARKERS,
+} from "../lib/contour-geometry.ts";
 
-export interface PathPoint {
-  readonly step: number;
-  readonly x: number;
-  readonly y: number;
-}
-
-export interface StationaryMarker {
-  readonly x: number;
-  readonly y: number;
-  readonly kind: "minimum" | "saddle";
-  readonly label: string;
-}
+export type PathPoint = Point2D;
 
 export interface TrajectoryPathChartProps {
-  readonly title: string;
   readonly surface: Surface;
-  readonly locale: Locale;
-  readonly provenanceLabel: string;
-  readonly provenanceNote: string;
+  readonly surfaceTitle: string;
   readonly points: readonly PathPoint[];
   readonly activeStep: number;
   readonly activeGrad?: { readonly gx: number; readonly gy: number } | null;
-  readonly stationaryPoints: readonly StationaryMarker[];
-  readonly summary: string;
+  readonly locale: Locale;
+  readonly provenanceLabel: string;
+  readonly provenanceTooltip: string;
+  /** Optional direct-manipulation callback: clicking or dragging on the surface moves (x₀, y₀) (Workstream G). */
+  readonly onPickStart?: (x0: number, y0: number) => void;
+  readonly interactiveDisabled?: boolean;
 }
 
+const DEFAULT_W = 540;
+const DEFAULT_H = 240;
 const PAD_L = 52;
 const PAD_R = 20;
 const PAD_T = 18;
 const PAD_B = 42;
-const DEFAULT_W = 420;
-const DEFAULT_H = 264;
-const CONTOUR_GRID = 22;
 
-interface Segment {
-  readonly id: string;
-  readonly x1: number;
-  readonly y1: number;
-  readonly x2: number;
-  readonly y2: number;
+function formatCompactTick(val: number, locale: Locale): string {
+  const clean = Math.abs(val) < 1e-12 ? 0 : val;
+  const rounded = Number(clean.toFixed(2));
+  const raw = Object.is(rounded, -0) ? "0" : String(rounded).replace("-", "−");
+  return toLocaleDigits(raw, locale);
 }
 
 /**
- * Computes iso-loss level-set contour segments for the active surface directly from the accepted
- * `@tensorfoundry/kernels` `gradientDescent.init` (zero formula duplication) using marching squares.
- */
-function buildSurfaceContours(
-  surface: Surface,
-  xMin: number,
-  xMax: number,
-  yMin: number,
-  yMax: number,
-): readonly Segment[] {
-  if (
-    !Number.isFinite(xMin) ||
-    !Number.isFinite(xMax) ||
-    !Number.isFinite(yMin) ||
-    !Number.isFinite(yMax) ||
-    xMax <= xMin ||
-    yMax <= yMin
-  ) {
-    return [];
-  }
-  const n = CONTOUR_GRID;
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (let i = 0; i <= n; i++) {
-    xs.push(xMin + ((xMax - xMin) * i) / n);
-    ys.push(yMin + ((yMax - yMin) * i) / n);
-  }
-
-  // Clamp evaluation points to PL-04's accepted start domain [-10, 10]
-  const clampCoord = (v: number) => Math.max(-10, Math.min(10, v));
-  const values: number[][] = [];
-  const finiteVals: number[] = [];
-  const streams = createStreams(0);
-
-  for (let j = 0; j <= n; j++) {
-    const row: number[] = [];
-    const yv = ys[j] as number;
-    for (let i = 0; i <= n; i++) {
-      const xv = xs[i] as number;
-      if (xv < -10 || xv > 10 || yv < -10 || yv > 10) {
-        row.push(Number.NaN);
-        continue;
-      }
-      const st = gradientDescent.init(
-        { surface, x0: clampCoord(xv), y0: clampCoord(yv), lr: 0.01, steps: 1 },
-        streams,
-      );
-      const loss = st.loss;
-      row.push(loss);
-      if (Number.isFinite(loss)) finiteVals.push(loss);
-    }
-    values.push(row);
-  }
-
-  if (finiteVals.length < 16) return [];
-  finiteVals.sort((a, b) => a - b);
-  const quantiles = [0.06, 0.14, 0.25, 0.38, 0.54, 0.72, 0.88];
-  const levels = Array.from(
-    new Set(
-      quantiles.map((q) => {
-        const idx = Math.min(finiteVals.length - 1, Math.floor(q * (finiteVals.length - 1)));
-        return finiteVals[idx] as number;
-      }),
-    ),
-  );
-
-  const segments: Segment[] = [];
-  const interp = (a: number, b: number, va: number, vb: number, lvl: number) => {
-    const denom = vb - va;
-    if (Math.abs(denom) < 1e-12) return (a + b) / 2;
-    const t = Math.max(0, Math.min(1, (lvl - va) / denom));
-    return a + t * (b - a);
-  };
-
-  for (const lvl of levels) {
-    for (let j = 0; j < n; j++) {
-      const y0 = ys[j] as number;
-      const y1 = ys[j + 1] as number;
-      const r0 = values[j] as number[];
-      const r1 = values[j + 1] as number[];
-      for (let i = 0; i < n; i++) {
-        const v00 = r0[i] as number;
-        const v10 = r0[i + 1] as number;
-        const v11 = r1[i + 1] as number;
-        const v01 = r1[i] as number;
-        if (
-          !Number.isFinite(v00) ||
-          !Number.isFinite(v10) ||
-          !Number.isFinite(v11) ||
-          !Number.isFinite(v01)
-        ) {
-          continue;
-        }
-        const x0 = xs[i] as number;
-        const x1 = xs[i + 1] as number;
-        const crossings: Array<[number, number]> = [];
-        if (v00 < lvl !== v10 < lvl) crossings.push([interp(x0, x1, v00, v10, lvl), y0]);
-        if (v10 < lvl !== v11 < lvl) crossings.push([x1, interp(y0, y1, v10, v11, lvl)]);
-        if (v11 < lvl !== v01 < lvl) crossings.push([interp(x1, x0, v11, v01, lvl), y1]);
-        if (v01 < lvl !== v00 < lvl) crossings.push([x0, interp(y1, y0, v01, v00, lvl)]);
-
-        if (crossings.length === 2) {
-          const a = crossings[0] as [number, number];
-          const b = crossings[1] as [number, number];
-          segments.push({ id: `${lvl}-${i}-${j}-0`, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
-        } else if (crossings.length === 4) {
-          const a = crossings[0] as [number, number];
-          const b = crossings[1] as [number, number];
-          const c = crossings[2] as [number, number];
-          const d = crossings[3] as [number, number];
-          segments.push({ id: `${lvl}-${i}-${j}-0`, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
-          segments.push({ id: `${lvl}-${i}-${j}-1`, x1: c[0], y1: c[1], x2: d[0], y2: d[1] });
-        }
-      }
-    }
-  }
-  return segments;
-}
-
-/**
- * 2D (x, y) trajectory plot synchronized with the live PL-04 LabSession state.
- * Includes kernel-derived surface contours, descent direction vector (-grad), named stationary
- * markers, WCAG AA dark/light axis titles (A8), pixel-true ResizeObserver SVG sizing, zero inline
- * styles (CSP-safe), and an accessible coordinate table that always includes the active & final step (C1).
+ * Interactive 2D (x, y) surface trajectory plot synchronized with the live PL-04 LabSession state.
+ * - Full-surface symmetric context bounds with 10–12% edge padding (R1, M3).
+ * - High-resolution 56x56 marching-squares level-set contours with nice inline labels & honest spacing indicator (R1).
+ * - Exact screen-space Jacobian −∇f arrow shortened along its own ray without independent axis clamping (M3).
+ * - Direct pointer click/drag to set starting position (x₀, y₀) on the contour canvas (Workstream G).
+ * - Accessible table alternative always retaining step 0, activeStep, and final step (C1).
  */
 export function TrajectoryPathChart({
-  title,
   surface,
-  locale,
-  provenanceLabel,
-  provenanceNote,
+  surfaceTitle,
   points,
   activeStep,
   activeGrad = null,
-  stationaryPoints,
-  summary,
+  locale,
+  provenanceLabel,
+  provenanceTooltip,
+  onPickStart,
+  interactiveDisabled = false,
 }: TrajectoryPathChartProps) {
   const titleId = useId();
-  const plotRef = useRef<HTMLDivElement>(null);
+  const descId = useId();
+  const plotWrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<"chart" | "table">("chart");
   const [svgWidth, setSvgWidth] = useState<number>(DEFAULT_W);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    const el = plotRef.current;
-    if (!el) return;
+    if (view !== "chart") return;
+    const el = plotWrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
     const measure = () => {
-      const w = Math.floor(el.getBoundingClientRect().width);
-      if (w > 0) {
-        const clamped = Math.max(260, Math.min(720, w));
-        setSvgWidth((prev) => (prev === clamped ? prev : clamped));
-      }
+      const w = Math.max(260, Math.round(el.getBoundingClientRect().width));
+      setSvgWidth((prev) => (Math.abs(prev - w) <= 1 ? prev : w));
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const obs = new ResizeObserver(measure);
-    obs.observe(el);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
     window.addEventListener("resize", measure);
     return () => {
-      obs.disconnect();
+      ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, []);
+  }, [view]);
 
-  const finitePts = points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-  const xs = [...finitePts.map((p) => p.x), ...stationaryPoints.map((m) => m.x)];
-  const ys = [...finitePts.map((p) => p.y), ...stationaryPoints.map((m) => m.y)];
-  const xExt = finiteExtent(xs) ?? [-1, 1];
-  const yExt = finiteExtent(ys) ?? [-1, 1];
-  const xScale = computeAxisTicks(xExt[0], xExt[1], svgWidth < 360 ? 4 : 5) ?? {
-    min: -1,
-    max: 1,
-    step: 1,
-    ticks: [-1, 0, 1],
-  };
-  const yScale = computeAxisTicks(yExt[0], yExt[1], 5) ?? {
-    min: -1,
-    max: 1,
-    step: 1,
-    ticks: [-1, 0, 1],
-  };
-
-  const innerW = Math.max(60, svgWidth - PAD_L - PAD_R);
-  const innerH = Math.max(60, DEFAULT_H - PAD_T - PAD_B);
-  const safeRatio = (v: number, lo: number, hi: number): number => {
-    const halfSpan = hi / 2 - lo / 2;
-    if (!Number.isFinite(halfSpan) || halfSpan === 0) return 0.5;
-    const r = (v / 2 - lo / 2) / halfSpan;
-    return Number.isFinite(r) ? Math.max(-0.05, Math.min(1.05, r)) : 0.5;
-  };
-  const mapX = (x: number) => PAD_L + safeRatio(x, xScale.min, xScale.max) * innerW;
-  const mapY = (y: number) => PAD_T + (1 - safeRatio(y, yScale.min, yScale.max)) * innerH;
-
-  const contourSegments = useMemo(
-    () => buildSurfaceContours(surface, xScale.min, xScale.max, yScale.min, yScale.max),
-    [surface, xScale.min, xScale.max, yScale.min, yScale.max],
+  const finitePts = useMemo(
+    () => points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)),
+    [points],
   );
 
-  const pathD =
-    finitePts.length > 1
-      ? finitePts
-          .map(
-            (p, idx) => `${idx === 0 ? "M" : "L"}${mapX(p.x).toFixed(2)},${mapY(p.y).toFixed(2)}`,
-          )
-          .join(" ")
-      : "";
+  const bounds = useMemo(() => computeSurfaceBounds(surface, finitePts), [surface, finitePts]);
+  const markers = SURFACE_MARKERS[surface];
+  const innerW = Math.max(60, svgWidth - PAD_L - PAD_R);
+  const innerH = Math.max(60, DEFAULT_H - PAD_T - PAD_B);
+
+  const mapX = (x: number) => mapDataToSvg(x, 0, bounds, innerW, innerH, PAD_L, PAD_T).sx;
+  const mapY = (y: number) => mapDataToSvg(0, y, bounds, innerW, innerH, PAD_L, PAD_T).sy;
+
+  const contourField = useMemo(
+    () => computeContours(surface, bounds, innerW, innerH, PAD_L, PAD_T, 56),
+    [surface, bounds, innerW, innerH],
+  );
+
+  const pathD = useMemo(
+    () =>
+      finitePts.length > 1
+        ? finitePts
+            .map((p, idx) => {
+              const pt = mapDataToSvg(p.x, p.y, bounds, innerW, innerH, PAD_L, PAD_T);
+              return `${idx === 0 ? "M" : "L"}${pt.sx.toFixed(2)},${pt.sy.toFixed(2)}`;
+            })
+            .join(" ")
+        : "",
+    [finitePts, bounds, innerW, innerH],
+  );
 
   const startPt = finitePts[0];
   const activePt =
     finitePts.find((p) => p.step === activeStep) ?? finitePts[finitePts.length - 1] ?? null;
 
-  // Compute descent direction arrow (-grad) scaled cleanly to 24 px length in screen space
-  let arrow: { x1: number; y1: number; x2: number; y2: number; head: string } | null = null;
-  if (
-    activePt &&
-    activeGrad &&
-    Number.isFinite(activeGrad.gx) &&
-    Number.isFinite(activeGrad.gy) &&
-    (activeGrad.gx !== 0 || activeGrad.gy !== 0)
-  ) {
-    const x1 = mapX(activePt.x);
-    const y1 = mapY(activePt.y);
-    const dxData = -activeGrad.gx;
-    const dyData = -activeGrad.gy;
-    const xSpan = Math.max(1e-9, xScale.max - xScale.min);
-    const ySpan = Math.max(1e-9, yScale.max - yScale.min);
-    const vx = (dxData / xSpan) * innerW;
-    const vy = -(dyData / ySpan) * innerH;
-    const mag = Math.hypot(vx, vy);
-    if (mag > 1e-6) {
-      const len = 26;
-      const ux = vx / mag;
-      const uy = vy / mag;
-      const x2 = Math.max(PAD_L + 4, Math.min(PAD_L + innerW - 4, x1 + ux * len));
-      const y2 = Math.max(PAD_T + 4, Math.min(PAD_T + innerH - 4, y1 + uy * len));
-      const px = -uy;
-      const py = ux;
-      const h1x = x2 - ux * 6 + px * 4;
-      const h1y = y2 - uy * 6 + py * 4;
-      const h2x = x2 - ux * 6 - px * 4;
-      const h2y = y2 - uy * 6 - py * 4;
-      arrow = {
-        x1,
-        y1,
-        x2,
-        y2,
-        head: `M${h1x.toFixed(1)},${h1y.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)} L${h2x.toFixed(1)},${h2y.toFixed(1)}`,
-      };
-    }
-  }
+  const arrow = useMemo(
+    () => computeDescentArrow(activePt, activeGrad, bounds, innerW, innerH, PAD_L, PAD_T, 30),
+    [activePt, activeGrad, bounds, innerW, innerH],
+  );
 
-  // C1: Always include step 0, activeStep, and final step in the accessible table (even for 500-step runs)
-  const tablePoints = useMemo(() => {
+  const canDragStart = Boolean(onPickStart) && !interactiveDisabled;
+
+  const pickFromClientPoint = (clientX: number, clientY: number) => {
+    if (!canDragStart || !onPickStart || !svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const sx = ((clientX - rect.left) / rect.width) * svgWidth;
+    const sy = ((clientY - rect.top) / rect.height) * DEFAULT_H;
+    // Ignore clicks well outside the inner plot frame
+    if (sx < PAD_L - 8 || sx > PAD_L + innerW + 8 || sy < PAD_T - 8 || sy > PAD_T + innerH + 8) {
+      return;
+    }
+    const { x, y } = mapSvgToData(sx, sy, bounds, innerW, innerH, PAD_L, PAD_T);
+    // Round cleanly to 0.05 grid matching Start x₀ / y₀ slider steps
+    const rx = Math.round(x * 20) / 20;
+    const ry = Math.round(y * 20) / 20;
+    onPickStart(rx, ry);
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!canDragStart || e.button !== 0) return;
+    setDragging(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pickFromClientPoint(e.clientX, e.clientY);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!dragging || !canDragStart) return;
+    pickFromClientPoint(e.clientX, e.clientY);
+  };
+
+  const handlePointerUp = () => {
+    if (dragging) setDragging(false);
+  };
+
+  // C1: Always include step 0, activeStep, and final step in accessible table (even for 500-step runs)
+  const tableRows = useMemo(() => {
     if (finitePts.length <= 200) return finitePts;
-    const keepIdx = new Set<number>([0, finitePts.length - 1]);
-    const activeIdx = finitePts.findIndex((p) => p.step === activeStep);
-    if (activeIdx >= 0) keepIdx.add(activeIdx);
-    const stride = Math.ceil(finitePts.length / 196);
-    for (let i = 0; i < finitePts.length; i += stride) keepIdx.add(i);
-    return Array.from(keepIdx)
-      .sort((a, b) => a - b)
-      .map((i) => finitePts[i] as PathPoint);
+    const stepStride = Math.ceil((finitePts.length - 1) / 196);
+    const chosen = new Map<number, PathPoint>();
+    for (let i = 0; i < finitePts.length; i++) {
+      const pt = finitePts[i] as PathPoint;
+      if (i === 0 || i === finitePts.length - 1 || i % stepStride === 0 || pt.step === activeStep) {
+        chosen.set(pt.step, pt);
+      }
+    }
+    return Array.from(chosen.values()).sort((a, b) => a.step - b.step);
   }, [finitePts, activeStep]);
 
-  const hasMin = stationaryPoints.some((m) => m.kind === "minimum");
-  const hasSaddle = stationaryPoints.some((m) => m.kind === "saddle");
+  const bn = locale === "bn";
+  const heading = bn
+    ? `দ্বিমাত্রিক গতিপথ (x, y) · ${surfaceTitle}`
+    : `2D path (x, y) · ${surfaceTitle}`;
+  const summaryText = activePt
+    ? bn
+      ? `হিসাবকৃত দ্বিমাত্রিক গতিপথ: ধাপ ${toLocaleDigits(String(activePt.step), "bn")}-এ অবস্থান (${formatNumber(activePt.x, { digits: 4, locale: "bn" })}, ${formatNumber(activePt.y, { digits: 4, locale: "bn" })})।`
+      : `Computed 2D path: at step ${activePt.step}, position is (${formatNumber(activePt.x, { digits: 4, locale })}, ${formatNumber(activePt.y, { digits: 4, locale })}).`
+    : bn
+      ? "কোনো সসীম অবস্থান এখনো গণনা করা হয়নি।"
+      : "No finite positions computed yet.";
 
-  const chartBtnLabel = locale === "bn" ? "চার্ট দৃশ্য" : "Chart view";
-  const tableBtnLabel = locale === "bn" ? "সারণি দৃশ্য" : "Table view";
-  const stepHeading = locale === "bn" ? "ধাপ" : "Step";
+  const hasMin = markers.some((m) => m.kind === "min");
+  const hasSaddle = markers.some((m) => m.kind === "saddle");
+  const contourLegendLabel =
+    contourField.spacing === "log"
+      ? bn
+        ? "লগ-ব্যবধানের সমোন্নতি রেখা"
+        : "Log-spaced contours"
+      : bn
+        ? "সমব্যবধানের সমোন্নতি রেখা"
+        : "Evenly spaced contours";
 
   return (
     <section className="tf-chart-frame tf-path-chart" aria-labelledby={titleId}>
       <div className="tf-chart-frame__header">
         <div className="tf-chart-frame__title-group">
           <h2 className="tf-subheading" id={titleId}>
-            {title}
+            {heading}
           </h2>
-          <span className="tf-badge tf-badge--computed" title={provenanceNote}>
+          <span
+            className="tf-badge tf-badge--computed"
+            data-provenance="computed"
+            title={provenanceTooltip}
+          >
             {provenanceLabel}
           </span>
         </div>
@@ -340,7 +228,7 @@ export function TrajectoryPathChart({
             aria-pressed={view === "chart"}
             onClick={() => setView("chart")}
           >
-            {chartBtnLabel}
+            {bn ? "চার্ট দৃশ্য" : "Chart view"}
           </button>
           <button
             type="button"
@@ -348,82 +236,104 @@ export function TrajectoryPathChart({
             aria-pressed={view === "table"}
             onClick={() => setView("table")}
           >
-            {tableBtnLabel}
+            {bn ? "সারণি দৃশ্য" : "Table view"}
           </button>
         </div>
       </div>
 
-      <div className="tf-chart-frame__body" ref={plotRef}>
+      <div className="tf-chart-frame__body">
         {view === "chart" ? (
-          <>
+          <div ref={plotWrapRef} className="tf-chart-frame__plot">
             <svg
-              className="tf-chart-svg tf-path-svg"
+              ref={svgRef}
+              className={`tf-chart-svg tf-path-svg ${canDragStart ? "tf-path-svg--interactive" : ""}`}
               width={svgWidth}
               height={DEFAULT_H}
               viewBox={`0 0 ${svgWidth} ${DEFAULT_H}`}
               role="img"
-              aria-label={`${title}. ${summary}`}
+              aria-labelledby={`${titleId} ${descId}`}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
             >
-              <title>{title}</title>
-              <desc>{summary}</desc>
+              <title id={descId}>{`${heading}. ${summaryText}`}</title>
 
-              {contourSegments.length > 0 ? (
-                <g className="tf-path-contours">
-                  {contourSegments.map((seg) => (
-                    <line
-                      key={seg.id}
-                      className="tf-path-contour"
-                      x1={mapX(seg.x1)}
-                      y1={mapY(seg.y1)}
-                      x2={mapX(seg.x2)}
-                      y2={mapY(seg.y2)}
-                    />
-                  ))}
-                </g>
-              ) : null}
+              {/* Subtle plot surface frame */}
+              <rect
+                className="tf-path-surface-bg"
+                x={PAD_L}
+                y={PAD_T}
+                width={innerW}
+                height={innerH}
+              />
 
-              {yScale.ticks.map((tick) => {
-                const y = mapY(tick);
+              {/* Horizontal & vertical gridlines */}
+              {bounds.yTicks.map((yt) => {
+                const cy = mapY(yt);
                 return (
-                  <g key={`py-${tick}`}>
-                    <line className="tf-chart-grid" x1={PAD_L} x2={PAD_L + innerW} y1={y} y2={y} />
-                    <text className="tf-chart-label" x={PAD_L - 8} y={y + 4} textAnchor="end">
-                      {formatTick(tick, locale, yScale.step)}
+                  <g key={`y-${yt}`}>
+                    <line
+                      className="tf-chart-grid"
+                      x1={PAD_L}
+                      x2={PAD_L + innerW}
+                      y1={cy}
+                      y2={cy}
+                    />
+                    <text className="tf-chart-label" x={PAD_L - 8} y={cy + 4} textAnchor="end">
+                      {formatCompactTick(yt, locale)}
                     </text>
                   </g>
                 );
               })}
 
-              {xScale.ticks.map((tick) => {
-                const x = mapX(tick);
+              {bounds.xTicks.map((xt) => {
+                const cx = mapX(xt);
                 return (
-                  <g key={`px-${tick}`}>
+                  <g key={`x-${xt}`}>
                     <line
-                      className="tf-chart-axis"
-                      x1={x}
-                      x2={x}
+                      className="tf-chart-tick"
+                      x1={cx}
+                      x2={cx}
                       y1={PAD_T + innerH}
-                      y2={PAD_T + innerH + 4}
+                      y2={PAD_T + innerH + 5}
                     />
                     <text
                       className="tf-chart-label"
-                      x={x}
-                      y={PAD_T + innerH + 18}
+                      x={cx}
+                      y={PAD_T + innerH + 19}
                       textAnchor="middle"
                     >
-                      {formatTick(tick, locale, xScale.step)}
+                      {formatCompactTick(xt, locale)}
                     </text>
                   </g>
                 );
               })}
 
-              <line
-                className="tf-chart-axis"
-                x1={PAD_L}
-                x2={PAD_L}
-                y1={PAD_T}
-                y2={PAD_T + innerH}
-              />
+              {/* 56x56 surface level-set contours with inline numeric labels (R1) */}
+              <g className="tf-path-contours">
+                {contourField.levels.map((lvl) => (
+                  <g key={`lvl-${lvl.level}`}>
+                    <path
+                      className={`tf-path-contour ${lvl.isPrimary ? "tf-path-contour--primary" : ""}`}
+                      data-level={lvl.level}
+                      d={lvl.pathD}
+                    />
+                    {lvl.isPrimary && lvl.labelX !== null && lvl.labelY !== null ? (
+                      <text
+                        className="tf-path-contour-label"
+                        x={lvl.labelX}
+                        y={lvl.labelY}
+                        textAnchor="middle"
+                      >
+                        {formatCompactTick(lvl.level, locale)}
+                      </text>
+                    ) : null}
+                  </g>
+                ))}
+              </g>
+
+              {/* Axes */}
               <line
                 className="tf-chart-axis"
                 x1={PAD_L}
@@ -431,12 +341,21 @@ export function TrajectoryPathChart({
                 y1={PAD_T + innerH}
                 y2={PAD_T + innerH}
               />
+              <line
+                className="tf-chart-axis"
+                x1={PAD_L}
+                x2={PAD_L}
+                y1={PAD_T}
+                y2={PAD_T + innerH}
+              />
 
+              {/* Axis titles with WCAG AA ink contrast in both light & dark modes (A8) */}
               <text
                 className="tf-chart-label tf-chart-label--ink"
                 x={PAD_L + innerW / 2}
                 y={DEFAULT_H - 6}
                 textAnchor="middle"
+                fontWeight="600"
               >
                 x
               </text>
@@ -445,24 +364,34 @@ export function TrajectoryPathChart({
                 x={14}
                 y={PAD_T + innerH / 2}
                 textAnchor="middle"
+                fontWeight="600"
                 transform={`rotate(-90 14 ${PAD_T + innerH / 2})`}
               >
                 y
               </text>
 
-              {stationaryPoints.map((m) => {
-                const mx = mapX(m.x);
-                const my = mapY(m.y);
-                return m.kind === "minimum" ? (
-                  <g key={`stat-${m.x}-${m.y}`}>
-                    <circle className="tf-path-minimum" cx={mx} cy={my} r={6} />
-                    <title>{m.label}</title>
+              {/* Stationary markers (minima & saddles) */}
+              {markers.map((m) => {
+                const { sx: mx, sy: my } = mapDataToSvg(
+                  m.x,
+                  m.y,
+                  bounds,
+                  innerW,
+                  innerH,
+                  PAD_L,
+                  PAD_T,
+                );
+                const label = bn ? m.labelBn : m.labelEn;
+                return m.kind === "min" ? (
+                  <g key={`m-${m.x}-${m.y}`}>
+                    <circle className="tf-path-minimum" cx={mx} cy={my} r={5.5} />
+                    <title>{label}</title>
                   </g>
                 ) : (
-                  <g key={`stat-${m.x}-${m.y}`} className="tf-path-saddle">
-                    <line x1={mx - 5} y1={my - 5} x2={mx + 5} y2={my + 5} />
-                    <line x1={mx - 5} y1={my + 5} x2={mx + 5} y2={my - 5} />
-                    <title>{m.label}</title>
+                  <g key={`m-${m.x}-${m.y}`} className="tf-path-saddle">
+                    <line x1={mx - 4.5} y1={my - 4.5} x2={mx + 4.5} y2={my + 4.5} />
+                    <line x1={mx - 4.5} y1={my + 4.5} x2={mx + 4.5} y2={my - 4.5} />
+                    <title>{label}</title>
                   </g>
                 );
               })}
@@ -480,9 +409,13 @@ export function TrajectoryPathChart({
               ) : null}
 
               {arrow ? (
-                <g className="tf-path-grad-arrow">
+                <g
+                  className="tf-path-grad-arrow"
+                  data-ux={arrow.ux.toFixed(6)}
+                  data-uy={arrow.uy.toFixed(6)}
+                >
                   <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2} y2={arrow.y2} />
-                  <path d={arrow.head} />
+                  <path d={arrow.headPath} />
                 </g>
               ) : null}
 
@@ -491,27 +424,27 @@ export function TrajectoryPathChart({
                   className="tf-point-computed"
                   cx={mapX(activePt.x)}
                   cy={mapY(activePt.y)}
-                  r={5}
+                  r={5.5}
                 />
               ) : null}
             </svg>
 
             <ul
               className="tf-chart-legend"
-              aria-label={locale === "bn" ? "দ্বিমাত্রিক গতিপথের পরিচিতি" : "2D path legend"}
+              aria-label={bn ? "দ্বিমাত্রিক গতিপথের পরিচিতি" : "2D path legend"}
             >
               <li className="tf-chart-legend__item">
                 <span className="tf-swatch-dot tf-swatch-dot--start" aria-hidden="true" />
-                <span>{locale === "bn" ? "শুরু" : "Start"}</span>
+                <span>{bn ? "শুরু" : "Start"}</span>
               </li>
               <li className="tf-chart-legend__item">
                 <span className="tf-swatch-dot tf-swatch-dot--active" aria-hidden="true" />
-                <span>{locale === "bn" ? "বর্তমান ধাপ" : "Active step"}</span>
+                <span>{bn ? "বর্তমান ধাপ" : "Active step"}</span>
               </li>
               {hasMin ? (
                 <li className="tf-chart-legend__item">
                   <span className="tf-swatch-dot tf-swatch-dot--min" aria-hidden="true" />
-                  <span>{locale === "bn" ? "ন্যূনতম" : "Minimum"}</span>
+                  <span>{bn ? "ন্যূনতম" : "Minimum"}</span>
                 </li>
               ) : null}
               {hasSaddle ? (
@@ -519,60 +452,57 @@ export function TrajectoryPathChart({
                   <span className="tf-swatch-dot tf-swatch-dot--saddle" aria-hidden="true">
                     ×
                   </span>
-                  <span>{locale === "bn" ? "স্যাডল" : "Saddle"}</span>
+                  <span>{bn ? "স্যাডল" : "Saddle"}</span>
                 </li>
               ) : null}
-              {contourSegments.length > 0 ? (
+              {contourField.levels.length > 0 ? (
                 <li className="tf-chart-legend__item">
                   <span className="tf-swatch-dot tf-swatch-dot--contour" aria-hidden="true" />
-                  <span>{locale === "bn" ? "সমোন্নতি রেখা" : "Level contours"}</span>
+                  <span>{contourLegendLabel}</span>
                 </li>
               ) : null}
               {arrow ? (
                 <li className="tf-chart-legend__item">
-                  <span className="tf-swatch-dot tf-swatch-dot--grad" aria-hidden="true">
+                  <span className="tf-swatch-arrow" aria-hidden="true">
                     →
                   </span>
-                  <span>{locale === "bn" ? "−∇f দিক" : "−∇f direction"}</span>
+                  <span>{bn ? "−∇f দিক" : "−∇f direction"}</span>
                 </li>
               ) : null}
             </ul>
-          </>
+            {canDragStart ? (
+              <p className="tf-path-drag-hint">
+                {bn
+                  ? "টিপস: শুরুর অবস্থান (x₀, y₀) বদলাতে সমোন্নতি পৃষ্ঠের যেকোনো জায়গায় ক্লিক বা টেনে নিন।"
+                  : "Tip: click or drag anywhere on the contour surface to move the start point (x₀, y₀)."}
+              </p>
+            ) : null}
+          </div>
         ) : (
           <div className="tf-table-scroll">
-            <table className="tf-data-table">
+            <table className="tf-table">
               <thead>
                 <tr>
-                  <th scope="col">{stepHeading}</th>
+                  <th scope="col">{bn ? "ধাপ" : "Step"}</th>
                   <th scope="col">x</th>
                   <th scope="col">y</th>
                 </tr>
               </thead>
               <tbody>
-                {tablePoints.map((pt) => (
-                  <tr
-                    key={`pt-${pt.step}`}
-                    data-active={pt.step === activeStep ? "true" : undefined}
-                  >
-                    <td className="tf-num">{toLocaleDigits(String(pt.step), locale)}</td>
-                    <td className="tf-num">{formatNumber(pt.x, { digits: 4, locale })}</td>
-                    <td className="tf-num">{formatNumber(pt.y, { digits: 4, locale })}</td>
+                {tableRows.map((p) => (
+                  <tr key={p.step} data-active={p.step === activeStep ? "true" : "false"}>
+                    <td className="tf-tabular">{toLocaleDigits(String(p.step), locale)}</td>
+                    <td className="tf-tabular">{formatNumber(p.x, { digits: 4, locale })}</td>
+                    <td className="tf-tabular">{formatNumber(p.y, { digits: 4, locale })}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {finitePts.length > tablePoints.length ? (
-              <p className="tf-muted tf-table-note">
-                {locale === "bn"
-                  ? `${toLocaleDigits(String(finitePts.length), locale)}টির মধ্যে ${toLocaleDigits(String(tablePoints.length), locale)}টি নমুনা ধাপ দেখানো হচ্ছে (ধাপ ০, বর্তমান ধাপ ${toLocaleDigits(String(activeStep), locale)} ও শেষ ধাপ সহ)।`
-                  : `Showing ${tablePoints.length} sampled rows of ${finitePts.length} (always including step 0, active step ${activeStep}, and the final step).`}
-              </p>
-            ) : null}
           </div>
         )}
       </div>
 
-      <p className="tf-chart-frame__summary">{summary}</p>
+      <p className="tf-chart-frame__summary">{summaryText}</p>
     </section>
   );
 }

@@ -10,23 +10,24 @@ const copy = LESSON_COPY.en;
 <EnglishLessonLayout title={copy.pageTitle} description={copy.metaDescription}>
   <GradientDescentLessonLab client:load locale="en" siteName={SITE_NAME}>
     <section slot="preGrid" class="tf-lesson-reading" aria-label="Lesson introduction">
-      <div class="tf-lesson-reading__meta">
-        <div class="tf-lesson-callout">
-          <h2 class="tf-lesson-callout__title">{copy.objectiveTitle}</h2>
-          <p class="tf-lesson-callout__body">{copy.objectiveBody}</p>
-        </div>
-        <div class="tf-lesson-callout tf-lesson-callout--misconception">
-          <h2 class="tf-lesson-callout__title">{copy.misconceptionTitle}</h2>
-          <p class="tf-lesson-callout__body">{copy.misconceptionBody}</p>
-        </div>
-      </div>
-
-      <details class="tf-lesson-advanced">
-        <summary class="tf-lesson-advanced__summary">{copy.backgroundSummary}</summary>
-        <div class="tf-lesson-advanced__body">
-          <p class="tf-prose">{copy.readingSummary}</p>
-          {copy.readingParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
-          {copy.advancedParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
+      <details class="tf-lesson-brief">
+        <summary class="tf-lesson-brief__summary">{copy.briefSummary}</summary>
+        <div class="tf-lesson-brief__body">
+          <div class="tf-lesson-reading__meta">
+            <div class="tf-lesson-callout">
+              <h2 class="tf-lesson-callout__title">{copy.objectiveTitle}</h2>
+              <p class="tf-lesson-callout__body">{copy.objectiveBody}</p>
+            </div>
+            <div class="tf-lesson-callout tf-lesson-callout--misconception">
+              <h2 class="tf-lesson-callout__title">{copy.misconceptionTitle}</h2>
+              <p class="tf-lesson-callout__body">{copy.misconceptionBody}</p>
+            </div>
+          </div>
+          <div class="tf-lesson-advanced__body">
+            <p class="tf-prose">{copy.readingSummary}</p>
+            {copy.readingParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
+            {copy.advancedParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
+          </div>
         </div>
       </details>
     </section>

@@ -196,8 +196,8 @@ export function WorkspaceShell({
         ? t.pathStatusCurrent
         : t.pathStatusUpcoming;
 
-  const renderPathNav = (showHeading: boolean) => (
-    <nav aria-label={t.conceptPath}>
+  const renderPathList = (showHeading: boolean) => (
+    <>
       <div className="tf-path-header">
         {showHeading ? <h2 className="tf-subheading">{t.conceptPath}</h2> : null}
         <span className="tf-badge tf-badge--illustrative">{t.provenanceIllustrative}</span>
@@ -218,7 +218,11 @@ export function WorkspaceShell({
           </li>
         ))}
       </ol>
-    </nav>
+    </>
+  );
+
+  const renderPathNav = (showHeading: boolean) => (
+    <nav aria-label={t.conceptPath}>{renderPathList(showHeading)}</nav>
   );
 
   return (
@@ -302,17 +306,33 @@ export function WorkspaceShell({
             data-guidance-collapsed={guidanceCollapsed ? "true" : "false"}
           >
             <aside className="tf-workspace__path">{renderPathNav(true)}</aside>
-            <div className="tf-workspace__center-col">
-              <div className="tf-workspace__visual">{visual}</div>
-              <div className="tf-workspace__runbar-slot">{runBar}</div>
-              <div className="tf-workspace__controls">{controls}</div>
-            </div>
-            <div className="tf-workspace__right-col">
-              <div className="tf-workspace__prediction-slot">{prediction}</div>
-              <aside className="tf-workspace__guidance" aria-label={t.guidance}>
-                {guidance}
-              </aside>
-            </div>
+            {variant === "lesson" ? (
+              <>
+                <div className="tf-workspace__prediction-slot">{prediction}</div>
+                <div className="tf-workspace__center-col">
+                  <div className="tf-workspace__visual">{visual}</div>
+                  <div className="tf-workspace__runbar-slot">{runBar}</div>
+                  <div className="tf-workspace__controls">{controls}</div>
+                </div>
+                <aside className="tf-workspace__guidance" aria-label={t.guidance}>
+                  {guidance}
+                </aside>
+              </>
+            ) : (
+              <>
+                <div className="tf-workspace__center-col">
+                  <div className="tf-workspace__visual">{visual}</div>
+                  <div className="tf-workspace__runbar-slot">{runBar}</div>
+                  <div className="tf-workspace__controls">{controls}</div>
+                </div>
+                <div className="tf-workspace__right-col">
+                  <div className="tf-workspace__prediction-slot">{prediction}</div>
+                  <aside className="tf-workspace__guidance" aria-label={t.guidance}>
+                    {guidance}
+                  </aside>
+                </div>
+              </>
+            )}
           </div>
         </main>
       ) : (
@@ -365,7 +385,7 @@ export function WorkspaceShell({
               {t.closeConceptPath}
             </button>
           </div>
-          {renderPathNav(false)}
+          <div className="tf-path-nav">{renderPathList(false)}</div>
         </div>
       </dialog>
     </div>

@@ -307,7 +307,30 @@ export function splitFiniteSegments(
     budgetSum--;
   }
 
+  // Identify global min & max indices across all finite points so dense-gap downsampling NEVER drops
+  // the series-wide extreme (closes C7 remaining 10/90 dense-gap global-extremum edge case).
+  let globalMinIdx = -1;
+  let globalMaxIdx = -1;
+  let globalMinY = Number.POSITIVE_INFINITY;
+  let globalMaxY = Number.NEGATIVE_INFINITY;
+  for (const run of runs) {
+    for (let i = run.start; i <= run.end; i++) {
+      const y = (points[i] as { readonly y: number }).y;
+      if (y < globalMinY) {
+        globalMinY = y;
+        globalMinIdx = i;
+      }
+      if (y > globalMaxY) {
+        globalMaxY = y;
+        globalMaxIdx = i;
+      }
+    }
+  }
+
   const pickExtremum = (start: number, end: number): number => {
+    // Always prioritize the series-wide global max or global min if it lies inside this run!
+    if (globalMaxIdx >= start && globalMaxIdx <= end) return globalMaxIdx;
+    if (globalMinIdx >= start && globalMinIdx <= end) return globalMinIdx;
     const firstY = (points[start] as { readonly y: number }).y;
     const lastY = (points[end] as { readonly y: number }).y;
     const baseline = (firstY + lastY) / 2;
@@ -334,6 +357,13 @@ export function splitFiniteSegments(
       return [toPlottable(pickExtremum(run.start, run.end))];
     }
     if (budget === 2) {
+      const hasMin = globalMinIdx >= run.start && globalMinIdx <= run.end;
+      const hasMax = globalMaxIdx >= run.start && globalMaxIdx <= run.end;
+      if (hasMin && hasMax && globalMinIdx !== globalMaxIdx) {
+        return globalMinIdx < globalMaxIdx
+          ? [toPlottable(globalMinIdx), toPlottable(globalMaxIdx)]
+          : [toPlottable(globalMaxIdx), toPlottable(globalMinIdx)];
+      }
       const ext = pickExtremum(run.start, run.end);
       if (ext !== run.start && ext !== run.end) {
         return [toPlottable(run.start), toPlottable(ext)];

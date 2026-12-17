@@ -653,22 +653,220 @@
   }
 }
 
-/* ── Live Lesson Layout Refinements (.tf-workspace--lesson: closes A5, A7, B5e, N1) ── */
+/* ── Live Lesson Layout Refinements (.tf-workspace--lesson: closes A5, A7/M4, B5e, N1, R5, R6, R8) ── */
 
-/* A7: Below 1200 px, place the lesson title cleanly on its own full-width row so webfont
- * arrival NEVER causes a 2-line -> 1-line header jump at 768 px (BN) or 881..896 px (EN). */
+/* M4/A7: Always place chart title and chart actions on two deterministic rows inside lessons
+ * so webfont arrival NEVER collapses 2->1 rows at 506..535 px or 884..896 px (CLS = 0.000). */
+.tf-workspace--lesson .tf-chart-frame__header {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tf-space-1);
+}
+
+.tf-workspace--lesson .tf-chart-frame__title-group {
+  flex-wrap: nowrap;
+  width: 100%;
+  justify-content: space-between;
+}
+
+.tf-workspace--lesson .tf-chart-frame__title-group .tf-subheading {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.tf-workspace--lesson .tf-chart-legend {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-height: 42px;
+  gap: var(--tf-space-1) var(--tf-space-3);
+  margin-top: var(--tf-space-1);
+}
+
+/* Desktop >= 1280px: Instrument-first 3-column grid (2D Path + Loss side-by-side in col 2,
+ * RunBar + η immediately attached below charts on screen 1; PredictionGate + Observe/Explain
+ * stacked cleanly in col 3 without EVER pushing controls away from charts — R5). */
+@media (min-width: 1280px) {
+  .tf-workspace--lesson .tf-workspace__grid {
+    grid-template-columns: 204px minmax(0, 1fr) 372px;
+    grid-template-rows: auto 1fr;
+    align-items: stretch;
+  }
+
+  .tf-workspace--lesson .tf-workspace__path {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .tf-workspace--lesson .tf-workspace__center-col {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .tf-workspace--lesson .tf-workspace__prediction-slot {
+    grid-column: 3;
+    grid-row: 1;
+    background-color: var(--tf-panel);
+    border-inline-start: 1px solid var(--tf-rule);
+    border-bottom: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lesson .tf-workspace__right-col {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .tf-workspace--lesson .tf-workspace__grid[data-path-collapsed="true"] {
+    grid-template-columns: 0px minmax(0, 1fr) 372px;
+  }
+
+  .tf-workspace--lesson .tf-workspace__grid[data-guidance-collapsed="true"] {
+    grid-template-columns: 204px minmax(0, 1fr) 0px;
+  }
+
+  .tf-workspace--lesson
+    .tf-workspace__grid[data-path-collapsed="true"][data-guidance-collapsed="true"] {
+    grid-template-columns: 0px 1fr 0px;
+  }
+
+  .tf-workspace--lesson
+    .tf-workspace__grid[data-guidance-collapsed="true"]
+    .tf-workspace__prediction-slot {
+    display: none;
+  }
+
+  .tf-workspace--lesson .tf-chart-deck {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lesson .tf-chart-deck .tf-chart-frame {
+    border-bottom: 0;
+  }
+
+  .tf-workspace--lesson .tf-chart-deck .tf-chart-slot--path {
+    border-inline-end: 1px solid var(--tf-rule-subtle);
+  }
+
+  .tf-workspace--lesson .tf-chart-frame__header {
+    padding: var(--tf-space-2) var(--tf-space-3);
+  }
+
+  .tf-workspace--lesson .tf-chart-frame__body {
+    padding: var(--tf-space-2) var(--tf-space-3);
+  }
+
+  .tf-workspace--lesson .tf-preset-row {
+    padding: var(--tf-space-2) var(--tf-space-3);
+  }
+
+  .tf-workspace--lesson .tf-param-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--tf-space-2) var(--tf-space-3);
+    padding: var(--tf-space-2) var(--tf-space-3);
+  }
+
+  .tf-workspace--lesson .tf-param {
+    padding: var(--tf-space-2) 0;
+  }
+}
+
+/* Tablet 768..1279 px: 2-column top instrument band placing 2D Path + Loss beside PredictionGate
+ * ABOVE THE FOLD (closes R5 tablet defect), with RunBar + Controls + Guidance cleanly below. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .tf-workspace--lesson .tf-workspace__grid {
+    grid-template-columns: minmax(0, 1.12fr) minmax(300px, 0.88fr);
+    grid-template-rows: auto auto auto auto;
+    align-items: start;
+  }
+
+  .tf-workspace--lesson .tf-workspace__visual {
+    grid-column: 1;
+    grid-row: 1;
+    order: 0;
+    border-inline-end: 1px solid var(--tf-rule);
+    border-bottom: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lesson .tf-workspace__prediction-slot {
+    grid-column: 2;
+    grid-row: 1;
+    order: 0;
+    background-color: var(--tf-panel);
+    border-bottom: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    order: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__controls {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    order: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__guidance {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    order: 0;
+  }
+}
+
+/* M4/A7: Below 1200 px, place the lesson title cleanly on its own full-width single-line row and
+ * keep [Concept path] [Brand] [Badge] on a single non-wrapping top row so webfont arrival NEVER
+ * causes a 2-line -> 1-line header shift at ANY width (320..1199 px). */
 @media (max-width: 1199px) {
+  .tf-workspace--lesson .tf-workspace__bar {
+    padding: var(--tf-space-2);
+    gap: var(--tf-space-1) var(--tf-space-2);
+  }
+
   .tf-workspace--lesson .tf-workspace__title-row {
     flex: 1 0 100%;
+    gap: var(--tf-space-1) var(--tf-space-2);
   }
 
   .tf-workspace--lesson .tf-workspace__heading {
     flex: 1 0 100%;
     order: 10;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
-/* A5: On phones (< 768 px), place both Loss and 2D Path charts directly in normal document flow
+@media (max-width: 480px) {
+  .tf-workspace--lesson .tf-workspace__title-row > span[aria-hidden="true"] {
+    display: none;
+  }
+
+  .tf-workspace--lesson .tf-workspace__title-row .tf-btn--compact {
+    padding: 4px 8px;
+    font-size: var(--tf-text-chart);
+  }
+
+  .tf-workspace--lesson .tf-workspace__title-row .tf-topbar__name {
+    font-size: var(--tf-text-chart);
+    white-space: nowrap;
+  }
+
+  .tf-workspace--lesson .tf-stage-strip {
+    padding: var(--tf-space-1) var(--tf-space-2);
+    gap: 4px;
+  }
+
+  .tf-workspace--lesson .tf-stage-pill {
+    padding: 2px 6px;
+    font-size: 0.75rem;
+  }
+}
+
+/* A5: On phones (< 768 px), place both 2D Path and Loss charts directly in normal document flow
  * (no sticky inner scroll container hiding the 2D path chart or occluding focused controls). */
 @media (max-width: 767px) {
   .tf-workspace--lesson .tf-workspace__visual {
@@ -687,10 +885,61 @@
   }
 }
 
-/* A5 + B5e + N1: On compact landscape phones (640..932 px, height <= 480 px), show an explicit
- * Loss / 2D Path switcher, allow chart toolbar actions to wrap so Table view & Export CSV never
- * clip off-screen, and reserve clear scroll-padding-top for sticky RunBar. */
+/* A5 + B5e + N1 + R6: On compact landscape phones (640..932 px, height <= 480 px), show an explicit
+ * 2D Path / Loss switcher, comfortable touch targets, and clear scroll-padding-top for sticky RunBar. */
 @media (min-width: 640px) and (max-width: 932px) and (max-height: 480px) {
+  .tf-workspace--lesson .tf-lesson-reading-band {
+    padding: 0 var(--tf-space-2);
+  }
+
+  .tf-workspace--lesson .tf-lesson-brief__summary {
+    min-height: 26px;
+    line-height: 26px;
+    font-size: 0.75rem;
+  }
+
+  .tf-workspace--lesson .tf-stage-strip {
+    padding: 2px var(--tf-space-2);
+  }
+
+  .tf-workspace--lesson .tf-workspace__grid {
+    grid-template-columns: 50% 50%;
+    grid-template-rows: auto auto auto auto;
+    align-items: start;
+    height: calc(100dvh - 64px);
+    scroll-padding-top: 196px;
+  }
+
+  .tf-workspace--lesson .tf-workspace__visual {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    border-inline-end: 1px solid var(--tf-rule);
+    border-bottom: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .tf-workspace--lesson .tf-workspace__prediction-slot {
+    grid-column: 2;
+    grid-row: 2;
+    border-inline-start: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__controls {
+    grid-column: 2;
+    grid-row: 3;
+    border-inline-start: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__guidance {
+    grid-column: 2;
+    grid-row: 4;
+    border-inline-start: 0;
+  }
+
   .tf-workspace--lesson .tf-workspace__title-row,
   .tf-workspace--lesson .tf-workspace__heading {
     flex: 0 1 auto;
@@ -716,13 +965,15 @@
     gap: 3px;
   }
 
+  .tf-workspace--lesson .tf-workspace__runbar-slot .tf-btn--touch {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 3px 8px;
+  }
+
   .tf-workspace--lesson .tf-workspace__runbar-slot .tf-runbar__lock-reason {
     font-size: 0.72rem;
     line-height: 1.25;
-  }
-
-  .tf-workspace--lesson .tf-workspace__grid {
-    scroll-padding-top: 196px;
   }
 
   .tf-workspace--lesson
