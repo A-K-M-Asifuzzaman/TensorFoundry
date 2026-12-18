@@ -5,12 +5,17 @@
 //   git worktree add --detach ../mut HEAD && (cd ../mut && pnpm install --frozen-lockfile &&
 //     cd apps/web && npx astro build --root test/island && npx astro build --root test/specimens)
 //   MUT_WT=$PWD/../mut TF_E2E_PORT=4190 node scripts/mutation/run.mjs [ID|ID|...]
-//   MUT_SET=extra ... runs the confirmation mutations D1-D4 instead of the 59 known ones.
+//   MUT_SET=extra ... runs the confirmation mutations D1-D4 instead of the 59 known ones,
+//   MUT_SET=r04 the 44 frozen holdouts of P04-R04, MUT_SET=all all 107.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { EXTRA, ALL as KNOWN } from "./known.mjs";
+import { R04 } from "./r04.mjs";
+import { REANCHOR } from "./reanchor.mjs";
 
-const ALL = process.env.MUT_SET === "extra" ? EXTRA : KNOWN;
+const SETS = { known: KNOWN, extra: EXTRA, r04: R04, all: [...KNOWN, ...EXTRA, ...R04] };
+const ALL = SETS[process.env.MUT_SET ?? "known"];
+if (!ALL) throw new Error(`MUT_SET must be one of ${Object.keys(SETS).join(", ")}`);
 // MUT_WT: the worktree; TF_E2E_PORT (passed on) keeps its test servers apart from other runs.
 const R = process.env.MUT_WT;
 if (!R) throw new Error("set MUT_WT to a separate git worktree of the commit under test");
@@ -33,6 +38,9 @@ const go = (tag) => {
     return `CAUGHT | ${tag} | verify_lesson_examples | ${first(v.stdout + v.stderr, /(FAIL[^\n]*)/)}`;
   const u = sh("pnpm --filter @tensorfoundry/ui test");
   if (u.status) return `CAUGHT | ${tag} | ui unit | ${first(u.stdout, /(?:FAIL|×)\s+([^\n]*)/)}`;
+  const rt = sh("pnpm --filter @tensorfoundry/runtime test");
+  if (rt.status)
+    return `CAUGHT | ${tag} | runtime unit | ${first(rt.stdout, /(?:FAIL|×)\s+([^\n]*)/)}`;
   const w = sh("pnpm --filter @tensorfoundry/web test");
   if (w.status) {
     const o = clean(w.stdout);
@@ -65,8 +73,10 @@ const log = (l) => {
   out.push(l);
 };
 if (!only) log(go("control"));
-for (const [id, sev, what, f, a, b] of ALL) {
+for (const [id, sev, what, ...at] of ALL) {
   if (only && !only.has(id)) continue;
+  const moved = REANCHOR[id];
+  const [f, a, b] = moved ?? at;
   const q = `${R}/${f}`;
   const o = fs.readFileSync(q, "utf8");
   const t = typeof a === "string" ? o.replace(a, () => b) : o.replace(a, b);
@@ -76,7 +86,7 @@ for (const [id, sev, what, f, a, b] of ALL) {
   }
   fs.writeFileSync(q, t);
   try {
-    log(go(`${id} ${sev} ${what}`));
+    log(go(`${id} ${sev} ${what}${moved ? ` [re-anchored: ${moved[3]}]` : ""}`));
   } finally {
     fs.writeFileSync(q, o);
   }
