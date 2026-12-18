@@ -789,7 +789,23 @@
   color: var(--tf-ink);
   box-shadow: var(--tf-shadow-floating);
   text-align: center;
-  animation: tf-hide 0s 4s forwards;
+  /* The island removes data-lesson-saved when the work is back; this only ends a notice that an
+   * island which never started would leave behind. */
+  animation: tf-hide 0s 20s forwards;
+}
+
+/* Without scripts the laboratory cannot compute: its controls look and act unavailable, and a
+ * notice says why (LessonLayout). The text of the lesson stays as it is. */
+html:not([data-js])
+  .tf-workspace--lesson
+  :is(.tf-workspace__grid, .tf-workspace__after)
+  :is(button, input, select, textarea, label) {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.tf-nojs {
+  margin: var(--tf-space-3) var(--tf-space-4);
 }
 
 @keyframes tf-hide {
