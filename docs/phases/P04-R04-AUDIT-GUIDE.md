@@ -45,6 +45,7 @@ These changed how a test looks, not what the page does. Each is the author's jud
 | axe at 640 × 360 runs on the page with the pinned run bar hidden, then on the bar alone (5f80178) | which control lies under the pinned bar depends on the scroll position only | that no target is left out; that N1 covers controls under the bar |
 | N1 skips "Concept path" where it is `display: none` (from 1280 px, where it is a side panel) | | |
 | `TF_E2E_PORT` moves the three test servers (default 4173) | two checkouts can test at the same time | the default is unchanged in CI |
+| Time limit of the CI job `self-test` raised from 20 to 40 minutes | two of its cases run the whole browser suite, about 11 minutes each on the runner since P04-C03 | that every case still runs the real gate command |
 
 ## Suggested reproductions
 
