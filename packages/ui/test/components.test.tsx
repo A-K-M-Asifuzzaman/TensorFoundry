@@ -199,7 +199,7 @@ describe("Rendered component markup coverage for all nine design-system componen
         onChange={() => {}}
       />,
     );
-    expect(en).toContain("Reset parameter");
+    expect(en).toContain('aria-label="Reset: Learning rate"');
     expect(en).toContain('aria-label="Learning rate slider"');
 
     const bn = renderToStaticMarkup(
@@ -214,7 +214,7 @@ describe("Rendered component markup coverage for all nine design-system componen
         onChange={() => {}}
       />,
     );
-    expect(bn).toContain("প্যারামিটার পূর্বাবস্থায় নিন");
+    expect(bn).toContain('aria-label="আগের মান: শেখার হার"');
     expect(bn).toContain('aria-label="শেখার হার স্লাইডার"');
   });
 

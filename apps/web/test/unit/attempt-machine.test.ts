@@ -1,413 +1,298 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { GradientDescentConfig } from "@tensorfoundry/kernels";
-import { gradientDescent } from "@tensorfoundry/kernels";
+import { createStreams, type GradientDescentConfig, gradientDescent } from "@tensorfoundry/kernels";
 import { RECORD_SCHEMA, readRecord, writeRecord } from "@tensorfoundry/runtime";
-import type { PredictionSubmission } from "@tensorfoundry/ui";
 import {
   type AttemptAction,
   type AttemptStore,
+  answerOf,
   buildExperimentRecordFromSnapshot,
+  type CompletedRunSnapshot,
   canEditPrediction,
   canExecuteRun,
   canRevealSolution,
   canUnlockExploration,
   canUnlockTransfer,
-  configKeyOf,
   createInitialStore,
   getActiveStageIndex,
   hypothesisKeyOf,
-  isPredictionLockedAfterObservation,
-  reduceAttemptStore,
+  type ImportedClaim,
 } from "../../src/lib/attempt-machine.ts";
+import { parseLessonState, replay, serializeLessonState } from "../../src/lib/lesson-state.ts";
+import { act, choice, cycle, DEFAULT, runToEnd, unsure } from "./helpers.ts";
 
-const CFG_DEFAULT: GradientDescentConfig = {
-  surface: "quadratic",
-  x0: 5,
-  y0: 1,
-  lr: 0.07,
-  steps: 20,
-};
+const fresh = () => createInitialStore(DEFAULT, 42);
+const predict = (id: string) => ({ type: "SAVE_PREDICTION", submission: choice(id) }) as const;
+const configure = (change: Partial<GradientDescentConfig>) =>
+  ({ type: "UPDATE_CONFIG", config: { ...DEFAULT, ...change } }) as const;
+const claim: ImportedClaim = { configKey: "x", summary: { loss: 1 }, steps: 20, end: "completed" };
+const record = (snap: CompletedRunSnapshot) =>
+  buildExperimentRecordFromSnapshot(
+    snap,
+    gradientDescent.id,
+    gradientDescent.version,
+    RECORD_SCHEMA,
+    "chromium",
+  );
 
-function choicePred(choiceId: string, confidence = 3): PredictionSubmission {
-  return {
-    mode: "choose",
-    choiceId,
-    confidence,
-    unknown: false,
-    summary: `Choice: ${choiceId}`,
-  };
-}
-
-function unsurePred(): PredictionSubmission {
-  return {
-    mode: "choose",
-    confidence: 1,
-    unknown: true,
-    summary: "I don't know yet",
-  };
-}
-
-function makeCompletion(
-  cfg: GradientDescentConfig,
-  seed: number,
-  behaviour:
-    | "oscillates-shrinks"
-    | "shrinks"
-    | "grows"
-    | "stationary"
-    | "undecided" = "oscillates-shrinks",
-  steps = cfg.steps,
-) {
-  return {
-    config: cfg,
-    seed,
-    hypKey: hypothesisKeyOf(cfg),
-    configKey: configKeyOf(cfg, seed),
-    end: "completed" as const,
-    finalStep: steps,
-    finalLoss: 0.685974,
-    finalX: 1.171194,
-    finalY: 0.003171,
-    behaviour,
-    near: "none" as const,
-    hiddenWarning: false,
-    summary: { x: 1.171194, y: 0.003171, loss: 0.685974, behaviour, near: "none" },
-    fullLossSeries: Array.from({ length: steps + 1 }, (_, s) => ({ x: s, y: 25 * 0.85 ** s })),
-  };
-}
-
-function runCompleteCycle(
-  store: AttemptStore,
-  pred: PredictionSubmission,
-  correctExplain = true,
-): AttemptStore {
-  let s = reduceAttemptStore(store, { type: "SAVE_PREDICTION", submission: pred });
-  s = reduceAttemptStore(s, { type: "MARK_RUN_STARTED" });
-  s = reduceAttemptStore(s, {
-    type: "OBSERVE_STEP",
-    furthest: s.active.config.steps,
-    configKey: s.active.configKey,
-  });
-  s = reduceAttemptStore(s, {
-    type: "COMPLETE_RUN",
-    snapshot: makeCompletion(s.active.config, s.active.seed),
-  });
-  s = reduceAttemptStore(s, { type: "SELECT_EXPLANATION", choiceId: "alt-shrink" });
-  s = reduceAttemptStore(s, { type: "CHECK_EXPLANATION", isCorrect: correctExplain });
-  return s;
-}
-
-describe("ExperimentAttempt state machine — M1 (A3), R3, R4, B3 single-source invariants", () => {
-  it("M1.1: Reset after completion NEVER unlocks Edit prediction or allows retroactive rewrite", () => {
-    let s = createInitialStore(CFG_DEFAULT, 42);
-    s = runCompleteCycle(s, choicePred("oscillates-shrinks"));
-    assert.equal(isPredictionLockedAfterObservation(s.active), true);
-    assert.equal(canEditPrediction(s.active), false);
-
-    // Press Reset playback
-    s = reduceAttemptStore(s, { type: "RESET_PLAYBACK" });
-    s = reduceAttemptStore(s, { type: "WORKER_RESET_CONFIRMED" });
-    assert.equal(isPredictionLockedAfterObservation(s.active), true);
-    assert.equal(canEditPrediction(s.active), false);
-
-    // Attempt to force edit or overwrite must be ignored
-    const before = s;
-    s = reduceAttemptStore(s, { type: "SET_EDITING_DRAFT", editing: true });
-    s = reduceAttemptStore(s, { type: "SAVE_PREDICTION", submission: choicePred("grows") });
-    assert.equal(s.active.originalPrediction?.choiceId, "oscillates-shrinks");
-    assert.equal(s.active.runtimePrediction?.value, "oscillates-shrinks");
-    assert.equal(s, before);
-  });
-
-  it("M1.2: Changing steps (20 -> 21) after observation mints a fresh attempt and keeps UI/Export identical", () => {
-    let s = createInitialStore(CFG_DEFAULT, 42);
-    s = runCompleteCycle(s, choicePred("shrinks"));
-    const firstAttemptId = s.active.attemptId;
-
-    s = reduceAttemptStore(s, {
-      type: "UPDATE_CONFIG",
-      config: { ...CFG_DEFAULT, steps: 21 },
-    });
-    assert.notEqual(s.active.attemptId, firstAttemptId);
-    assert.equal(s.active.originalPrediction, null);
+describe("Provenance: what an attempt says about its prediction", () => {
+  it("can be changed before the run, and the last version counts", () => {
+    let s = act(fresh(), predict("shrinks"), { type: "SET_EDITING_DRAFT", editing: true });
     assert.equal(canExecuteRun(s, false), false);
-    assert.equal(s.awaitingWorkerReset, true);
-
-    s = reduceAttemptStore(s, { type: "WORKER_RESET_CONFIRMED" });
-    s = runCompleteCycle(s, choicePred("grows"));
-    const snap = s.active.completed;
-    assert.ok(snap);
-    const rec = buildExperimentRecordFromSnapshot(
-      snap,
-      gradientDescent.id,
-      gradientDescent.version,
-      RECORD_SCHEMA,
-      "chromium",
-    );
-    const json = writeRecord(rec);
-    const parsed = readRecord(json, [gradientDescent]);
-    assert.equal(parsed.record.prediction?.value, "grows");
-    assert.equal(snap.originalPrediction?.choiceId, "grows");
-    assert.equal(parsed.record.mode, "prediction");
+    s = runToEnd(act(s, predict("grows")));
+    assert.equal(s.active.completed?.originalPrediction?.choiceId, "grows");
+    assert.equal(s.active.completed?.runtimePrediction?.value, "grows");
   });
 
-  it("M1.3: Pre-observation Edit (A -> B) updates both UI and Export cleanly to B", () => {
-    let s = createInitialStore(CFG_DEFAULT, 42);
-    s = reduceAttemptStore(s, { type: "SAVE_PREDICTION", submission: choicePred("shrinks") });
-    assert.equal(canEditPrediction(s.active), true);
-    s = reduceAttemptStore(s, { type: "SET_EDITING_DRAFT", editing: true });
-    assert.equal(canExecuteRun(s, false), false);
-    s = reduceAttemptStore(s, { type: "SAVE_PREDICTION", submission: choicePred("grows") });
-    assert.equal(s.active.originalPrediction?.choiceId, "grows");
-    assert.equal(s.active.runtimePrediction?.value, "grows");
-
-    s = reduceAttemptStore(s, { type: "MARK_RUN_STARTED" });
-    s = reduceAttemptStore(s, {
-      type: "COMPLETE_RUN",
-      snapshot: makeCompletion(CFG_DEFAULT, 42),
-    });
-    assert.ok(s.active.completed);
-    assert.equal(s.active.completed.originalPrediction?.choiceId, "grows");
-    assert.equal(s.active.completed.runtimePrediction?.value, "grows");
-    assert.equal(s.active.completed.mode, "prediction");
+  it("cannot be changed after one step, a rewind or the end", () => {
+    const start = act(fresh(), predict("shrinks"), { type: "MARK_RUN_STARTED" });
+    const { configKey } = start.active;
+    const oneStep = act(start, { type: "OBSERVE_STEP", furthest: 1, configKey });
+    for (const s of [oneStep, act(oneStep, { type: "RESET_PLAYBACK" }), runToEnd(oneStep)]) {
+      assert.equal(canEditPrediction(s.active), false);
+      const after = act(s, { type: "SET_EDITING_DRAFT", editing: true }, predict("grows"));
+      assert.equal(after, s);
+    }
   });
 
-  it("M1.4: New prediction attempt immediately hides old result, rejects stale worker frames, and never mislabels as Exploration", () => {
-    let s = createInitialStore(CFG_DEFAULT, 42);
-    s = runCompleteCycle(s, choicePred("shrinks"));
-    assert.ok(s.active.completed);
-
-    // Click New prediction attempt
-    s = reduceAttemptStore(s, { type: "START_NEW_ATTEMPT" });
-    assert.equal(s.active.completed, null);
-    assert.equal(s.active.originalPrediction, null);
-    assert.equal(s.active.mode, "prediction");
-    assert.equal(s.awaitingWorkerReset, true);
-    assert.equal(canExecuteRun(s, false), false);
-
-    // Stale worker frame from previous run at step 20 MUST be rejected
-    s = reduceAttemptStore(s, {
-      type: "COMPLETE_RUN",
-      snapshot: makeCompletion(CFG_DEFAULT, 42),
-    });
-    assert.equal(s.active.completed, null);
-
-    // Worker confirms reset, learner predicts B and runs -> mode stays "prediction", Export === B
-    s = reduceAttemptStore(s, { type: "WORKER_RESET_CONFIRMED" });
-    s = runCompleteCycle(s, choicePred("oscillates-shrinks"));
-    assert.ok(s.active.completed);
-    assert.equal(s.active.completed.mode, "prediction");
-    assert.equal(s.active.completed.runtimePrediction?.value, "oscillates-shrinks");
-    assert.equal(s.completedAttempts.length, 2);
-  });
-
-  it("M1.5: Re-importing a record with identical settings clears old state and requires fresh prediction", () => {
-    let s = createInitialStore(CFG_DEFAULT, 42);
-    s = runCompleteCycle(s, choicePred("shrinks"));
-    s = reduceAttemptStore(s, {
-      type: "IMPORT_RECORD",
-      config: CFG_DEFAULT,
-      seed: 42,
-      claim: {
-        configKey: configKeyOf(CFG_DEFAULT, 42),
-        steps: 20,
-        end: "completed",
-        loss: 0.686,
-        x: 1.17,
-        y: 0.003,
-        behaviour: "oscillates-shrinks",
-      },
-    });
-    assert.equal(s.active.completed, null);
-    assert.equal(s.active.originalPrediction, null);
-    assert.equal(s.exploring, false);
-    assert.equal(canExecuteRun(s, false), false);
-    assert.equal(s.awaitingWorkerReset, true);
-  });
-
-  it("R3 / B3: Transfer & Exploration stay locked after 1-step unsure run AND after wrong Explain check", () => {
-    const oneStep: GradientDescentConfig = { ...CFG_DEFAULT, steps: 1 };
-    let s = createInitialStore(oneStep, 42);
-    s = reduceAttemptStore(s, { type: "SAVE_PREDICTION", submission: unsurePred() });
-    s = reduceAttemptStore(s, { type: "MARK_RUN_STARTED" });
-    s = reduceAttemptStore(s, {
-      type: "COMPLETE_RUN",
-      snapshot: makeCompletion(oneStep, 42, "undecided", 1),
-    });
-    assert.equal(canRevealSolution(s), false);
-    s = reduceAttemptStore(s, { type: "SELECT_EXPLANATION", choiceId: "undecided" });
-    s = reduceAttemptStore(s, { type: "CHECK_EXPLANATION", isCorrect: true });
-    assert.equal(canUnlockTransfer(s), false);
-    assert.equal(canUnlockExploration(s), false);
-
-    // Even a 20-step run with WRONG Explain check MUST NOT unlock Transfer or Exploration
-    let s2 = createInitialStore(CFG_DEFAULT, 42);
-    s2 = runCompleteCycle(s2, choicePred("oscillates-shrinks"), false);
-    assert.equal(canUnlockTransfer(s2), false);
-    assert.equal(canUnlockExploration(s2), false);
-    assert.equal(getActiveStageIndex(s2), 3);
-
-    // Correct Explain check unlocks both
-    s2 = reduceAttemptStore(s2, { type: "SELECT_EXPLANATION", choiceId: "alt-shrink" });
-    s2 = reduceAttemptStore(s2, { type: "CHECK_EXPLANATION", isCorrect: true });
-    assert.equal(canUnlockTransfer(s2), true);
-    assert.equal(canUnlockExploration(s2), true);
-    assert.equal(getActiveStageIndex(s2), 4);
-  });
-
-  it("R4: Running Exploration on same settings preserves earlier predicted attempt & keeps Transfer unlocked", () => {
-    let s = createInitialStore(CFG_DEFAULT, 42);
-    s = runCompleteCycle(s, choicePred("oscillates-shrinks"), true);
-    assert.equal(canUnlockTransfer(s), true);
-    assert.equal(s.completedAttempts.length, 1);
-
-    // Enable Free Exploration and re-run SAME settings via Reset
-    s = reduceAttemptStore(s, { type: "SET_EXPLORING", exploring: true });
-    s = reduceAttemptStore(s, { type: "RESET_PLAYBACK" });
-    s = reduceAttemptStore(s, { type: "WORKER_RESET_CONFIRMED" });
-    s = reduceAttemptStore(s, { type: "MARK_RUN_STARTED" });
-    s = reduceAttemptStore(s, {
-      type: "COMPLETE_RUN",
-      snapshot: makeCompletion(CFG_DEFAULT, 42),
-    });
-
-    assert.equal(s.completedAttempts.length, 2);
-    assert.equal(s.completedAttempts[0]?.completed?.mode, "prediction");
-    assert.equal(
-      s.completedAttempts[0]?.completed?.originalPrediction?.choiceId,
-      "oscillates-shrinks",
-    );
-    assert.equal(s.completedAttempts[1]?.completed?.mode, "exploration");
-    assert.equal(s.completedAttempts[1]?.completed?.originalPrediction, null);
-    assert.equal(canUnlockTransfer(s), true);
-  });
-
-  it("Model-based property test: 500 random 40-step action sequences preserve all 7 invariants", () => {
-    // Deterministic Mulberry32 PRNG (ADR-0004: Math.random forbidden)
-    let seed = 0x20261217;
-    const rand = () => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    const choices = ["shrinks", "oscillates-shrinks", "cycles", "grows", "stationary"];
-    const configs: GradientDescentConfig[] = [
-      CFG_DEFAULT,
-      { ...CFG_DEFAULT, steps: 21 },
-      { ...CFG_DEFAULT, lr: 0.04 },
-      { surface: "saddle", x0: 5, y0: 0.001, lr: 0.07, steps: 150 },
-      { surface: "two-minima", x0: 0, y0: 1, lr: 0.1, steps: 20 },
+  it("follows the hypothesis: steps, seed and repeating keep it, another rate asks again", () => {
+    const s = cycle(fresh(), choice("shrinks"));
+    const same: AttemptAction[] = [
+      configure({ steps: 21 }),
+      { type: "UPDATE_SEED", seed: 7 },
+      { type: "REPEAT_RUN" },
+      { type: "IMPORT_RECORD", config: DEFAULT, seed: 1, claim },
     ];
+    for (const action of same) {
+      const next = act(s, action);
+      assert.notEqual(next.active.attemptId, s.active.attemptId, action.type);
+      assert.equal(next.active.originalPrediction?.choiceId, "shrinks", action.type);
+      assert.equal(canEditPrediction(next.active), false, action.type);
+      assert.equal(next.active.completed, null, action.type);
+      assert.equal(next.completedAttempts[0]?.completed, s.active.completed, action.type);
+    }
+    const other = act(s, configure({ lr: 0.03 }));
+    assert.equal(other.active.originalPrediction, null);
+    assert.equal(canExecuteRun(other, false), false);
+  });
 
-    for (let trial = 0; trial < 500; trial++) {
-      let s = createInitialStore(CFG_DEFAULT, 42);
-      const lockedPredictions = new Map<string, string | null>();
-      let prevCompletedCount = 0;
-      let prevFullCycle = false;
+  it("the exploration switch changes no attempt that has a prediction or a result", () => {
+    const s = cycle(fresh(), choice("shrinks"));
+    const on = act(s, { type: "SET_EXPLORING", exploring: true });
+    assert.equal(on.active, s.active);
+    assert.equal(record(on.active.completed as CompletedRunSnapshot).mode, "prediction");
+    const explored = runToEnd(act(on, configure({ lr: 0.03 })));
+    assert.equal(explored.active.completed?.mode, "exploration");
+    const off = act(explored, { type: "SET_EXPLORING", exploring: false });
+    assert.equal(off.active, explored.active);
+  });
 
-      for (let step = 0; step < 40; step++) {
-        const pick = Math.floor(rand() * 14);
-        let act: AttemptAction;
-        if (pick === 0) {
-          act = {
-            type: "SAVE_PREDICTION",
-            submission: choicePred(choices[Math.floor(rand() * choices.length)] as string),
-          };
-        } else if (pick === 1) {
-          act = { type: "SET_EDITING_DRAFT", editing: rand() > 0.5 };
-        } else if (pick === 2) {
-          act = { type: "MARK_RUN_STARTED" };
-        } else if (pick === 3) {
-          act = { type: "WORKER_RESET_CONFIRMED" };
-        } else if (pick === 4) {
-          act = {
-            type: "OBSERVE_STEP",
-            furthest: 1 + Math.floor(rand() * 20),
-            configKey: s.active.configKey,
-          };
-        } else if (pick === 5) {
-          act = {
-            type: "COMPLETE_RUN",
-            snapshot: makeCompletion(s.active.config, s.active.seed),
-          };
-        } else if (pick === 6) {
-          act = { type: "RESET_PLAYBACK" };
-        } else if (pick === 7) {
-          act = { type: "START_NEW_ATTEMPT" };
-        } else if (pick === 8) {
-          act = {
-            type: "UPDATE_CONFIG",
-            config: configs[Math.floor(rand() * configs.length)] as GradientDescentConfig,
-          };
-        } else if (pick === 9) {
-          act = { type: "UPDATE_SEED", seed: Math.floor(rand() * 100) };
-        } else if (pick === 10) {
-          act = { type: "SET_EXPLORING", exploring: rand() > 0.5 };
-        } else if (pick === 11) {
-          act = { type: "SELECT_EXPLANATION", choiceId: "alt-shrink" };
-        } else if (pick === 12) {
-          act = { type: "CHECK_EXPLANATION", isCorrect: rand() > 0.4 };
+  it("a result that was seen without a prediction can never get one", () => {
+    let s = act(cycle(fresh()), { type: "SET_EXPLORING", exploring: true });
+    s = runToEnd(act(s, configure({ lr: 0.03 })));
+    s = act(s, { type: "SET_EXPLORING", exploring: false }, configure({ lr: 0.03, steps: 30 }));
+    assert.equal(s.active.mode, "exploration");
+    assert.equal(act(s, predict("shrinks")), s);
+    s = act(s, configure({ lr: 0.031 }));
+    assert.equal(s.active.mode, "prediction");
+  });
+
+  it("the exported record says the same as the attempt and can be read back", () => {
+    for (const p of [choice("grows"), unsure]) {
+      const snap = cycle(fresh(), p).active.completed as CompletedRunSnapshot;
+      const result = readRecord(writeRecord(record(snap)), [gradientDescent]);
+
+      const read = result.record;
+      assert.equal(read.mode, "prediction");
+      assert.deepEqual(read.prediction, snap.runtimePrediction);
+      assert.deepEqual(read.result.summary, snap.summary);
+    }
+  });
+});
+
+describe("The learning cycle", () => {
+  it("goes through five stages in order", () => {
+    let s = fresh();
+    const stages = [getActiveStageIndex(s)];
+    s = act(s, predict("grows"));
+    stages.push(getActiveStageIndex(s));
+    s = act(s, { type: "MARK_RUN_STARTED" });
+    s = act(s, { type: "OBSERVE_STEP", furthest: 3, configKey: s.active.configKey });
+    stages.push(getActiveStageIndex(s));
+    s = runToEnd(s);
+    stages.push(getActiveStageIndex(s));
+    s = act(
+      s,
+      { type: "SELECT_EXPLANATION", choiceId: "y-flip-shrink" },
+      { type: "CHECK_EXPLANATION" },
+    );
+    stages.push(getActiveStageIndex(s));
+    assert.deepEqual(stages, [0, 1, 2, 3, 4]);
+  });
+
+  it("opens the exercises only after a prediction, two steps and the true explanation", () => {
+    const explain = (s: AttemptStore, choiceId: string) =>
+      act(s, { type: "SELECT_EXPLANATION", choiceId }, { type: "CHECK_EXPLANATION" });
+    const ran = cycle(fresh(), unsure, false);
+    assert.equal(canUnlockTransfer(ran), false);
+    assert.equal(canRevealSolution(ran), true);
+    assert.equal(canUnlockTransfer(explain(ran, "y-smooth")), false);
+    assert.equal(canUnlockTransfer(explain(ran, "y-flip-shrink")), true);
+
+    const short = cycle(createInitialStore({ ...DEFAULT, steps: 1 }, 42), unsure);
+    assert.equal(short.active.explanation.correct, true);
+    assert.equal(canUnlockTransfer(short), false);
+    assert.equal(canRevealSolution(short), false);
+  });
+
+  it("ignores frames and results that belong to another run", () => {
+    const s = act(fresh(), predict("grows"), configure({ steps: 30 }), {
+      type: "MARK_RUN_STARTED",
+    });
+    assert.equal(act(s, { type: "COMPLETE_RUN", snapshot: replay(DEFAULT, 42) }), s);
+    const old = createInitialStore(DEFAULT, 42).active.configKey;
+    assert.equal(act(s, { type: "OBSERVE_STEP", furthest: 20, configKey: old }), s);
+  });
+
+  it("looking at an earlier run changes nothing and leads back", () => {
+    const s = act(cycle(fresh(), choice("grows")), configure({ lr: 0.03 }), predict("shrinks"));
+    const first = s.completedAttempts[0]?.attemptId as string;
+    const looking = act(s, { type: "OPEN_ATTEMPT", attemptId: first });
+    assert.deepEqual(looking.completedAttempts, s.completedAttempts);
+    const back = act(looking, { type: "OPEN_ATTEMPT", attemptId: s.active.attemptId });
+    assert.equal(back.active, s.active);
+    assert.equal(back.parked, null);
+  });
+});
+
+/**
+ * Random walks against a model that is simpler than the machine. The model only knows which
+ * hypothesis was predicted when, and what was finished. It reads nothing from the machine's own
+ * rules (canEditPrediction, isFullCycle, ...), so a wrong rule there shows up as a difference.
+ */
+describe("Random sequences of 18 kinds of actions", () => {
+  const RATES = [0.03, 0.04, 0.05, 0.06, 0.07];
+  const CHOICES = ["shrinks", "oscillates-shrinks", "cycles", "grows", "stationary"];
+  const TRUTH = ["y-smooth", "y-once", "y-flip-shrink", "y-flip-shrink", "y-flip-shrink"];
+  const ANSWERS = ["y-smooth", "y-once", "y-flip-shrink"];
+
+  it("never rewrite a result, a prediction or a mode, and open exercises only when earned", () => {
+    const { data } = createStreams(20261218);
+    const below = (n: number) => Math.floor(data.uniform() * n);
+    const reached = new Set<string>();
+
+    for (let walk = 0; walk < 300; walk++) {
+      let s = fresh();
+      const guesses = new Map<string, string>(); // hypothesis -> last guess before its result
+      const known = new Set<string>(); // hypotheses with a result that was seen
+      const archive = new Map<string, string>(); // attempt -> the finished run as text
+      let earned = false;
+
+      for (let i = 0; i < 100; i++) {
+        const { active } = s;
+        const { configKey, hypKey, config } = active;
+        const pick = below(18);
+        const guess = CHOICES[below(5)] as string;
+        const lr = RATES[below(5)] as number;
+        const steps = [1, 2, 20][below(3)] as number;
+        const ids = s.completedAttempts.map((a) => a.attemptId);
+        const actions: AttemptAction[][] = [
+          [predict(guess)],
+          [predict(guess), { type: "MARK_RUN_STARTED" }],
+          [{ type: "SET_EDITING_DRAFT", editing: below(2) === 1 }],
+          [{ type: "MARK_RUN_STARTED" }],
+          [{ type: "WORKER_RESET_CONFIRMED" }],
+          [{ type: "OBSERVE_STEP", furthest: 1, configKey }],
+          [{ type: "OBSERVE_STEP", furthest: 5, configKey: "another run" }],
+          [
+            { type: "WORKER_RESET_CONFIRMED" },
+            { type: "MARK_RUN_STARTED" },
+            { type: "COMPLETE_RUN", snapshot: replay(config, active.seed) },
+          ],
+          [{ type: "COMPLETE_RUN", snapshot: replay({ ...config, lr: 0.055 }, active.seed) }],
+          [{ type: "RESET_PLAYBACK" }],
+          [{ type: "REPEAT_RUN" }],
+          [{ type: "OPEN_ATTEMPT", attemptId: ids[below(ids.length)] ?? "none" }],
+          [configure({ lr, steps })],
+          [{ type: "UPDATE_SEED", seed: below(3) }],
+          [{ type: "SET_EXPLORING", exploring: below(2) === 1 }],
+          [
+            { type: "SELECT_EXPLANATION", choiceId: ANSWERS[below(3)] as string },
+            { type: "CHECK_EXPLANATION" },
+          ],
+          [{ type: "IMPORT_RECORD", config: { ...DEFAULT, lr, steps }, seed: 1, claim }],
+        ];
+        const before = s;
+        if (pick === 17) {
+          // Reload: everything goes through the storage format.
+          s = parseLessonState(serializeLessonState(s), "en") ?? s;
         } else {
-          act = {
-            type: "IMPORT_RECORD",
-            config: configs[Math.floor(rand() * configs.length)] as GradientDescentConfig,
-            seed: 42,
-            claim: {
-              configKey: s.active.configKey,
-              steps: 20,
-              end: "completed",
-              loss: 1,
-              x: 0,
-              y: 0,
-              behaviour: "shrinks",
-            },
-          };
+          for (const action of actions[pick] as AttemptAction[]) {
+            const was = s;
+            s = act(s, action);
+            if (action.type === "SAVE_PREDICTION" && s !== was) {
+              assert.ok(!known.has(hypKey), "a prediction was accepted after its result");
+              guesses.set(hypKey, guess);
+            }
+          }
         }
 
-        s = reduceAttemptStore(s, act);
+        // The model: a step that was shown, or a finished run, makes the result known.
+        const now = s.active;
+        if (now.observedSteps > 0 || now.completed) known.add(now.hypKey);
 
-        // Invariant 1: completedAttempts is append-only (never shrinks)
-        assert.ok(s.completedAttempts.length >= prevCompletedCount);
-        prevCompletedCount = s.completedAttempts.length;
-
-        // Invariant 2: completedFullCycle is monotonic (once unlocked, Transfer never re-locks — R4)
-        if (prevFullCycle) assert.equal(s.completedFullCycle, true);
-        prevFullCycle = s.completedFullCycle;
-
-        // Invariant 3: Once an attempt has observed steps, its originalPrediction NEVER mutates
-        if (s.active.observedSteps > 0 || s.active.completed !== null) {
-          const val = s.active.originalPrediction?.choiceId ?? null;
-          if (lockedPredictions.has(s.active.attemptId)) {
-            assert.equal(val, lockedPredictions.get(s.active.attemptId));
+        for (const a of s.completedAttempts) {
+          const run = a.completed as CompletedRunSnapshot;
+          const text = JSON.stringify({ ...run, attemptId: "", rows: run.rows.length });
+          // A reload numbers the attempts again, so runs are found by their content.
+          if (pick !== 17 && before.completedAttempts.some((b) => b.attemptId === a.attemptId)) {
+            assert.equal(text, archive.get(a.attemptId), "a finished run changed");
+          }
+          archive.set(a.attemptId, text);
+          const want = guesses.get(hypothesisKeyOf(run.config));
+          if (run.mode === "prediction") {
+            assert.equal(
+              run.originalPrediction?.choiceId,
+              want,
+              "not the prediction that was made",
+            );
           } else {
-            lockedPredictions.set(s.active.attemptId, val);
+            assert.equal(run.originalPrediction, null);
           }
-          assert.equal(canEditPrediction(s.active), false);
-        }
-
-        // Invariant 4: Every completed snapshot agrees 100% with Export JSON (M1)
-        for (const att of s.completedAttempts) {
-          assert.ok(att.completed);
-          const rec = buildExperimentRecordFromSnapshot(
-            att.completed,
-            gradientDescent.id,
-            gradientDescent.version,
-            RECORD_SCHEMA,
-            "chromium",
-          );
-          assert.equal(rec.mode, att.completed.mode);
-          assert.equal(
-            rec.prediction?.value ?? null,
-            att.completed.runtimePrediction?.value ?? null,
-          );
-          if (att.completed.mode === "prediction") {
-            assert.notEqual(att.completed.originalPrediction, null);
-            assert.notEqual(rec.prediction, null);
+          const r = record(run);
+          assert.equal(r.mode, run.mode);
+          assert.equal(r.prediction?.value ?? null, run.originalPrediction?.choiceId ?? null);
+          const truth = TRUTH[RATES.indexOf(run.config.lr)];
+          assert.equal(answerOf(run), truth);
+          if (run.mode === "prediction" && run.finalStep >= 2 && a.explanation.checked) {
+            if (a.explanation.selectedId === truth) earned = true;
           }
         }
+        assert.ok(s.completedAttempts.length >= before.completedAttempts.length || pick === 17);
+        assert.equal(canUnlockTransfer(s), earned, `walk ${walk}, action ${pick}`);
+        assert.equal(canUnlockExploration(s), earned);
+        if (!earned) assert.ok(s.completedAttempts.every((a) => a.mode === "prediction"));
+        if (canExecuteRun(s, false)) {
+          assert.equal(now.completed, null);
+          assert.ok(now.originalPrediction !== null || now.mode === "exploration");
+        }
+        reached.add(`${now.mode} ${now.phase}`);
+        if (earned) reached.add("earned");
       }
+    }
+    // The walks must really go everywhere, or the checks above prove little.
+    for (const state of [
+      "prediction draft",
+      "prediction predicted",
+      "prediction running",
+      "prediction observed",
+      "prediction completed",
+      "prediction explained",
+      "exploration draft",
+      "exploration completed",
+      "earned",
+    ]) {
+      assert.ok(reached.has(state), `never reached: ${state}, only ${[...reached]}`);
     }
   });
 });

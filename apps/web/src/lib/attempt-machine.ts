@@ -2,43 +2,37 @@ import type { Behaviour, GradientDescentConfig } from "@tensorfoundry/kernels";
 import type { ExperimentRecord, Prediction as RuntimePrediction } from "@tensorfoundry/runtime";
 import { hypothesis } from "@tensorfoundry/runtime";
 import type { DataPoint, PredictionSubmission } from "@tensorfoundry/ui";
+import { judge } from "./truth-model.ts";
 
 /**
- * Pure, single-source-of-truth educational attempt state machine (Workstream A, closes M1/A3, R3, R4, B3).
+ * The learning cycle as a pure state machine. Panel, stage strip, comparison and export all read
+ * the same attempt, so they cannot disagree.
  *
- * Architectural invariants:
- * 1. Every experiment lifecycle is an explicit `ExperimentAttempt` with a unique monotonic `attemptId`.
- * 2. UI feedback, ComparisonTable, PredictionGate, and Export JSON (`tf-experiment/1`) all read
- *    `originalPrediction`, `runtimePrediction`, and `mode` from the EXACT SAME `ExperimentAttempt`.
- * 3. Pre-observation edits (`observedSteps === 0`) replace the attempt's prediction everywhere.
- * 4. Once ANY computed step is observed (`observedSteps > 0` or `phase === "completed" | "explained"`),
- *    `originalPrediction` is permanently immutable for that attempt. Resetting playback to step 0
- *    NEVER unlocks retroactive editing of the observed attempt.
- * 5. Starting a `New prediction attempt` mints a fresh `attemptId`, clears the visible completed
- *    snapshot immediately, and sets `awaitingWorkerReset = true` so stale terminal snapshots from the
- *    previous worker run can never re-hydrate onto the new attempt.
- * 6. Changing parameters (including `steps`) after observation creates a fresh attempt requiring a
- *    new prediction (unless Free Exploration is active) — never silently unlocking the prior prediction.
- * 7. `completedAttempts` is append-only (keyed by `attemptId`). Running an Exploration attempt on
- *    previously tested settings NEVER overwrites or erases an earlier predicted attempt, and NEVER
- *    re-locks Transfer exercises.
- * 8. `Transfer exercises` and `Free exploration` unlock ONLY after completing a genuine predicted
- *    cycle: a non-exploration predicted run of `>= 2` steps (or stationary/overflow stop) followed by
- *    a CORRECT explanation check.
+ * 1. An attempt is one run of one configuration. A finished attempt never changes again, except that
+ *    its question can still be answered.
+ * 2. A prediction can be changed until the run starts, and never afterwards.
+ * 3. `mode` says what happened: an attempt with a prediction saved before its run is "prediction",
+ *    and any other is "exploration". The exploration switch only decides whether the next attempt
+ *    starts without a prediction; it cannot relabel an attempt that has one.
+ * 4. A prediction belongs to a hypothesis: surface, start and rate (document 07). Other steps,
+ *    another seed, the same run again or the same settings from a file keep it. Once its result was
+ *    seen it comes back locked. If it was seen without a prediction, every later run of it is
+ *    exploration. So nothing that was written down afterwards can be called a prediction.
+ * 5. Exercises and exploration are open if `isFullCycle` holds for some attempt. Nothing stores "is
+ *    unlocked", so nothing can set it: not a reload, not an import, not a switch.
  */
 
 export type AttemptPhase =
   "draft" | "predicted" | "running" | "observed" | "completed" | "explained";
 
-export interface CompletedRunSnapshot {
-  readonly attemptId: string;
+export type RunMode = "prediction" | "exploration";
+
+/** What a run computed. It never changes, and it does not need the worker any more. */
+export interface RunResult {
   readonly config: GradientDescentConfig;
   readonly seed: number;
   readonly hypKey: string;
   readonly configKey: string;
-  readonly mode: "prediction" | "exploration";
-  readonly originalPrediction: PredictionSubmission | null;
-  readonly runtimePrediction: RuntimePrediction | null;
   readonly end: ExperimentRecord["result"]["end"];
   readonly finalStep: number;
   readonly finalLoss: number | null;
@@ -48,8 +42,19 @@ export interface CompletedRunSnapshot {
   readonly near: "minimum" | "saddle" | "none";
   readonly hiddenWarning: boolean;
   readonly summary: Readonly<Record<string, number | string | null>>;
-  /** Full immutable loss series from step 0..finalStep so drawn-prediction feedback never shifts with slider (M5). */
+  /** Names and values of every metric of every step, one row per step. */
+  readonly columns: readonly string[];
+  readonly rows: Float64Array;
+  /** Position and loss from step 0 to the last finite step, read from `rows`. */
+  readonly path: readonly { readonly x: number; readonly y: number }[];
   readonly fullLossSeries: readonly DataPoint[];
+}
+
+export interface CompletedRunSnapshot extends RunResult {
+  readonly attemptId: string;
+  readonly mode: RunMode;
+  readonly originalPrediction: PredictionSubmission | null;
+  readonly runtimePrediction: RuntimePrediction | null;
 }
 
 export interface ExplanationProgress {
@@ -66,41 +71,42 @@ export interface ExperimentAttempt {
   readonly hypKey: string;
   readonly configKey: string;
   readonly phase: AttemptPhase;
-  /** Frozen when execution starts; cannot flip from "prediction" to "exploration" after completion. */
-  readonly mode: "prediction" | "exploration";
+  readonly mode: RunMode;
   readonly originalPrediction: PredictionSubmission | null;
   readonly runtimePrediction: RuntimePrediction | null;
-  /** Highest computed step observed in this attempt; once > 0, originalPrediction is locked forever. */
+  /** An earlier attempt showed a result for this hypothesis, so no prediction can be made now. */
+  readonly carried: boolean;
+  /** Highest computed step that was shown. */
   readonly observedSteps: number;
-  /** True while the user is actively editing a pre-observation prediction (locks Run). */
+  /** The prediction form is open (locks Run). */
   readonly editingDraft: boolean;
-  /** Immutable snapshot populated once when this attempt reaches a genuine computed terminal state. */
   readonly completed: CompletedRunSnapshot | null;
   readonly explanation: ExplanationProgress;
 }
 
 export interface ImportedClaim {
   readonly configKey: string;
+  readonly summary: Readonly<Record<string, number | string | null>>;
   readonly steps: number;
   readonly end: string;
-  readonly loss: number | null;
-  readonly x: number | null;
-  readonly y: number | null;
-  readonly behaviour: string | null;
 }
 
 export interface AttemptStore {
   readonly nextAttemptSeq: number;
   readonly active: ExperimentAttempt;
-  /** Append-only log of all genuinely completed attempts (never overwrites prior attempts on same settings — R4). */
+  /** All finished attempts in the order of their runs. Nothing is removed or replaced by another. */
   readonly completedAttempts: readonly ExperimentAttempt[];
-  /** True once the learner has completed at least one full predicted cycle (Predict -> Run >=2/stationary/overflow -> Correct Explain). */
-  readonly completedFullCycle: boolean;
-  /** Free exploration toggle (only toggleable once `completedFullCycle === true`). */
+  /** The unfinished attempt that was left to look at a finished one. */
+  readonly parked: ExperimentAttempt | null;
+  /** For each hypothesis the prediction, if there is one, and whether its result was seen. */
+  readonly predictions: Readonly<
+    Record<string, { readonly submission: PredictionSubmission | null; readonly seen: boolean }>
+  >;
+  /** New attempts start without a prediction. */
   readonly exploring: boolean;
-  /** Guards against stale worker `completed` frames after Reset / New attempt / Import until worker reports step 0 idle. */
+  /** Ignores what the worker still reports about the run before, until it is back at step 0. */
   readonly awaitingWorkerReset: boolean;
-  /** Unverified claim from an imported record (kept hidden until predicted & recomputed). */
+  /** What an imported file says about its run. Shown only beside a finished run of the same kind. */
   readonly importedClaim: ImportedClaim | null;
 }
 
@@ -110,6 +116,51 @@ export function hypothesisKeyOf(cfg: GradientDescentConfig): string {
 
 export function configKeyOf(cfg: GradientDescentConfig, seed: number): string {
   return `${cfg.surface}|${cfg.x0}|${cfg.y0}|${cfg.lr}|${cfg.steps}|${seed}`;
+}
+
+/** Builds the result of a run from the rows that the runtime recorded. */
+export function makeResult(run: {
+  readonly config: GradientDescentConfig;
+  readonly seed: number;
+  readonly end: RunResult["end"];
+  readonly furthest: number;
+  readonly columns: readonly string[];
+  readonly rows: Float64Array;
+  readonly summary: RunResult["summary"];
+}): RunResult {
+  const { config, seed, end, furthest, columns, summary } = run;
+  const width = columns.length;
+  const rows = run.rows.slice(0, (furthest + 1) * width);
+  const column = (name: string) => {
+    const at = columns.indexOf(name);
+    return Array.from({ length: furthest + 1 }, (_, step) => rows[step * width + at] ?? Number.NaN);
+  };
+  const ys = column("y");
+  const number = (key: string) => {
+    const v = summary[key];
+    return typeof v === "number" ? v : null;
+  };
+  const lossSeries: DataPoint[] = column("loss").map((y, x) => ({ x, y }));
+  if (end === "failed") lossSeries.push({ x: furthest + 1, y: null });
+  return {
+    config,
+    seed,
+    hypKey: hypothesisKeyOf(config),
+    configKey: configKeyOf(config, seed),
+    end,
+    finalStep: furthest,
+    finalLoss: number("loss"),
+    finalX: number("x"),
+    finalY: number("y"),
+    behaviour: (summary.behaviour ?? "undecided") as Behaviour,
+    near: summary.near === "minimum" || summary.near === "saddle" ? summary.near : "none",
+    hiddenWarning: summary.hidden === "part-does-not-shrink",
+    summary,
+    columns,
+    rows,
+    path: column("x").map((x, step) => ({ x, y: ys[step] as number })),
+    fullLossSeries: lossSeries,
+  };
 }
 
 export function toRuntimePrediction(sub: PredictionSubmission): RuntimePrediction {
@@ -130,97 +181,125 @@ export function toRuntimePrediction(sub: PredictionSubmission): RuntimePredictio
   return { kind: "choice", value: "typed-note", confidence };
 }
 
-function emptyExplanation(): ExplanationProgress {
-  return { selectedId: "", checked: false, correct: false, reflection: "" };
-}
+const NO_EXPLANATION: ExplanationProgress = {
+  selectedId: "",
+  checked: false,
+  correct: false,
+  reflection: "",
+};
 
-function makeAttempt(
-  seq: number,
+/** A new attempt. It takes over a known prediction for its hypothesis, unless exploring. */
+function mint(
+  store: Pick<AttemptStore, "nextAttemptSeq" | "predictions" | "exploring">,
   config: GradientDescentConfig,
   seed: number,
-  exploring: boolean,
 ): ExperimentAttempt {
+  const hypKey = hypothesisKeyOf(config);
+  const known = store.predictions[hypKey];
+  const prediction = store.exploring ? null : (known?.submission ?? null);
+  const seen = known?.seen ?? false;
+  const mode = store.exploring || (seen && !prediction) ? "exploration" : "prediction";
   return {
-    attemptId: `attempt-${seq}`,
+    attemptId: `attempt-${store.nextAttemptSeq}`,
     config,
     seed,
-    hypKey: hypothesisKeyOf(config),
+    hypKey,
     configKey: configKeyOf(config, seed),
-    phase: "draft",
-    mode: exploring ? "exploration" : "prediction",
-    originalPrediction: null,
-    runtimePrediction: null,
+    phase: prediction ? "predicted" : "draft",
+    mode,
+    originalPrediction: prediction,
+    runtimePrediction: prediction && toRuntimePrediction(prediction),
+    carried: seen,
     observedSteps: 0,
-    editingDraft: !exploring,
+    editingDraft: mode === "prediction" && !prediction,
     completed: null,
-    explanation: emptyExplanation(),
+    explanation: NO_EXPLANATION,
+  };
+}
+
+/** Replaces the active attempt by a new one. Finished attempts stay in the list. */
+export function next(
+  store: AttemptStore,
+  config: GradientDescentConfig,
+  seed: number,
+  change: Partial<Pick<AttemptStore, "exploring" | "predictions" | "importedClaim">> = {},
+): AttemptStore {
+  const base = { ...store, ...change };
+  return {
+    ...base,
+    nextAttemptSeq: store.nextAttemptSeq + 1,
+    parked: null,
+    awaitingWorkerReset: true,
+    active: mint(base, config, seed),
   };
 }
 
 export function createInitialStore(config: GradientDescentConfig, seed: number): AttemptStore {
+  const empty = { nextAttemptSeq: 1, predictions: {}, exploring: false };
   return {
+    ...empty,
     nextAttemptSeq: 2,
-    active: makeAttempt(1, config, seed, false),
+    active: mint(empty, config, seed),
     completedAttempts: [],
-    completedFullCycle: false,
-    exploring: false,
+    parked: null,
     awaitingWorkerReset: false,
     importedClaim: null,
   };
 }
 
-/** True if this completed snapshot qualifies as a substantive run for solution & full-cycle gating (B3, R3). */
+/** Enough steps to say something: two or more, or a run that had to end sooner. */
 export function isSubstantiveRun(snap: CompletedRunSnapshot | null): boolean {
   if (!snap) return false;
   return snap.finalStep >= 2 || snap.behaviour === "stationary" || snap.end === "failed";
 }
 
-/** True if `Edit prediction` is allowed on the active attempt (strictly BEFORE any computed step is observed — A3/M1). */
-export function canEditPrediction(attempt: ExperimentAttempt): boolean {
+/** Predicted, run and correctly explained. The only thing that opens exercises and exploration. */
+export function isFullCycle({ completed, explanation }: ExperimentAttempt): boolean {
   return (
-    attempt.originalPrediction !== null &&
-    attempt.observedSteps === 0 &&
-    attempt.completed === null &&
-    attempt.phase === "predicted"
+    completed !== null &&
+    completed.mode === "prediction" &&
+    completed.originalPrediction !== null &&
+    isSubstantiveRun(completed) &&
+    explanation.checked &&
+    explanation.selectedId === answerOf(completed)
   );
 }
 
-/** True if the original prediction is permanently locked for the active attempt (after observation). */
-export function isPredictionLockedAfterObservation(attempt: ExperimentAttempt): boolean {
-  return attempt.observedSteps > 0 || attempt.completed !== null;
+/** The id of the statement that explains a finished run. */
+export function answerOf(snap: CompletedRunSnapshot): string {
+  return judge({ config: snap.config, path: snap.path, overflow: snap.end === "failed" }).answer;
 }
 
-/** True if Run / Next step are unlocked for the active attempt. */
+export function canEditPrediction(a: ExperimentAttempt): boolean {
+  return !a.carried && (a.phase === "draft" || a.phase === "predicted") && a.observedSteps === 0;
+}
+
+export function isPredictionLockedAfterObservation(a: ExperimentAttempt): boolean {
+  return a.carried || a.observedSteps > 0 || a.completed !== null;
+}
+
 export function canExecuteRun(store: AttemptStore, workerUnavailable: boolean): boolean {
-  if (workerUnavailable) return false;
   const a = store.active;
-  if (a.mode === "exploration") return true;
-  if (a.editingDraft) return false;
-  return a.originalPrediction !== null;
+  if (workerUnavailable || a.completed !== null) return false;
+  return a.mode === "exploration" || (a.originalPrediction !== null && !a.editingDraft);
 }
 
-/** True if `Show full solution` may be unlocked (requires substantive completed run of active attempt — A2, B3). */
 export function canRevealSolution(store: AttemptStore): boolean {
   return isSubstantiveRun(store.active.completed);
 }
 
-/** True if Transfer exercises are unlocked (strictly after >= 1 full predicted cycle with CORRECT explanation — R3, R4). */
 export function canUnlockTransfer(store: AttemptStore): boolean {
-  return store.completedFullCycle;
+  return store.completedAttempts.some(isFullCycle);
 }
 
-/** True if Free Exploration toggle is available (strictly after >= 1 full predicted cycle — B3, R3). */
-export function canUnlockExploration(store: AttemptStore): boolean {
-  return store.completedFullCycle;
-}
+export const canUnlockExploration = canUnlockTransfer;
 
-/** Current stage index (0=Predict, 1=Run, 2=Observe, 3=Explain, 4=Transfer) for the 5-stage stepper. */
-export function getActiveStageIndex(store: AttemptStore): number {
-  const a = store.active;
+/** 0 predict, 1 run, 2 observe, 3 explain, 4 transfer. */
+export function getActiveStageIndex({ active: a }: AttemptStore): number {
   if (a.mode === "prediction" && (a.originalPrediction === null || a.editingDraft)) return 0;
-  if (!a.completed) return 1;
-  if (!a.explanation.checked || !a.explanation.correct) return 3;
-  return 4;
+  if (a.observedSteps === 0 && a.completed === null) return 1;
+  if (!isSubstantiveRun(a.completed)) return 2;
+  return a.explanation.correct ? 4 : 3;
 }
 
 export type AttemptAction =
@@ -229,20 +308,15 @@ export type AttemptAction =
   | { readonly type: "MARK_RUN_STARTED" }
   | { readonly type: "WORKER_RESET_CONFIRMED" }
   | { readonly type: "OBSERVE_STEP"; readonly furthest: number; readonly configKey: string }
-  | {
-      readonly type: "COMPLETE_RUN";
-      readonly snapshot: Omit<
-        CompletedRunSnapshot,
-        "attemptId" | "mode" | "originalPrediction" | "runtimePrediction"
-      >;
-    }
+  | { readonly type: "COMPLETE_RUN"; readonly snapshot: RunResult }
   | { readonly type: "RESET_PLAYBACK" }
-  | { readonly type: "START_NEW_ATTEMPT" }
+  | { readonly type: "REPEAT_RUN" }
+  | { readonly type: "OPEN_ATTEMPT"; readonly attemptId: string }
   | { readonly type: "UPDATE_CONFIG"; readonly config: GradientDescentConfig }
   | { readonly type: "UPDATE_SEED"; readonly seed: number }
   | { readonly type: "SET_EXPLORING"; readonly exploring: boolean }
   | { readonly type: "SELECT_EXPLANATION"; readonly choiceId: string }
-  | { readonly type: "CHECK_EXPLANATION"; readonly isCorrect: boolean }
+  | { readonly type: "CHECK_EXPLANATION" }
   | { readonly type: "SET_REFLECTION"; readonly text: string }
   | {
       readonly type: "IMPORT_RECORD";
@@ -250,361 +324,200 @@ export type AttemptAction =
       readonly seed: number;
       readonly claim: ImportedClaim;
     }
-  | { readonly type: "RESTORE_CYCLE"; readonly exploring: boolean };
+  | { readonly type: "RESTORE"; readonly store: AttemptStore };
+
+/** Changes the answer to the question of a finished attempt, here and in the list. */
+function explain(store: AttemptStore, change: Partial<ExplanationProgress>): AttemptStore {
+  const explanation = { ...store.active.explanation, ...change };
+  const active: ExperimentAttempt = {
+    ...store.active,
+    explanation,
+    phase: explanation.correct ? "explained" : "completed",
+  };
+  return {
+    ...store,
+    active,
+    completedAttempts: store.completedAttempts.map((a) =>
+      a.attemptId === active.attemptId ? active : a,
+    ),
+  };
+}
 
 export function reduceAttemptStore(store: AttemptStore, action: AttemptAction): AttemptStore {
-  const active = store.active;
+  const { active } = store;
+  const idle = active.originalPrediction === null ? "draft" : "predicted";
 
   switch (action.type) {
     case "SAVE_PREDICTION": {
-      // A3/M1: Never allow overwriting originalPrediction once any step has been observed!
-      if (active.observedSteps > 0 || active.completed !== null) {
-        return store;
-      }
-      const nextActive: ExperimentAttempt = {
-        ...active,
-        mode: "prediction",
-        phase: "predicted",
-        originalPrediction: action.submission,
-        runtimePrediction: toRuntimePrediction(action.submission),
-        editingDraft: false,
+      if (!canEditPrediction(active)) return store;
+      const { submission } = action;
+      return {
+        ...store,
+        predictions: { ...store.predictions, [active.hypKey]: { submission, seen: false } },
+        active: {
+          ...active,
+          mode: "prediction",
+          phase: "predicted",
+          originalPrediction: submission,
+          runtimePrediction: toRuntimePrediction(submission),
+          editingDraft: false,
+        },
       };
-      return { ...store, active: nextActive };
     }
 
     case "SET_EDITING_DRAFT": {
-      // A3/M1: Cannot enter edit mode after any step is observed
-      if (action.editing && (active.observedSteps > 0 || active.completed !== null)) {
-        return store;
-      }
-      if (active.editingDraft === action.editing) return store;
-      return {
-        ...store,
-        active: {
-          ...active,
-          editingDraft: action.editing,
-          phase: action.editing
-            ? "draft"
-            : active.originalPrediction !== null
-              ? "predicted"
-              : "draft",
-        },
-      };
+      if (active.editingDraft === action.editing || !canEditPrediction(active)) return store;
+      return { ...store, active: { ...active, editingDraft: action.editing } };
     }
 
     case "MARK_RUN_STARTED": {
-      if (
-        active.mode === "prediction" &&
-        (active.originalPrediction === null || active.editingDraft)
-      ) {
-        return store;
-      }
+      if (!canExecuteRun(store, false)) return store;
       return {
         ...store,
         awaitingWorkerReset: false,
-        active: {
-          ...active,
-          phase: "running",
-          editingDraft: false,
-        },
+        active: { ...active, phase: "running", editingDraft: false },
       };
     }
 
-    case "WORKER_RESET_CONFIRMED": {
-      if (!store.awaitingWorkerReset) return store;
-      return { ...store, awaitingWorkerReset: false };
-    }
+    case "WORKER_RESET_CONFIRMED":
+      return store.awaitingWorkerReset ? { ...store, awaitingWorkerReset: false } : store;
 
     case "OBSERVE_STEP": {
-      if (store.awaitingWorkerReset) return store;
-      if (action.configKey !== active.configKey) return store;
-      if (action.furthest <= active.observedSteps) return store;
-      return {
-        ...store,
-        active: {
-          ...active,
-          observedSteps: action.furthest,
-          editingDraft: false,
-          phase: active.completed ? active.phase : "observed",
-        },
-      };
+      const expected = action.configKey === active.configKey && !store.awaitingWorkerReset;
+      if (!expected || active.completed || action.furthest <= active.observedSteps) return store;
+      if (active.mode === "prediction" && active.originalPrediction === null) return store;
+      return { ...seen(store), active: { ...active, ...observed, observedSteps: action.furthest } };
     }
 
     case "COMPLETE_RUN": {
-      if (store.awaitingWorkerReset) return store;
-      if (action.snapshot.configKey !== active.configKey) return store;
-      // Only accept completion if execution was actually permitted (has prediction or exploration mode)
+      const expected = action.snapshot.configKey === active.configKey && !store.awaitingWorkerReset;
+      if (!expected || active.completed) return store;
       if (active.mode === "prediction" && active.originalPrediction === null) return store;
-      // Record completion ONCE per attempt (never overwrite completed attempt on later state changes!)
-      if (active.completed !== null) return store;
-
-      const completed: CompletedRunSnapshot = {
-        ...action.snapshot,
-        attemptId: active.attemptId,
-        mode: active.mode,
-        originalPrediction: active.originalPrediction,
-        runtimePrediction: active.runtimePrediction,
-      };
-      const nextActive: ExperimentAttempt = {
+      const { attemptId, mode, originalPrediction, runtimePrediction } = active;
+      const finished: ExperimentAttempt = {
         ...active,
+        ...observed,
         phase: "completed",
-        observedSteps: Math.max(active.observedSteps, completed.finalStep),
-        editingDraft: false,
-        completed,
-      };
-      const existingIdx = store.completedAttempts.findIndex(
-        (a) => a.attemptId === nextActive.attemptId,
-      );
-      const nextCompletedAttempts =
-        existingIdx >= 0
-          ? store.completedAttempts.map((a, i) => (i === existingIdx ? nextActive : a))
-          : [...store.completedAttempts, nextActive];
-      return {
-        ...store,
-        active: nextActive,
-        completedAttempts: nextCompletedAttempts,
-      };
-    }
-
-    case "RESET_PLAYBACK": {
-      // M1 & R4 FIX:
-      // - If Free Exploration is enabled and the active attempt already completed, mint a fresh
-      //   exploration attempt so running the same settings in Exploration mode NEVER overwrites
-      //   the previous predicted attempt in `completedAttempts` (R4).
-      // - Otherwise, reset worker playback to step 0 while PRESERVING `observedSteps > 0` and
-      //   `originalPrediction` immutability if already observed (NEVER unlocks retroactive Edit — M1).
-      if (store.exploring && active.completed !== null) {
-        const nextSeq = store.nextAttemptSeq;
-        const fresh = makeAttempt(nextSeq, active.config, active.seed, true);
-        return {
-          ...store,
-          nextAttemptSeq: nextSeq + 1,
-          awaitingWorkerReset: true,
-          active: fresh,
-        };
-      }
-      if (active.observedSteps === 0 && active.completed === null) {
-        return { ...store, awaitingWorkerReset: true };
-      }
-      return {
-        ...store,
-        awaitingWorkerReset: true,
-        active: {
-          ...active,
-          phase: "observed",
-          observedSteps: Math.max(1, active.observedSteps),
-          editingDraft: false,
-          completed: null,
-          explanation: emptyExplanation(),
+        observedSteps: Math.max(active.observedSteps, action.snapshot.finalStep),
+        completed: {
+          ...action.snapshot,
+          attemptId,
+          mode,
+          originalPrediction,
+          runtimePrediction,
         },
       };
+      return {
+        ...seen(store),
+        active: finished,
+        completedAttempts: [...store.completedAttempts, finished],
+      };
     }
 
-    case "START_NEW_ATTEMPT": {
-      // M1 FIX: Mints a fresh prediction attemptId, turns off Free Exploration for this explicit
-      // prediction attempt, clears old result & explanation immediately, and sets awaitingWorkerReset
-      // so stale worker frames at step 20 cannot leak into the new attempt.
-      const nextSeq = store.nextAttemptSeq;
-      const fresh = makeAttempt(nextSeq, active.config, active.seed, false);
+    // A run that did not finish starts again from step 0. A finished one is only looked at again
+    // from the start, which is a matter for the page: there is nothing to undo.
+    case "RESET_PLAYBACK": {
+      if (active.completed) return store;
+      const phase = active.observedSteps > 0 ? "observed" : idle;
+      return { ...store, awaitingWorkerReset: true, active: { ...active, phase } };
+    }
+
+    case "REPEAT_RUN":
+      return active.completed ? next(store, active.config, active.seed) : store;
+
+    // Looking at another run changes none of them. An unfinished one starts again at step 0.
+    case "OPEN_ATTEMPT": {
+      const known = [...store.completedAttempts, ...(store.parked ? [store.parked] : [])];
+      const found = known.find((a) => a.attemptId === action.attemptId);
+      if (!found || found.attemptId === active.attemptId) return store;
+      const parked = active.completed ? store.parked : active;
+      const back = found === store.parked;
       return {
         ...store,
-        nextAttemptSeq: nextSeq + 1,
-        exploring: false,
         awaitingWorkerReset: true,
-        active: fresh,
+        parked: back ? null : parked,
+        active: found,
       };
     }
 
     case "UPDATE_CONFIG": {
-      const same =
-        action.config.surface === active.config.surface &&
-        action.config.x0 === active.config.x0 &&
-        action.config.y0 === active.config.y0 &&
-        action.config.lr === active.config.lr &&
-        action.config.steps === active.config.steps;
-      if (same) return store;
-
-      const nextHyp = hypothesisKeyOf(action.config);
-      const nextCfgKey = configKeyOf(action.config, active.seed);
-
-      // If ONLY `steps` changed BEFORE any observation AND user already saved a prediction for this hypothesis,
-      // preserve the pre-observation prediction cleanly!
-      if (nextHyp === active.hypKey && active.observedSteps === 0 && active.completed === null) {
-        return {
-          ...store,
-          active: {
-            ...active,
-            config: action.config,
-            configKey: nextCfgKey,
-          },
-        };
+      const configKey = configKeyOf(action.config, active.seed);
+      if (configKey === active.configKey) return store;
+      const untouched = active.observedSteps === 0 && active.completed === null;
+      if (untouched && hypothesisKeyOf(action.config) === active.hypKey) {
+        const changed = { ...active, config: action.config, configKey, phase: idle } as const;
+        return { ...store, active: changed };
       }
-
-      // Otherwise (different hypothesis, OR changing steps AFTER observation — M1 row 2!):
-      // mint a fresh attempt so prior observed predictions can NEVER be edited retroactively!
-      const nextSeq = store.nextAttemptSeq;
-      const fresh = makeAttempt(nextSeq, action.config, active.seed, store.exploring);
-      return {
-        ...store,
-        nextAttemptSeq: nextSeq + 1,
-        awaitingWorkerReset: true,
-        active: fresh,
-      };
+      return next(store, action.config, active.seed);
     }
 
     case "UPDATE_SEED": {
       if (action.seed === active.seed) return store;
-      const nextCfgKey = configKeyOf(active.config, action.seed);
-      // Changing seed alone before observation keeps the saved prediction (ADR / Doc 07 rule)
       if (active.observedSteps === 0 && active.completed === null) {
-        return {
-          ...store,
-          active: {
-            ...active,
-            seed: action.seed,
-            configKey: nextCfgKey,
-          },
-        };
+        const configKey = configKeyOf(active.config, action.seed);
+        const changed = { ...active, seed: action.seed, configKey, phase: idle } as const;
+        return { ...store, active: changed };
       }
-      // After observation, mint a fresh attempt keeping the same prediction locked if re-running same hypothesis?
-      // Better: start a fresh attempt with the new seed so every attempt has one clean (config, seed, prediction).
-      const nextSeq = store.nextAttemptSeq;
-      const fresh = makeAttempt(nextSeq, active.config, action.seed, store.exploring);
-      return {
-        ...store,
-        nextAttemptSeq: nextSeq + 1,
-        awaitingWorkerReset: true,
-        active: fresh,
-      };
+      return next(store, active.config, action.seed);
     }
 
     case "SET_EXPLORING": {
-      if (!store.completedFullCycle && action.exploring) return store;
-      if (store.exploring === action.exploring) return store;
-      // R4 FIX: Toggling Free Exploration NEVER mutates an already completed or observed attempt!
-      // If the active attempt has NOT started yet (`observedSteps === 0 && completed === null`), update its mode cleanly;
-      // if it already ran/completed, keep it untouched in `completedAttempts` and switch mode for future attempts.
-      if (active.observedSteps === 0 && active.completed === null) {
-        const nextMode = action.exploring ? "exploration" : "prediction";
-        return {
-          ...store,
-          exploring: action.exploring,
-          active: {
-            ...active,
-            mode: nextMode,
-            editingDraft: !action.exploring && active.originalPrediction === null,
-          },
-        };
-      }
-      return { ...store, exploring: action.exploring };
+      const { exploring } = action;
+      if (store.exploring === exploring || (exploring && !canUnlockExploration(store)))
+        return store;
+      // An attempt that has a prediction, or that has begun, keeps its mode.
+      const open =
+        active.originalPrediction === null &&
+        active.phase === "draft" &&
+        active.completed === null &&
+        active.observedSteps === 0;
+      if (!open) return { ...store, exploring };
+      const again = mint({ ...store, exploring }, active.config, active.seed);
+      return { ...store, exploring, active: { ...again, attemptId: active.attemptId } };
     }
 
-    case "SELECT_EXPLANATION": {
-      if (!active.completed) return store;
-      return {
-        ...store,
-        active: {
-          ...active,
-          explanation: {
-            ...active.explanation,
-            selectedId: action.choiceId,
-            checked: false,
-            correct: false,
-          },
-        },
-      };
-    }
+    // A correct answer is final, so what it opened has a lasting reason.
+    case "SELECT_EXPLANATION":
+      if (!active.completed || active.explanation.correct) return store;
+      return explain(store, { selectedId: action.choiceId, checked: false });
 
     case "CHECK_EXPLANATION": {
-      if (!active.completed || !active.explanation.selectedId) return store;
-      const nextExplanation: ExplanationProgress = {
-        ...active.explanation,
-        checked: true,
-        correct: action.isCorrect,
-      };
-      // R3 & B3 FIX: Full cycle completes ONLY when:
-      // 1) mode === "prediction" (not exploration),
-      // 2) originalPrediction is genuine (not null, and not a 1-step "I don't know yet"),
-      // 3) run is substantive (>= 2 steps or stationary/overflow stop), AND
-      // 4) explanation check is CORRECT!
-      const qualifiesFullCycle =
-        active.mode === "prediction" &&
-        active.originalPrediction !== null &&
-        isSubstantiveRun(active.completed) &&
-        action.isCorrect;
-
-      const nextActive: ExperimentAttempt = {
-        ...active,
-        phase: action.isCorrect ? "explained" : active.phase,
-        explanation: nextExplanation,
-      };
-      // Also sync the matching entry in completedAttempts
-      const nextCompleted = store.completedAttempts.map((a) =>
-        a.attemptId === active.attemptId ? nextActive : a,
-      );
-      return {
-        ...store,
-        active: nextActive,
-        completedAttempts: nextCompleted,
-        completedFullCycle: store.completedFullCycle || qualifiesFullCycle,
-      };
+      const { selectedId, correct } = active.explanation;
+      if (!active.completed || !selectedId || correct) return store;
+      return explain(store, { checked: true, correct: selectedId === answerOf(active.completed) });
     }
 
-    case "SET_REFLECTION": {
-      if (!active.completed) return store;
-      const nextActive: ExperimentAttempt = {
-        ...active,
-        explanation: {
-          ...active.explanation,
-          reflection: action.text,
-        },
-      };
-      return {
-        ...store,
-        active: nextActive,
-        completedAttempts: store.completedAttempts.map((a) =>
-          a.attemptId === active.attemptId ? nextActive : a,
-        ),
-      };
-    }
+    case "SET_REFLECTION":
+      return active.completed ? explain(store, { reflection: action.text }) : store;
 
-    case "IMPORT_RECORD": {
-      // M1 row 5 + C3: Mint a fresh prediction attempt for the imported config/seed,
-      // clear old active view immediately, keep all prior completed attempts intact,
-      // and store the unverified claim (hidden until predicted & recomputed).
-      const nextSeq = store.nextAttemptSeq;
-      const fresh = makeAttempt(nextSeq, action.config, action.seed, false);
-      return {
-        ...store,
-        nextAttemptSeq: nextSeq + 1,
+    // The settings of a file, as if the learner had entered them. The prediction in the file is not
+    // the learner's and is not used.
+    case "IMPORT_RECORD":
+      return next(store, action.config, action.seed, {
         exploring: false,
-        awaitingWorkerReset: true,
         importedClaim: action.claim,
-        active: fresh,
-      };
-    }
+      });
 
-    case "RESTORE_CYCLE": {
-      const nextExploring = action.exploring;
-      if (active.observedSteps === 0 && active.completed === null) {
-        return {
-          ...store,
-          completedFullCycle: true,
-          exploring: nextExploring,
-          active: {
-            ...active,
-            mode: nextExploring ? "exploration" : "prediction",
-            editingDraft: !nextExploring && active.originalPrediction === null,
-          },
-        };
-      }
-      return {
-        ...store,
-        completedFullCycle: true,
-        exploring: nextExploring,
-      };
+    // Saved work must not replace anything done since the page opened.
+    case "RESTORE": {
+      const fresh = active.phase === "draft" && store.completedAttempts.length === 0;
+      return fresh ? action.store : store;
     }
   }
+}
+
+const observed = { phase: "observed", editingDraft: false } as const;
+
+/**
+ * The result for this hypothesis is known now. What was predicted before, or that nothing was, can
+ * not change any more.
+ */
+function seen(store: AttemptStore): AttemptStore {
+  const { hypKey, originalPrediction } = store.active;
+  const known = store.predictions[hypKey];
+  if (known?.seen) return store;
+  const entry = { submission: originalPrediction, seen: true };
+  return { ...store, predictions: { ...store.predictions, [hypKey]: entry } };
 }
 
 /**

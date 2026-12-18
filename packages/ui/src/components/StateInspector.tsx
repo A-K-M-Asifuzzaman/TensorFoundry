@@ -27,6 +27,7 @@ export function StateInspector({ title, entries, locale = "en" }: StateInspector
   const t = STRINGS[locale];
   const [mode, setMode] = useState<"table" | "tree">("table");
   const [copied, setCopied] = useState(false);
+  const hasPrevious = entries.some((e) => e.previous !== undefined);
 
   const handleCopy = async () => {
     const obj = Object.fromEntries(entries.map((e) => [e.key, e.value ?? null]));
@@ -73,7 +74,7 @@ export function StateInspector({ title, entries, locale = "en" }: StateInspector
               <tr>
                 <th scope="col">{locale === "bn" ? "চলক" : "Quantity"}</th>
                 <th scope="col">{locale === "bn" ? "বর্তমান মান" : "Current"}</th>
-                <th scope="col">{locale === "bn" ? "অবস্থা" : "Status"}</th>
+                {hasPrevious ? <th scope="col">{locale === "bn" ? "অবস্থা" : "Status"}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -83,17 +84,19 @@ export function StateInspector({ title, entries, locale = "en" }: StateInspector
                 return (
                   <tr key={entry.key} data-changed={changed ? "true" : "false"}>
                     <td>{entry.label}</td>
-                    <td className="tf-mono">
+                    <td className={typeof entry.value === "string" ? "" : "tf-mono"}>
                       {formatEntryValue(entry.value, locale)}
                       {entry.unit ? ` ${entry.unit}` : ""}
                     </td>
-                    <td>
-                      {changed ? (
-                        <span className="tf-changed-tag">{t.changed}</span>
-                      ) : (
-                        <span className="tf-muted">—</span>
-                      )}
-                    </td>
+                    {hasPrevious ? (
+                      <td>
+                        {changed ? (
+                          <span className="tf-changed-tag">{t.changed}</span>
+                        ) : (
+                          <span className="tf-muted">—</span>
+                        )}
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })}

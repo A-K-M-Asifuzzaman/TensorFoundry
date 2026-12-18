@@ -25,6 +25,10 @@ export interface WorkspaceShellProps {
   readonly prediction: ReactNode;
   readonly controls: ReactNode;
   readonly guidance: ReactNode;
+  /** Lesson variant: what comes after the experiment, below the instrument. */
+  readonly after?: ReactNode;
+  /** Lesson variant: the short code of the lesson, beside the site name. */
+  readonly code?: string;
   /** Optional layout variant ("lesson" removes mobile nested chart scroll and stabilizes tablet header wrapping). */
   readonly variant?: "specimen" | "lesson";
 }
@@ -142,11 +146,14 @@ export function WorkspaceShell({
   prediction,
   controls,
   guidance,
+  after,
+  code,
   variant = "specimen",
 }: WorkspaceShellProps) {
   const t = STRINGS[locale];
   const [theme, setTheme] = useTheme();
-  const [pathCollapsed, setPathCollapsed] = useState(false);
+  // In a lesson the instrument gets the width; the path is one press away.
+  const [pathCollapsed, setPathCollapsed] = useState(variant === "lesson");
   const [guidanceCollapsed, setGuidanceCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -250,13 +257,16 @@ export function WorkspaceShell({
           <span className="tf-muted" aria-hidden="true">
             /
           </span>
+          {code ? <span className="tf-workspace__code">{code}</span> : null}
           <h1 className="tf-workspace__heading">{title}</h1>
-          <span
-            className={`tf-badge tf-badge--${badgeTone}`}
-            data-provenance={badgeTone === "computed" ? "computed" : undefined}
-          >
-            {badgeLabel ?? t.devSpecimenBadge}
-          </span>
+          {badgeLabel || variant === "specimen" ? (
+            <span
+              className={`tf-badge tf-badge--${badgeTone}`}
+              data-provenance={badgeTone === "computed" ? "computed" : undefined}
+            >
+              {badgeLabel ?? t.devSpecimenBadge}
+            </span>
+          ) : null}
         </div>
         <div className="tf-topbar__nav">
           <fieldset className="tf-segmented tf-fieldset-reset tf-workspace__panel-toggles">
@@ -317,6 +327,7 @@ export function WorkspaceShell({
                 <aside className="tf-workspace__guidance" aria-label={t.guidance}>
                   {guidance}
                 </aside>
+                {after ? <div className="tf-workspace__after">{after}</div> : null}
               </>
             ) : (
               <>

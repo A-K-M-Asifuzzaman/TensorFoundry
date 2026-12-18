@@ -26,10 +26,13 @@ const copy = LESSON_COPY.en;
           <div class="tf-lesson-advanced__body">
             <p class="tf-prose">{copy.readingSummary}</p>
             {copy.readingParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
-            {copy.advancedParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
           </div>
         </div>
       </details>
     </section>
+    <details slot="postGrid" class="tf-lesson-theory">
+      <summary>{copy.theorySummary}</summary>
+      {copy.advancedParagraphs.map((p) => <p class="tf-prose">{p}</p>)}
+    </details>
   </GradientDescentLessonLab>
 </EnglishLessonLayout>

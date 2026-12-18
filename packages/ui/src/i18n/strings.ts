@@ -26,6 +26,7 @@ export interface UiStrings {
   readonly predictionEdit: string;
   readonly predictionRecordedPrefix: string;
   readonly predictionDrawHelp: string;
+  readonly predictionTextNotKept: string;
   readonly sliderSuffix: string;
   readonly resetParameter: string;
   readonly resetExperiment: string;
@@ -89,7 +90,7 @@ export const STRINGS: Record<Locale, UiStrings> = {
     provenanceComputed: "Computed",
     provenancePrecomputed: "Precomputed",
     provenanceIllustrative: "Illustrative",
-    predictionEyebrow: "Prediction ink",
+    predictionEyebrow: "Your prediction",
     predictionInputMode: "Prediction input mode",
     predictionChoose: "Choose",
     predictionDraw: "Draw",
@@ -100,9 +101,10 @@ export const STRINGS: Record<Locale, UiStrings> = {
     predictionEdit: "Edit prediction",
     predictionRecordedPrefix: "Prediction saved:",
     predictionDrawHelp:
-      "Click or drag on the plot area, or enter values in the step fields below (leave a field blank to omit that step).",
+      "Tap, click or draw from side to side in the plot area, or type values below. Leave a step blank to say nothing about it.",
+    predictionTextNotKept: "In your own words (the text itself is not saved)",
     sliderSuffix: "slider",
-    resetParameter: "Reset parameter",
+    resetParameter: "Reset",
     resetExperiment: "Reset experiment",
     runControlsLabel: "Run controls",
     run: "Run",
@@ -163,7 +165,7 @@ export const STRINGS: Record<Locale, UiStrings> = {
     provenanceComputed: "হিসাবকৃত",
     provenancePrecomputed: "পূর্ব-হিসাবকৃত",
     provenanceIllustrative: "চিত্রিত উদাহরণ",
-    predictionEyebrow: "অনুমানের কালি",
+    predictionEyebrow: "আপনার অনুমান",
     predictionInputMode: "অনুমানের ধরন",
     predictionChoose: "বেছে নিন",
     predictionDraw: "আঁকুন",
@@ -174,9 +176,10 @@ export const STRINGS: Record<Locale, UiStrings> = {
     predictionEdit: "অনুমান বদলান",
     predictionRecordedPrefix: "অনুমান সংরক্ষিত:",
     predictionDrawHelp:
-      "গ্রাফের ভেতরে ক্লিক বা টেনে আঁকুন, অথবা নিচের সংখ্যা-ঘর ব্যবহার করুন (কোনো ধাপ বাদ দিতে ঘর খালি রাখুন)।",
+      "গ্রাফের ভেতরে ট্যাপ বা ক্লিক করুন, পাশাপাশি টেনে আঁকুন, অথবা নিচে সংখ্যা লিখুন। কোনো ধাপ নিয়ে কিছু বলতে না চাইলে ঘরটি খালি রাখুন।",
+    predictionTextNotKept: "নিজের ভাষায় লেখা (লেখাটি নিজে সংরক্ষিত হয় না)",
     sliderSuffix: "স্লাইডার",
-    resetParameter: "প্যারামিটার পূর্বাবস্থায় নিন",
+    resetParameter: "আগের মান",
     resetExperiment: "পরীক্ষা পুনরায় শুরু",
     runControlsLabel: "নিয়ন্ত্রণ বার",
     run: "চালান",

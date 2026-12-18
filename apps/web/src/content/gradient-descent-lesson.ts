@@ -1,4 +1,5 @@
 import type { Behaviour, GradientDescentConfig, Surface } from "@tensorfoundry/kernels";
+import type { PredictionChoice } from "@tensorfoundry/ui";
 import { type Locale, toLocaleDigits } from "@tensorfoundry/ui/format";
 
 export interface SurfaceCodeLines {
@@ -16,7 +17,7 @@ export interface SurfaceMetadata {
   readonly summary: string;
   /** Non-spoiler observation hints shown before running an experiment (R2). */
   readonly preRunHints: readonly [string, string];
-  /** Full mathematical hints unlocked after running an experiment. */
+  /** The rules behind the result. Shown after the steps were seen. */
   readonly hints: readonly [string, string, string];
   readonly stationaryPoints: ReadonlyArray<{
     readonly x: number;
@@ -53,6 +54,8 @@ export interface TransferQuestion {
   readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly correctId: string;
   readonly explanation: string;
+  /** A way to check a wrong answer, without giving the right one. */
+  readonly tryAgain: string;
 }
 
 export interface LessonCopy {
@@ -70,11 +73,15 @@ export interface LessonCopy {
   readonly misconceptionTitle: string;
   readonly misconceptionBody: string;
   readonly readingSummary: string;
-  readonly backgroundSummary: string;
+  readonly theorySummary: string;
   readonly readingParagraphs: readonly string[];
   readonly advancedParagraphs: readonly string[];
   readonly surfaces: Readonly<Record<Surface, SurfaceMetadata>>;
   readonly presets: readonly NeutralPreset[];
+  readonly predictionPrompt: (surface: string, x0: string, y0: string, lr: string) => string;
+  /** What can be predicted. The ids are behaviours of the kernel. */
+  readonly predictionChoices: readonly PredictionChoice[];
+  readonly predictionNote: string;
   readonly behaviours: Readonly<Record<Behaviour, string>>;
   readonly hiddenWarning: string;
   readonly nearLabels: Readonly<Record<"minimum" | "saddle" | "none", string>>;
@@ -84,8 +91,6 @@ export interface LessonCopy {
   readonly transferQuestions: readonly TransferQuestion[];
   readonly labels: {
     readonly computedBadge: string;
-    readonly precomputedBadge: string;
-    readonly explorationBadge: string;
     readonly computedNote: string;
     readonly surfaceLegend: string;
     readonly presetsLegend: string;
@@ -99,10 +104,6 @@ export interface LessonCopy {
     readonly precomputedFallbackTitle: string;
     readonly precomputedFallbackNote: string;
     readonly lossChartTitle: string;
-    readonly pathChartTitle: string;
-    readonly chartTabLoss: string;
-    readonly chartTabPath: string;
-    readonly directManipHint: string;
     readonly freeExploreLabel: string;
     readonly freeExploreHelp: string;
     readonly transferCheckBtn: string;
@@ -116,34 +117,26 @@ export interface LessonCopy {
     readonly importPasteLabel: string;
     readonly importPastePlaceholder: string;
     readonly importApplyBtn: string;
-    readonly importedHiddenNote: string;
-    readonly importedReadOnlyNote: string;
     readonly importedClaimHeading: string;
-    readonly importedClaimNote: string;
     readonly compareTitle: string;
     readonly compareWaitNote: string;
     readonly comparePredictionRow: string;
     readonly compareBehaviourRow: string;
     readonly compareModeRow: string;
     readonly modePredictionLabel: string;
-    readonly modeExplorationLabel: string;
     readonly hintTitle: string;
     readonly hintLockedReason: string;
     readonly stepUnit: string;
     readonly lossUnit: string;
     readonly codeTitle: string;
     readonly inspectorPrefix: string;
-    readonly inspectedStepNote: (step: number, completedSteps: number) => string;
-    readonly workerStatsLabel: string;
-    readonly snapshotsUnit: string;
     readonly behaviourLabel: string;
     readonly nearLabel: string;
-    readonly pendingOutcome: string;
     readonly lockedAfterObsNote: string;
     readonly newAttemptBtn: string;
+    readonly noPredictionNote: string;
     readonly explainHeading: string;
     readonly explainCompareTitle: string;
-    readonly explainOriginalPredLabel: string;
     readonly explainObservedLabel: string;
     readonly explainCheckBtn: string;
     readonly explainReflectionLabel: string;
@@ -156,7 +149,42 @@ export interface LessonCopy {
     readonly workerLoadFailedMsg: string;
     readonly hiddenWarningTitle: string;
     readonly importRejectedTitle: string;
-    readonly importLoadedTitle: string;
+    readonly stageGroup: string;
+    readonly stageLocked: string;
+    readonly pathChartTitle: string;
+    readonly chartChoice: string;
+    readonly moveStart: string;
+    readonly moveHelp: string;
+    readonly moveKeeps: string;
+    readonly moveApply: string;
+    readonly moveCancel: string;
+    readonly moveHandle: string;
+    readonly settingsTitle: string;
+    readonly seedLabel: string;
+    readonly seedNote: string;
+    readonly readyNote: string;
+    readonly predictFirst: string;
+    readonly computingNote: string;
+    readonly pausedNote: string;
+    readonly toExplain: string;
+    readonly toTransfer: string;
+    readonly runAgain: string;
+    readonly rewind: string;
+    readonly explainWait: string;
+    readonly oneStepNote: string;
+    readonly behaviourHidden: string;
+    readonly runsTitle: string;
+    readonly runsNote: string;
+    readonly currentAttempt: string;
+    readonly modeExplorationLabel: string;
+    readonly recordTitle: string;
+    readonly recordHidden: string;
+    readonly recordOtherVersion: string;
+    readonly recordStart: string;
+    readonly recordStarted: string;
+    readonly recordClose: string;
+    readonly claimSame: string;
+    readonly claimDiffers: string;
   };
 }
 
@@ -257,29 +285,30 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
     locale: "en",
     pageTitle: "L05 · Gradient descent | TensorFoundry",
     metaDescription:
-      "Interactive gradient descent laboratory (L05, PL-04): predict, compute in a float64 Web Worker, compare, explain curvature and stability on four surfaces, and diagnose diverging logs.",
+      "Interactive gradient descent laboratory: predict what the steps do, compute them in the browser, and explain the result on four surfaces.",
     lessonCode: "L05 · PL-04",
     heading: "Gradient descent on surfaces",
     switchHref: "/bn/lessons/gradient-descent/",
     switchLabel: "বাংলা",
     statusHref: "/",
-    briefSummary: "Lesson brief, testable misconception & Hessian background (MA-05)",
-    objectiveTitle: "Learning objective (MA-05)",
+    briefSummary: "About this lesson: goal, question, method",
+    objectiveTitle: "What you will be able to do",
     objectiveBody:
-      "Predict and explain how learning rate η and local curvature L govern whether fixed-step gradient descent contracts smoothly, alternates while shrinking, cycles, stalls at a saddle, or grows out of bounds.",
-    misconceptionTitle: "Testable hypothesis",
+      "Predict what fixed-size steps do on a surface, and explain it from the learning rate and the curvature of the surface (MA-05).",
+    misconceptionTitle: "A claim to test",
     misconceptionBody:
-      "“A larger learning rate always trains faster.” Test on the live surface whether increasing η always reduces loss faster—or whether steep curvature sets a strict stability limit.",
+      "“A larger learning rate always trains faster.” Test it: predict, run, and compare two learning rates on the same surface.",
     readingSummary:
-      "Every run executes the accepted float64 PL-04 kernel in an isolated Web Worker. Commit a prediction, run or step through the trajectory, compare your prediction with computed evidence, explain the mechanism, and unlock transfer exercises.",
-    backgroundSummary: "Background reading & Hessian curvature derivation",
+      "Save a prediction, then run the experiment or go step by step. Your browser computes every number on this page while you watch. Then compare your prediction with the result and explain the difference. That opens two exercises.",
+    theorySummary: "Theory: curvature decides (read it after your first run)",
     readingParagraphs: [
-      "Gradient descent shifts a parameter vector opposite to its local gradient: p_{t+1} = p_t − η · ∇f(p_t). Because the gradient points uphill, taking a sufficiently small step moves downhill on a smooth surface—provided the step does not overshoot the far wall of a steep valley.",
-      "Watch both the 2D (x, y) contour path and the loss curve. Click or drag on the 2D contour surface to move the starting point (x₀, y₀), and use Next step, Back, or the step scrubber to inspect each update.",
+      "Gradient descent moves a point against its gradient: pₜ₊₁ = pₜ − η ∇f(pₜ). The gradient points uphill, so a small enough step goes downhill. How long a step is depends on two things: the learning rate η and how steep the surface is at that point.",
+      "The first chart shows the path of the point over the contour lines of the surface. The second shows the loss at each step. To start somewhere else, use “Move start point” under the path chart or type x₀ and y₀.",
     ],
     advancedParagraphs: [
-      "Near a smooth minimum, a second-order Taylor expansion is governed by the Hessian matrix H of second partial derivatives. Along an eigendirection with positive curvature eigenvalue λ, one fixed-step update multiplies the error component by (1 − ηλ).",
-      "For positive quadratic curvature λ: (1) 0 < ηλ < 1 gives smooth contraction without a sign flip; (2) ηλ = 1 eliminates that component in a single step; (3) 1 < ηλ < 2 gives alternating contraction (sign flips above 1/λ while amplitude shrinks); (4) ηλ = 2 gives undamped constant-amplitude alternation; and (5) ηλ > 2 gives alternating growth (divergence). With largest positive eigenvalue L, the quadratic stability boundary is η = 2/L. On nonlinear surfaces such as the curved valley or two minima, this Hessian bound applies locally near a stationary point and does not guarantee global convergence from arbitrary starts.",
+      "Near a smooth minimum the surface looks like a quadratic bowl, described by the matrix H of second derivatives. Along a direction in which the curvature is λ, one step multiplies the distance to the minimum by 1 − ηλ.",
+      "For λ > 0 there are five cases. If 0 < ηλ < 1, the distance shrinks and keeps its sign. If ηλ = 1, one step removes it. If 1 < ηλ < 2, it changes its sign in every step and still shrinks. If ηλ = 2, it changes its sign and keeps its size. If ηλ > 2, it changes its sign and grows. With L the largest curvature, all directions shrink for η < 2/L.",
+      "On the curved valley and on the surface with two minima the curvature changes from place to place. There the limit 2/L is a statement about points near a minimum. It does not say what happens from a start far away.",
     ],
     surfaces: {
       quadratic: {
@@ -315,7 +344,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         ],
         hints: [
           "The valley floor curves along y = x², with steep walls perpendicular to the curve and a gentle slope along the floor.",
-          "At larger stable rates (such as η ≈ 0.03–0.039), updates cross back and forth across the steep walls while advancing slowly; at very small rates (such as η = 0.01), steps stay on one side of the floor without zig-zagging.",
+          "From the example start (1.05, 1.05), a rate of 0.039 makes the steps cross the floor again and again while they get shorter. With 0.01 they stay on one side of the floor.",
           "At (1, 1) the largest Hessian eigenvalue is approximately L ≈ 50.8, giving a local stability limit near 2/L ≈ 0.0394; nonlinear curvature varies elsewhere.",
         ],
         stationaryPoints: [{ x: 1, y: 1, kind: "minimum", label: "Minimum (1, 1)" }],
@@ -400,27 +429,36 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         config: { surface: "two-minima", x0: -0.2, y0: 1, lr: 0.08, steps: 60 },
       },
     ],
+    predictionPrompt: (surface, x0, y0, lr) =>
+      `${surface}, start (${x0}, ${y0}), learning rate η = ${lr}. What will the steps do?`,
+    predictionChoices: [
+      { id: "shrinks", label: "The steps get much shorter, without a zigzag" },
+      { id: "oscillates-shrinks", label: "The steps zigzag, and the zigzag dies down" },
+      { id: "cycles", label: "The steps zigzag, and the zigzag keeps its size" },
+      { id: "grows", label: "The steps get longer" },
+      { id: "stationary", label: "Nothing moves" },
+    ],
+    predictionNote:
+      "Much shorter: the last step is at most a tenth of the first. Zigzag: one part of the gradient changes its sign in three steps in a row.",
     behaviours: {
-      shrinks:
-        "Steps were shrinking without repeated sign flips by the end of the run (on non-convex surfaces, steps can first accelerate across a flat region before shrinking)",
-      "oscillates-shrinks": "Gradient flipped sign across steps while shrinking in magnitude",
-      cycles: "Gradient alternated sign while keeping constant magnitude over the last 10 steps",
-      grows: "Loss or gradient grew (or overflowed to non-finite) in the observed steps",
-      stationary: "Starting gradient is exactly zero at this point; no movement occurred",
-      undecided: "Observed steps are not sufficient to classify long-term settling",
+      shrinks: "The steps got much shorter, without a zigzag",
+      "oscillates-shrinks": "The steps zigzagged, and the zigzag died down",
+      cycles: "The steps zigzagged, and the zigzag kept its size",
+      grows: "The steps got longer",
+      stationary: "Nothing moved",
+      undecided: "These steps do not settle it",
     },
     hiddenWarning:
-      "Note: local curvature indicates a non-shrinking direction (η ≥ 2/L or negative curvature) that may grow in later steps.",
+      "At the last point one direction does not shrink at this learning rate. The steps so far do not show it, but later steps can grow.",
     nearLabels: {
       minimum: "Near a local minimum",
       saddle: "Near a saddle point",
       none: "Not within 0.1 of a stationary point",
     },
-    transferHeading: "Transfer exercises (L05)",
-    transferIntro:
-      "Apply curvature and stability reasoning to unfamiliar, non-preset training scenarios without re-running the model.",
+    transferHeading: "Exercises",
+    transferIntro: "Use what you found on two problems that are new to you. No run is needed.",
     transferLockedNote:
-      "Complete one full predicted cycle above (Predict → Run ≥ 2 steps → Correct Explain) to unlock transfer exercises.",
+      "Opens after one full cycle: save a prediction, run at least two steps, and explain the result correctly.",
     transferQuestions: [
       {
         id: "q-unscaled-feature",
@@ -435,6 +473,8 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         correctId: "b",
         explanation:
           "With L = 100, sign flips begin above 1/L = 0.010 and divergence begins above 2/L = 0.020. At η = 0.015 (1 < ηL = 1.5 < 2), the factor 1 − 100(0.015) = −0.5 flips sign every step while halving the amplitude. By contrast, η = 0.005 contracts without flipping sign, η = 0.020 cycles with factor −1, and η = 0.030 diverges with factor −2.",
+        tryAgain:
+          "Work out 1 − 100η for your answer. Is it negative, so that the sign changes? Is its size below 1, so that w₂ shrinks?",
       },
       {
         id: "q-diagnose-log",
@@ -444,7 +484,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
           provenance: "precomputed",
           provenanceLabel: "Precomputed",
           provenanceSource:
-            "Generated by scripts/verify_lesson_examples.py using PL-04 v1.1.0 (quadratic, x0 = 5, y0 = 1, η = 0.09, seed = 0).",
+            "PL-04 v1.1.0, quadratic bowl, start (5, 1), η = 0.09, 4 steps, seed 0 (nothing is random). Written 2026-12-17; scripts/verify_lesson_examples.py recomputes it with the 60-digit reference on every check.",
           headers: ["Step", "y coordinate", "Loss f(x, y)"],
           rows: enLogRows(),
         },
@@ -461,126 +501,148 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         correctId: "b",
         explanation:
           "Each step multiplies y by 1 − 25(0.09) = −1.25, so y both flips sign and grows by 25% per step. More steps only drive overflow faster, and PL-04 is deterministic (uses no randomness), so changing the seed changes nothing. Lowering η below 2/L = 0.08 restores |1 − ηL| < 1.",
+        tryAgain:
+          "Divide each y in the table by the one before. What does that factor do to y if the run goes on, and which of the four fixes changes the factor?",
       },
     ],
     labels: {
       computedBadge: "Computed",
-      precomputedBadge: "Precomputed",
-      explorationBadge: "Exploration",
-      computedNote:
-        "Computed live in float64 by @tensorfoundry/kernels (PL-04 v1.1.0) inside an isolated Web Worker.",
+      computedNote: "Computed in your browser in float64 by the PL-04 kernel v1.1.0.",
       surfaceLegend: "Surface",
-      presetsLegend: "Neutral starting configurations",
+      presetsLegend: "Examples",
       lrLabel: "Learning rate (η)",
       x0Label: "Start x₀",
       y0Label: "Start y₀",
-      stepsLabel: "Planned steps",
-      seekLabel: "Scrub computed step",
+      stepsLabel: "Number of steps",
+      seekLabel: "Look at step",
       cancelBtn: "Cancel run",
-      retryWorkerBtn: "Reset & retry worker",
-      precomputedFallbackTitle: "Precomputed reference example (worker unavailable)",
+      retryWorkerBtn: "Try again",
+      precomputedFallbackTitle: "An example that was computed earlier",
       precomputedFallbackNote:
-        "The live Web Worker could not run in this browser context. Precomputed reference (scripts/verify_lesson_examples.py, PL-04 v1.1.0, quadratic, (5, 1), η = 0.09, steps 0–4): loss grows 25.0000 → 29.8825 → 39.0894 → 54.7821 → 80.3840.",
-      lossChartTitle: "Loss vs. step",
-      pathChartTitle: "2D path (x, y)",
-      chartTabLoss: "Loss vs. step",
-      chartTabPath: "2D path (x, y)",
-      directManipHint: "Click or drag on the contour surface to move start (x₀, y₀).",
-      freeExploreLabel: "Free exploration mode",
+        "Precomputed (PL-04 v1.1.0, quadratic bowl, start (5, 1), η = 0.09, seed 0; checked by scripts/verify_lesson_examples.py). Loss at steps 0 to 4: 25.0000 → 29.8825 → 39.0894 → 54.7821 → 80.3840.",
+      lossChartTitle: "Loss by step",
+      freeExploreLabel: "Free exploration",
       freeExploreHelp:
-        "Unlocked after completing one full predicted learning cycle. Runs without a prediction are labelled Exploration and preserve earlier predicted runs.",
+        "New runs start without a prediction and are marked “Exploration”. Runs that have a prediction keep it.",
       transferCheckBtn: "Check answer",
       transferCorrect: "Correct",
-      transferIncorrect: "Not quite — check how η relates to 1/L and 2/L",
-      explainCorrectTitle: "Mechanism confirmed",
-      explainIncorrectTitle: "Re-check the mechanism",
-      recordSectionTitle: "Experiment record (tf-experiment/1)",
-      exportJsonBtn: "Export JSON",
-      importJsonLabel: "Import JSON file",
-      importPasteLabel: "Or paste tf-experiment/1 JSON",
+      transferIncorrect: "Not yet",
+      explainCorrectTitle: "Yes, that explains it",
+      explainIncorrectTitle: "That does not fit this run",
+      recordSectionTitle: "Save or load an experiment",
+      exportJsonBtn: "Export this run (JSON)",
+      importJsonLabel: "Load a JSON file",
+      importPasteLabel: "or paste its text",
       importPastePlaceholder: '{"schema":"tf-experiment/1",...}',
-      importApplyBtn: "Validate & load record",
-      importedHiddenNote:
-        "Imported experiment loaded. Its stored summary stays hidden until you record your own prediction and recompute locally.",
-      importedReadOnlyNote:
-        "Imported record uses another kernel version and is shown read-only (cannot be re-executed here).",
-      importedClaimHeading: "Unverified claim from imported record",
-      importedClaimNote:
-        "Compare the imported file's claimed summary below against your locally computed result above.",
-      compareTitle: "Compare completed runs (computed)",
-      compareWaitNote:
-        "Complete a second distinct run to compare two computed trajectories side by side.",
-      comparePredictionRow: "Original prediction",
-      compareBehaviourRow: "Observed behaviour",
-      compareModeRow: "Run mode",
-      modePredictionLabel: "Predicted",
-      modeExplorationLabel: "Exploration",
-      hintTitle: "Hint ladder",
-      hintLockedReason:
-        "Complete a predicted run of at least 2 steps (or a stationary/overflow stop) before revealing the run-scoped explanation.",
+      importApplyBtn: "Read record",
+      importedClaimHeading: "Your run and the loaded record",
+      compareTitle: "Compare the last two runs",
+      compareWaitNote: "Run a second experiment to compare the two here.",
+      comparePredictionRow: "Prediction",
+      compareBehaviourRow: "What the steps did",
+      compareModeRow: "Kind of run",
+      modePredictionLabel: "With a prediction",
+      hintTitle: "Hints",
+      hintLockedReason: "The full explanation opens after a run of at least two steps.",
       stepUnit: "Step (t)",
       lossUnit: "Loss f(x, y)",
       codeTitle: "Reference step (Python)",
-      inspectorPrefix: "Computed state · step",
-      inspectedStepNote: (step, completed) =>
-        `Inspecting historical step ${step} of a completed ${completed}-step run. Completed-run summary and explanation remain visible.`,
-      workerStatsLabel: "Worker runtime",
-      snapshotsUnit: "snapshots",
-      behaviourLabel: "Observed behaviour",
-      nearLabel: "Stationary proximity",
-      pendingOutcome: "Hidden until run ends",
+      inspectorPrefix: "Values at step",
+      behaviourLabel: "What the steps did",
+      nearLabel: "Where the run ended",
       lockedAfterObsNote:
-        "Original prediction is locked for this attempt after observation and cannot be rewritten retroactively.",
-      newAttemptBtn: "New prediction attempt (resets to step 0)",
-      explainHeading: "Observe, compare & explain",
-      explainCompareTitle: "Prediction vs. computed evidence",
-      explainOriginalPredLabel: "Your original prediction",
-      explainObservedLabel: "Computed outcome",
+        "You have seen a result for this surface, start and learning rate, so this prediction stays. For a new one, change one of them.",
+      newAttemptBtn: "Go to the settings",
+      noPredictionNote:
+        "You saw a result for this surface, start and learning rate without a prediction, so these runs count as exploration. Change one of the three to make a prediction.",
+      explainHeading: "Compare and explain",
+      explainCompareTitle: "Your prediction and the result",
+      explainObservedLabel: "Result",
       explainCheckBtn: "Check explanation",
-      explainReflectionLabel: "Post-experiment reflection (optional, stored separately)",
-      explainReflectionPlaceholder:
-        "In your own words, what changed in your mental model after observing this run?",
-      explainReflectionNote:
-        "Free-text reflections are never auto-graded and never overwrite your original prediction.",
-      stageLabels: ["1. Predict", "2. Run", "3. Observe", "4. Explain", "5. Transfer"],
+      explainReflectionLabel: "What did you learn? (optional)",
+      explainReflectionPlaceholder: "In your own words",
+      explainReflectionNote: "Not graded, and not saved when you leave the page.",
+      stageLabels: ["Predict", "Run", "Observe", "Explain", "Transfer"],
       stageCompletedSr: "Completed",
-      workerStoppedTitle: "Computation stopped",
+      workerStoppedTitle: "The computation stopped",
       workerInterruptedMsg:
-        "The worker timed out and was stopped to keep the page responsive. Use Reset & retry worker to start a fresh worker.",
-      workerLoadFailedMsg:
-        "The live Web Worker failed to start. Use Reset & retry worker, or inspect the precomputed example below.",
-      hiddenWarningTitle: "Hidden non-shrinking direction",
-      importRejectedTitle: "Import rejected",
-      importLoadedTitle: "Record loaded",
+        "The computation did not answer and was stopped. The steps you see were computed before.",
+      workerLoadFailedMsg: "The computation could not start in this browser.",
+      hiddenWarningTitle: "This may not stay so",
+      importRejectedTitle: "This record cannot be read",
+      stageGroup: "Steps of this lesson",
+      stageLocked: "not open yet",
+      pathChartTitle: "Path (x, y)",
+      chartChoice: "Show",
+      moveStart: "Move start point",
+      moveHelp:
+        "Tap or click a place, drag the ring, or move it with the arrow keys (Shift for larger moves). Nothing changes until you press “Use this start”.",
+      moveKeeps: "This starts a new attempt. Your finished run stays in the list.",
+      moveApply: "Use this start",
+      moveCancel: "Cancel",
+      moveHandle: "Start point. Arrow keys move it, Enter uses it, Escape cancels.",
+      settingsTitle: "Set up the experiment",
+      seedLabel: "Seed",
+      seedNote:
+        "Stored with the record. Gradient descent here uses no random numbers, so the seed does not change the result.",
+      readyNote: "Ready to run.",
+      predictFirst: "Save a prediction first. Then you can run.",
+      computingNote: "Computing…",
+      pausedNote: "Paused. Run the remaining steps to finish.",
+      toExplain: "Explain the result",
+      toTransfer: "Go to the exercises",
+      runAgain: "Run again",
+      rewind: "Back to step 0",
+      explainWait:
+        "After a run of at least two steps, your prediction is compared with the result here, and you explain why the steps did what they did.",
+      oneStepNote:
+        "One step is not enough to say what the steps do. Set the number of steps to 2 or more and run again.",
+      behaviourHidden: "Shown when the run ends",
+      runsTitle: "Your runs",
+      runsNote: "Finished runs are kept as they are. Open one to look at it again.",
+      currentAttempt: "Current attempt (not finished)",
+      modeExplorationLabel: "Exploration",
+      recordTitle: "Record of an earlier run",
+      recordHidden:
+        "The record also holds a result and perhaps a prediction. They are not shown, because they could give the answer away. Your current attempt has not changed.",
+      recordOtherVersion: "This page cannot run it again, so it can only be read.",
+      recordStart: "Try these settings myself",
+      recordStarted:
+        "The settings of the record are loaded. Your own prediction comes first, then your run.",
+      recordClose: "Close record",
+      claimSame: "The record gives the same result as your run.",
+      claimDiffers:
+        "The record gives a different result from your run. Your run was computed here, so use that one.",
     },
   },
   bn: {
     locale: "bn",
     pageTitle: "L05 · গ্রেডিয়েন্ট ডিসেন্ট | TensorFoundry",
     metaDescription:
-      "ইন্টারেক্টিভ গ্রেডিয়েন্ট ডিসেন্ট ল্যাবরেটরি (L05, PL-04): অনুমান করুন, বিচ্ছিন্ন ওয়েব ওয়ার্কারে float64 গণনা চালান, তুলনা ও ব্যাখ্যা করুন এবং চারটি পৃষ্ঠে লার্নিং রেট ও বক্রতার প্রভাব বিশ্লেষণ করুন।",
+      "গ্রেডিয়েন্ট ডিসেন্টের পরীক্ষাগার: ধাপগুলো কী করবে অনুমান করুন, ব্রাউজারেই গণনা চালান, আর চারটি পৃষ্ঠে ফলাফলের কারণ ব্যাখ্যা করুন।",
     lessonCode: "L05 · PL-04",
     heading: "পৃষ্ঠের ওপর গ্রেডিয়েন্ট ডিসেন্ট",
     switchHref: "/en/lessons/gradient-descent/",
     switchLabel: "English",
     statusHref: "/",
-    briefSummary: "পাঠের সংক্ষিপ্তসার, যাচাইযোগ্য ধারণা ও হেসিয়ান পটভূমি (MA-05)",
-    objectiveTitle: "শিখন উদ্দেশ্য (MA-05)",
+    briefSummary: "এই পাঠ: উদ্দেশ্য, প্রশ্ন ও পদ্ধতি",
+    objectiveTitle: "যা করতে পারবেন",
     objectiveBody:
-      "লার্নিং রেট η ও বক্রতা L কীভাবে গ্রেডিয়েন্ট ডিসেন্টের মসৃণ সংকোচন, দোলন, চক্র, স্যাডলে স্থিরতা বা বিচ্যুতি নির্ধারণ করে তা অনুমান ও ব্যাখ্যা করা।",
-    misconceptionTitle: "যাচাইযোগ্য ধারণা",
+      "নির্দিষ্ট লার্নিং রেটে ধাপগুলো একটি পৃষ্ঠে কী করবে তা অনুমান করা, এবং লার্নিং রেট ও পৃষ্ঠের বক্রতা দিয়ে তার কারণ ব্যাখ্যা করা (MA-05)।",
+    misconceptionTitle: "যে দাবি যাচাই করবেন",
     misconceptionBody:
-      "“বড় লার্নিং রেট মানেই দ্রুত শেখা।” বড় η কি সবসময় ক্ষতি দ্রুত কমায়, নাকি খাড়া বক্রতা একটি কঠোর স্থিতিশীলতার সীমা আরোপ করে—তা সরাসরি পৃষ্ঠে পরীক্ষা করে দেখুন।",
+      "“বড় লার্নিং রেট মানেই দ্রুত শেখা।” যাচাই করুন: অনুমান করুন, চালান, আর একই পৃষ্ঠে দুটি লার্নিং রেট তুলনা করুন।",
     readingSummary:
-      "প্রতিটি পরীক্ষা বিচ্ছিন্ন ওয়েব ওয়ার্কারে গৃহীত float64 PL-04 কার্নেল চালায়। অনুমান সংরক্ষণ করুন, পরীক্ষা চালান বা এক ধাপ করে দেখুন, ফলাফলের সাথে তুলনা করুন, কারণ ব্যাখ্যা করুন এবং প্রয়োগমূলক অনুশীলন খুলুন।",
-    backgroundSummary: "মূল ধারণা ও হেসিয়ান বিশ্লেষণ",
+      "আগে একটি অনুমান সংরক্ষণ করুন, তারপর পরীক্ষাটি চালান বা এক ধাপ করে এগোন। এই পৃষ্ঠার প্রতিটি সংখ্যা আপনার ব্রাউজার তখনই হিসাব করে। এরপর অনুমানের সাথে ফলাফল মেলান এবং পার্থক্যের কারণ ব্যাখ্যা করুন। তাতে দুটি অনুশীলন খুলবে।",
+    theorySummary: "তত্ত্ব: বক্রতাই ঠিক করে (প্রথম রানের পরে পড়ুন)",
     readingParagraphs: [
-      "গ্রেডিয়েন্ট ডিসেন্ট প্রতিটি ধাপে স্থানীয় গ্রেডিয়েন্টের বিপরীত দিকে প্যারামিটার পরিবর্তন করে: p_{t+১} = p_t − η · ∇f(p_t)। যেহেতু গ্রেডিয়েন্ট ওপরের দিকে নির্দেশ করে, তাই উপযুক্ত ছোট ধাপ নিলে মসৃণ ক্ষতির মান কমে—যদি না ধাপটি খাড়া উপত্যকার অপর পাড় ছাড়িয়ে যায়।",
-      "দ্বিমাত্রিক (x, y) সমোন্নতি রেখার গতিপথ ও ক্ষতির গ্রাফ একসাথে দেখুন। শুরুর বিন্দু (x₀, y₀) সরাতে দ্বিমাত্রিক পৃষ্ঠে ক্লিক বা ড্র্যাগ করুন এবং পরবর্তী ধাপ, আগের ধাপ বা স্লাইডার ব্যবহার করে প্রতিটি আপডেট যাচাই করুন।",
+      "গ্রেডিয়েন্ট ডিসেন্ট একটি বিন্দুকে তার গ্রেডিয়েন্টের বিপরীত দিকে সরায়: pₜ₊₁ = pₜ − η ∇f(pₜ)। গ্রেডিয়েন্ট ওপরের দিক দেখায়, তাই যথেষ্ট ছোট ধাপ নিচের দিকে যায়। একটি ধাপ কত লম্বা হবে তা দুটি বিষয়ের ওপর নির্ভর করে: লার্নিং রেট η এবং সেই বিন্দুতে পৃষ্ঠটি কত খাড়া।",
+      "প্রথম চার্টে পৃষ্ঠের সমোন্নতি রেখার ওপর বিন্দুটির পথ দেখা যায়, দ্বিতীয়টিতে প্রতি ধাপের ক্ষতি। অন্য জায়গা থেকে শুরু করতে পথের চার্টের নিচে “শুরুর বিন্দু সরান” ব্যবহার করুন, অথবা x₀ ও y₀ লিখুন।",
     ],
     advancedParagraphs: [
-      "কোনো মসৃণ ন্যূনতম বিন্দুর কাছে দ্বিতীয়-ক্রমের টেলর সম্প্রসারণ হেসিয়ান ম্যাট্রিক্স H দ্বারা নিয়ন্ত্রিত হয়। ধনাত্মক বক্রতা আইগেনমান λ বরাবর প্রতিটি নির্দিষ্ট-ধাপের আপডেট ত্রুটিকে (১ − ηλ) গুণ করে।",
-      "ধনাত্মক দ্বিঘাত বক্রতা λ-এর জন্য: (১) ০ < ηλ < ১ হলে চিহ্ন না বদলে মসৃণভাবে ছোট হয়; (২) ηλ = ১ হলে এক ধাপেই সেই অক্ষের ত্রুটি শূন্য হয়; (৩) ১ < ηλ < ২ হলে প্রতি ধাপে চিহ্ন বদলে ছোট হতে থাকে (১/λ-এর ওপরে চিহ্ন উল্টায়); (৪) ηλ = ২ হলে সমান বিস্তারে দুলতে থাকে; এবং (৫) ηλ > ২ হলে চিহ্ন বদলে ক্রমাগত বড় হতে থাকে। সর্বোচ্চ ধনাত্মক আইগেনমান L হলে স্থিতিশীলতার সীমা η = ২/L। সরু উপত্যকা বা দুই ন্যূনতমের মতো অরৈখিক পৃষ্ঠে এই সীমা কেবল ন্যূনতম বিন্দুর কাছাকাছি স্থানীয়ভাবে প্রযোজ্য, সব শুরুর বিন্দুর জন্য নয়।",
+      "মসৃণ ন্যূনতম বিন্দুর কাছে পৃষ্ঠটি দ্বিঘাত বাটির মতো দেখায়; দ্বিতীয় অন্তরজের ম্যাট্রিক্স H তা বর্ণনা করে। যে দিকে বক্রতা λ, সেই দিকে প্রতি ধাপে ন্যূনতম থেকে দূরত্ব ১ − ηλ দিয়ে গুণ হয়।",
+      "λ > ০ হলে পাঁচটি ঘটনা সম্ভব। ০ < ηλ < ১ হলে দূরত্ব কমে এবং চিহ্ন একই থাকে। ηλ = ১ হলে এক ধাপেই তা শূন্য হয়। ১ < ηλ < ২ হলে প্রতি ধাপে চিহ্ন বদলায়, তবু কমে। ηλ = ২ হলে চিহ্ন বদলায় কিন্তু মাপ একই থাকে। ηλ > ২ হলে চিহ্ন বদলায় এবং বাড়ে। সবচেয়ে বড় বক্রতা L হলে, η < ২/L হলে সব দিকেই দূরত্ব কমে।",
+      "বাঁকানো উপত্যকা ও দুই ন্যূনতমের পৃষ্ঠে বক্রতা জায়গাভেদে বদলায়। সেখানে ২/L সীমাটি কেবল ন্যূনতমের কাছের বিন্দুর কথা বলে; দূরের কোনো শুরু থেকে কী হবে তা বলে না।",
     ],
     surfaces: {
       quadratic: {
@@ -615,7 +677,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         ],
         hints: [
           "উপত্যকার তলদেশ y = x² বরাবর বাঁকানো; তলদেশের লম্ব দিকে দেয়াল খুব খাড়া কিন্তু তলদেশ বরাবর ঢাল মৃদু।",
-          "বড় স্থিতিশীল লার্নিং রেটে (যেমন η ≈ ০.০৩–০.০৩৯) ধাপগুলো খাড়া দুই দেয়ালের মাঝে আঁকাবাঁকা দুলতে থাকে; কিন্তু খুব ছোট হারে (যেমন η = ০.০১) তলদেশ না পেরিয়ে এক পাশেই নেমে আসে।",
+          "উদাহরণের শুরু (১.০৫, ১.০৫) থেকে ০.০৩৯ হারে ধাপগুলো বারবার তলদেশ পেরোয় এবং ছোট হতে থাকে। ০.০১ হারে সেগুলো তলদেশের এক পাশেই থাকে।",
           "(১, ১) বিন্দুতে সর্বোচ্চ হেসিয়ান আইগেনমান L ≈ ৫০.৮, ফলে স্থানীয় স্থিতিশীলতার সীমা প্রায় ২/L ≈ ০.০৩৯৪; অন্য বিন্দুতে অরৈখিক বক্রতা ভিন্ন হয়।",
         ],
         stationaryPoints: [{ x: 1, y: 1, kind: "minimum", label: "ন্যূনতম (১, ১)" }],
@@ -699,27 +761,36 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         config: { surface: "two-minima", x0: -0.2, y0: 1, lr: 0.08, steps: 60 },
       },
     ],
+    predictionPrompt: (surface, x0, y0, lr) =>
+      `${surface}, শুরু (${x0}, ${y0}), লার্নিং রেট η = ${lr}। ধাপগুলো কী করবে?`,
+    predictionChoices: [
+      { id: "shrinks", label: "ধাপগুলো অনেক ছোট হয়ে আসবে, এপাশ-ওপাশ না দুলে" },
+      { id: "oscillates-shrinks", label: "ধাপগুলো এপাশ-ওপাশ দুলবে, আর দোলন কমে আসবে" },
+      { id: "cycles", label: "ধাপগুলো এপাশ-ওপাশ দুলবে, আর দোলন একই মাপে থাকবে" },
+      { id: "grows", label: "ধাপগুলো আরও লম্বা হবে" },
+      { id: "stationary", label: "কিছুই নড়বে না" },
+    ],
+    predictionNote:
+      "অনেক ছোট: শেষ ধাপ প্রথম ধাপের দশ ভাগের এক ভাগ বা তার কম। এপাশ-ওপাশ দোলা: পরপর তিন ধাপে গ্রেডিয়েন্টের একটি অংশের চিহ্ন বদলায়।",
     behaviours: {
-      shrinks:
-        "রানের শেষের দিকে বারবার চিহ্ন না বদলেই ধাপগুলো ছোট হয়েছে (অ-উত্তল পৃষ্ঠে সমতল অঞ্চলে ধাপ প্রথমে বেড়ে পরে ছোট হতে পারে)",
-      "oscillates-shrinks": "ধাপে ধাপে গ্রেডিয়েন্টের চিহ্ন বদলেছে কিন্তু মান ছোট হয়েছে",
-      cycles: "শেষ ১০ ধাপে সমান বিস্তারে চিহ্ন বদলে চক্রে আটকে ছিল",
-      grows: "পর্যবেক্ষিত ধাপে ক্ষতি বা গ্রেডিয়েন্ট বেড়েছে (বা অসীম/অবৈধ হয়েছে)",
-      stationary: "এই শুরুর বিন্দুতে গ্রেডিয়েন্ট শূন্য হওয়ায় কোনো সঞ্চালন ঘটেনি",
-      undecided: "দীর্ঘমেয়াদি আচরণ নির্ণয়ের জন্য পর্যবেক্ষিত ধাপ যথেষ্ট নয়",
+      shrinks: "ধাপগুলো অনেক ছোট হয়ে এসেছে, এপাশ-ওপাশ না দুলে",
+      "oscillates-shrinks": "ধাপগুলো এপাশ-ওপাশ দুলেছে, আর দোলন কমে এসেছে",
+      cycles: "ধাপগুলো এপাশ-ওপাশ দুলেছে, আর দোলন একই মাপে থেকেছে",
+      grows: "ধাপগুলো আরও লম্বা হয়েছে",
+      stationary: "কিছুই নড়েনি",
+      undecided: "এই ধাপগুলো থেকে নিশ্চিত বলা যায় না",
     },
     hiddenWarning:
-      "সতর্কতা: স্থানীয় বক্রতা নির্দেশ করছে যে একটি দিকে ধাপ কমছে না (η ≥ ২/L বা ঋণাত্মক বক্রতা), যা পরবর্তী ধাপে বাড়তে পারে।",
+      "শেষ বিন্দুতে একটি দিক এই লার্নিং রেটে ছোট হয় না। এ পর্যন্ত ধাপগুলোতে তা দেখা যায়নি, তবে পরের ধাপগুলো বড় হতে পারে।",
     nearLabels: {
       minimum: "স্থানীয় ন্যূনতমের কাছাকাছি",
       saddle: "স্যাডল বিন্দুর কাছাকাছি",
       none: "কোনো স্থির বিন্দুর ০.১-এর মধ্যে নয়",
     },
-    transferHeading: "প্রয়োগমূলক অনুশীলন (L05)",
-    transferIntro:
-      "মডেল পুনরায় না চালিয়েই নতুন, প্রিসেট-বহির্ভূত প্রশিক্ষণ পরিস্থিতিতে বক্রতা ও স্থিতিশীলতার ধারণা প্রয়োগ করুন।",
+    transferHeading: "অনুশীলন",
+    transferIntro: "যা জানলেন তা দুটি নতুন সমস্যায় প্রয়োগ করুন। কোনো রান লাগবে না।",
     transferLockedNote:
-      "প্রয়োগমূলক অনুশীলন খুলতে ওপরে একটি পূর্ণ অনুমানভিত্তিক চক্র সম্পন্ন করুন (অনুমান → অন্তত ২ ধাপ রান → সঠিক ব্যাখ্যা)।",
+      "একটি পূর্ণ চক্রের পরে খুলবে: অনুমান সংরক্ষণ করুন, অন্তত দুই ধাপ চালান, এবং ফলাফলের সঠিক ব্যাখ্যা দিন।",
     transferQuestions: [
       {
         id: "q-unscaled-feature",
@@ -734,6 +805,8 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         correctId: "b",
         explanation:
           "L = ১০০ হলে ১/L = ০.০১০-এর ওপরে চিহ্ন উল্টানো শুরু হয় এবং ২/L = ০.০২০-এর ওপরে অপসারণ শুরু হয়। η = ০.০১৫-এ (১ < ηL = ১.৫ < ২) গুণক ১ − ১০০(০.০১৫) = −০.৫ হওয়ায় প্রতি ধাপে চিহ্ন বদলে বিস্তার অর্ধেক হয়। η = ০.০০৫-এ চিহ্ন না বদলেই কমে, η = ০.০২০-এ চক্রে থাকে, আর η = ০.০৩০-এ দ্রুত বাড়ে।",
+        tryAgain:
+          "আপনার উত্তরের জন্য ১ − ১০০η হিসাব করুন। মানটি কি ঋণাত্মক, অর্থাৎ চিহ্ন বদলায়? এর মাপ কি ১-এর কম, অর্থাৎ w₂ ছোট হয়?",
       },
       {
         id: "q-diagnose-log",
@@ -743,7 +816,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
           provenance: "precomputed",
           provenanceLabel: "পূর্ব-হিসাবকৃত",
           provenanceSource:
-            "scripts/verify_lesson_examples.py দ্বারা PL-04 v1.1.0 (quadratic, x₀ = ৫, y₀ = ১, η = ০.০৯, বীজ = ০) থেকে তৈরি।",
+            "PL-04 v1.1.0, দ্বিঘাত বাটি, শুরু (৫, ১), η = ০.০৯, ৪ ধাপ, বীজ ০ (দৈব কিছু নেই)। লেখা হয়েছে ২০২৬-১২-১৭; প্রতিটি যাচাইয়ে scripts/verify_lesson_examples.py ৬০ অঙ্কের রেফারেন্স দিয়ে এটি আবার হিসাব করে।",
           headers: ["ধাপ", "y স্থানাঙ্ক", "ক্ষতি f(x, y)"],
           rows: bnLogRows(),
         },
@@ -756,93 +829,114 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
         correctId: "b",
         explanation:
           "প্রতি ধাপে y-কে ১ − ২৫(০.০৯) = −১.২৫ দিয়ে গুণ করা হচ্ছে, ফলে চিহ্ন বদলে বিস্তার প্রতি ধাপে ২৫% বাড়ছে। বেশি ধাপ চালালে দ্রুত ওভারফ্লো হবে, আর PL-04 সম্পূর্ণ নির্ধারিত (কোনো দৈব সংখ্যা ব্যবহার করে না) বলে বীজ বদলালে কিছুই বদলায় না। η-কে ২/L = ০.০৮-এর নিচে নামালে |১ − ηL| < ১ হয়।",
+        tryAgain:
+          "সারণির প্রতিটি y-কে আগেরটি দিয়ে ভাগ করুন। রান চলতে থাকলে এই গুণক y-এর কী করবে, আর চারটি সমাধানের কোনটি গুণকটিকে বদলায়?",
       },
     ],
     labels: {
       computedBadge: "হিসাবকৃত",
-      precomputedBadge: "পূর্ব-হিসাবকৃত",
-      explorationBadge: "মুক্ত অনুসন্ধান",
-      computedNote:
-        "বিচ্ছিন্ন ওয়েব ওয়ার্কারে @tensorfoundry/kernels (PL-04 v1.1.0) দ্বারা সরাসরি float64-এ হিসাবকৃত।",
-      surfaceLegend: "পৃষ্ঠ নির্বাচন",
-      presetsLegend: "নিরপেক্ষ শুরুর সেটিংস",
+      computedNote: "আপনার ব্রাউজারে PL-04 কার্নেল v1.1.0 দিয়ে float64-এ হিসাবকৃত।",
+      surfaceLegend: "পৃষ্ঠ",
+      presetsLegend: "উদাহরণ",
       lrLabel: "লার্নিং রেট (η)",
       x0Label: "শুরু x₀",
       y0Label: "শুরু y₀",
-      stepsLabel: "পরিকল্পিত ধাপ",
-      seekLabel: "হিসাবকৃত ধাপে যান",
+      stepsLabel: "ধাপের সংখ্যা",
+      seekLabel: "যে ধাপ দেখছেন",
       cancelBtn: "রান বাতিল",
-      retryWorkerBtn: "রিসেট করে ওয়ার্কার পুনরায় চালু করুন",
-      precomputedFallbackTitle: "পূর্ব-হিসাবকৃত উদাহরণ (ওয়ার্কার অনুপলব্ধ)",
+      retryWorkerBtn: "আবার চেষ্টা করুন",
+      precomputedFallbackTitle: "আগে হিসাব করা একটি উদাহরণ",
       precomputedFallbackNote:
-        "এই ব্রাউজার পরিবেশে লাইভ ওয়েব ওয়ার্কার চালু করা যায়নি। পূর্ব-হিসাবকৃত রেফারেন্স (scripts/verify_lesson_examples.py, PL-04 v1.1.0, দ্বিঘাত, (৫, ১), η = ০.০৯, ধাপ ০–৪): ক্ষতি ২৫.০০০০ → ২৯.৮৮২৫ → ৩৯.০৮৯৪ → ৫৪.৭৮২১ → ৮০.৩৮৪০।",
-      lossChartTitle: "ক্ষতি বনাম ধাপ",
-      pathChartTitle: "দ্বিমাত্রিক গতিপথ (x, y)",
-      chartTabLoss: "ক্ষতি বনাম ধাপ",
-      chartTabPath: "দ্বিমাত্রিক গতিপথ",
-      directManipHint: "শুরুর বিন্দু (x₀, y₀) সরাতে সমোন্নতি পৃষ্ঠে ক্লিক বা ড্র্যাগ করুন।",
-      freeExploreLabel: "মুক্ত অনুসন্ধান মোড",
+        "পূর্ব-হিসাবকৃত (PL-04 v1.1.0, দ্বিঘাত বাটি, শুরু (৫, ১), η = ০.০৯, বীজ ০; scripts/verify_lesson_examples.py দিয়ে যাচাই করা)। ০ থেকে ৪ ধাপে ক্ষতি: ২৫.০০০০ → ২৯.৮৮২৫ → ৩৯.০৮৯৪ → ৫৪.৭৮২১ → ৮০.৩৮৪০।",
+      lossChartTitle: "ধাপে ধাপে ক্ষতি",
+      freeExploreLabel: "মুক্ত অনুসন্ধান",
       freeExploreHelp:
-        "একটি পূর্ণ অনুমানভিত্তিক শিখনচক্র সম্পন্ন হওয়ায় এটি খুলেছে। অনুমান ছাড়া চালানো রানগুলো মুক্ত অনুসন্ধান হিসেবে চিহ্নিত হবে এবং পূর্বের অনুমানভিত্তিক রান অক্ষত রাখবে।",
+        "নতুন রান অনুমান ছাড়াই শুরু হবে এবং “মুক্ত অনুসন্ধান” হিসেবে চিহ্নিত থাকবে। যেসব রানে অনুমান আছে সেগুলোর অনুমান থেকে যাবে।",
       transferCheckBtn: "উত্তর যাচাই করুন",
       transferCorrect: "সঠিক",
-      transferIncorrect: "আবার দেখুন — η কীভাবে ১/L ও ২/L-এর সাথে সম্পর্কিত তা যাচাই করুন",
-      explainCorrectTitle: "ব্যাখ্যা নিশ্চিত হয়েছে",
-      explainIncorrectTitle: "গাণিতিক কারণটি আবার যাচাই করুন",
-      recordSectionTitle: "পরীক্ষার রেকর্ড (tf-experiment/1)",
-      exportJsonBtn: "JSON রপ্তানি",
-      importJsonLabel: "JSON ফাইল আমদানি",
-      importPasteLabel: "অথবা tf-experiment/1 JSON পেস্ট করুন",
+      transferIncorrect: "এখনো নয়",
+      explainCorrectTitle: "হ্যাঁ, এটিই কারণ",
+      explainIncorrectTitle: "এই রানের সাথে এটি মেলে না",
+      recordSectionTitle: "পরীক্ষা সংরক্ষণ বা লোড করুন",
+      exportJsonBtn: "এই রান রপ্তানি করুন (JSON)",
+      importJsonLabel: "JSON ফাইল লোড করুন",
+      importPasteLabel: "অথবা লেখাটি পেস্ট করুন",
       importPastePlaceholder: '{"schema":"tf-experiment/1",...}',
-      importApplyBtn: "যাচাই ও লোড করুন",
-      importedHiddenNote:
-        "আমদানিকৃত পরীক্ষা লোড হয়েছে। আপনি নিজে অনুমান করে স্থানীয়ভাবে গণনা না করা পর্যন্ত এর সংরক্ষিত ফলাফল লুকানো থাকবে।",
-      importedReadOnlyNote: "আমদানিকৃত রেকর্ডটি ভিন্ন কার্নেল সংস্করণের হওয়ায় কেবল পড়ার জন্য দেখানো হচ্ছে।",
-      importedClaimHeading: "আমদানিকৃত রেকর্ডের অযাচাইকৃত দাবি",
-      importedClaimNote:
-        "নিচের আমদানিকৃত ফাইলের দাবি করা ফলাফলকে ওপরের স্থানীয়ভাবে হিসাবকৃত ফলাফলের সাথে মিলিয়ে দেখুন।",
-      compareTitle: "সম্পন্ন রানের তুলনা (হিসাবকৃত)",
-      compareWaitNote: "পাশাপাশি তুলনা দেখতে আরেকটি ভিন্ন রান সম্পন্ন করুন।",
-      comparePredictionRow: "মূল অনুমান",
-      compareBehaviourRow: "পর্যবেক্ষিত আচরণ",
+      importApplyBtn: "রেকর্ড পড়ুন",
+      importedClaimHeading: "আপনার রান ও লোড করা রেকর্ড",
+      compareTitle: "শেষ দুটি রানের তুলনা",
+      compareWaitNote: "আরেকটি পরীক্ষা চালালে দুটি এখানে পাশাপাশি দেখা যাবে।",
+      comparePredictionRow: "অনুমান",
+      compareBehaviourRow: "ধাপগুলো যা করেছে",
       compareModeRow: "রানের ধরন",
-      modePredictionLabel: "অনুমানভিত্তিক",
-      modeExplorationLabel: "মুক্ত অনুসন্ধান",
-      hintTitle: "ইঙ্গিতের ধাপ",
-      hintLockedReason:
-        "এই রানের সমাধান খুলতে অন্তত ২ ধাপের একটি অনুমানভিত্তিক রান (বা স্থির/ওভারফ্লো সমাপ্তি) সম্পন্ন করুন।",
+      modePredictionLabel: "অনুমানসহ",
+      hintTitle: "ইঙ্গিত",
+      hintLockedReason: "অন্তত দুই ধাপের একটি রানের পরে সম্পূর্ণ ব্যাখ্যা খুলবে।",
       stepUnit: "ধাপ (t)",
       lossUnit: "ক্ষতি f(x, y)",
       codeTitle: "রেফারেন্স ধাপ (পাইথন)",
-      inspectorPrefix: "হিসাবকৃত অবস্থা · ধাপ",
-      inspectedStepNote: (step, completed) =>
-        `সম্পন্ন হওয়া ${toLocaleDigits(String(completed), "bn")}-ধাপের রানের ঐতিহাসিক ধাপ ${toLocaleDigits(String(step), "bn")} দেখা হচ্ছে। সম্পন্ন রানের সারসংক্ষেপ ও ব্যাখ্যা অক্ষত আছে।`,
-      workerStatsLabel: "ওয়ার্কার রানটাইম",
-      snapshotsUnit: "স্ন্যাপশট",
-      behaviourLabel: "পর্যবেক্ষিত আচরণ",
-      nearLabel: "স্থির বিন্দুর নৈকট্য",
-      pendingOutcome: "রান শেষ হওয়া পর্যন্ত লুকানো",
-      lockedAfterObsNote: "ফলাফল দেখার পর এই চেষ্টার মূল অনুমান সংরক্ষিত থাকে এবং পেছন থেকে বদলানো যায় না।",
-      newAttemptBtn: "নতুন অনুমান চেষ্টা (ধাপ ০-এ রিসেট)",
-      explainHeading: "পর্যবেক্ষণ, তুলনা ও ব্যাখ্যা",
-      explainCompareTitle: "অনুমান বনাম হিসাবকৃত প্রমাণ",
-      explainOriginalPredLabel: "আপনার মূল অনুমান",
-      explainObservedLabel: "হিসাবকৃত ফলাফল",
+      inspectorPrefix: "মান, ধাপ",
+      behaviourLabel: "ধাপগুলো যা করেছে",
+      nearLabel: "রান যেখানে শেষ হয়েছে",
+      lockedAfterObsNote:
+        "এই পৃষ্ঠ, শুরু ও লার্নিং রেটের ফলাফল আপনি দেখেছেন, তাই এই অনুমান আর বদলানো যাবে না। নতুন অনুমানের জন্য এর একটি বদলান।",
+      newAttemptBtn: "সেটিংসে যান",
+      noPredictionNote:
+        "এই পৃষ্ঠ, শুরু ও লার্নিং রেটের ফলাফল আপনি অনুমান ছাড়াই দেখেছেন, তাই এই রানগুলো অনুসন্ধান হিসেবে গণ্য। অনুমান করতে চাইলে তিনটির একটি বদলান।",
+      explainHeading: "তুলনা ও ব্যাখ্যা",
+      explainCompareTitle: "আপনার অনুমান ও ফলাফল",
+      explainObservedLabel: "ফলাফল",
       explainCheckBtn: "ব্যাখ্যা যাচাই করুন",
-      explainReflectionLabel: "পরীক্ষা-পরবর্তী প্রতিফলন (ঐচ্ছিক, আলাদাভাবে সংরক্ষিত)",
-      explainReflectionPlaceholder: "এই রানটি দেখার পর আপনার ধারণায় কী পরিবর্তন এলো তা নিজের ভাষায় লিখুন।",
-      explainReflectionNote:
-        "মুক্ত-লেখার প্রতিফলন স্বয়ংক্রিয়ভাবে নম্বর পায় না এবং কখনোই আপনার মূল অনুমান বদলায় না।",
-      stageLabels: ["১. অনুমান", "২. রান", "৩. পর্যবেক্ষণ", "৪. ব্যাখ্যা", "৫. প্রয়োগ"],
+      explainReflectionLabel: "কী শিখলেন? (ঐচ্ছিক)",
+      explainReflectionPlaceholder: "নিজের ভাষায়",
+      explainReflectionNote: "এটি মূল্যায়ন করা হয় না, এবং পৃষ্ঠা ছাড়লে সংরক্ষিত থাকে না।",
+      stageLabels: ["অনুমান", "চালানো", "পর্যবেক্ষণ", "ব্যাখ্যা", "প্রয়োগ"],
       stageCompletedSr: "সম্পন্ন",
-      workerStoppedTitle: "গণনা থেমেছে",
-      workerInterruptedMsg:
-        "পৃষ্ঠা সচল রাখতে সময়সীমা পার হওয়ায় ওয়ার্কার থামানো হয়েছে। নতুন ওয়ার্কার চালু করতে রিসেট বাটন চাপুন।",
-      workerLoadFailedMsg:
-        "লাইভ ওয়েব ওয়ার্কার চালু করা যায়নি। পুনরায় চেষ্টা করুন অথবা নিচের পূর্ব-হিসাবকৃত উদাহরণ দেখুন।",
-      hiddenWarningTitle: "লুকানো অস্থিতিশীল দিক",
-      importRejectedTitle: "আমদানি প্রত্যাখ্যাত",
-      importLoadedTitle: "রেকর্ড লোড হয়েছে",
+      workerStoppedTitle: "গণনা থেমে গেছে",
+      workerInterruptedMsg: "গণনা সাড়া দেয়নি, তাই থামানো হয়েছে। যে ধাপগুলো দেখছেন সেগুলো আগেই হিসাব করা।",
+      workerLoadFailedMsg: "এই ব্রাউজারে গণনা চালু করা যায়নি।",
+      hiddenWarningTitle: "এটি এমন না-ও থাকতে পারে",
+      importRejectedTitle: "রেকর্ডটি পড়া যায়নি",
+      stageGroup: "এই পাঠের ধাপ",
+      stageLocked: "এখনো খোলেনি",
+      pathChartTitle: "পথ (x, y)",
+      chartChoice: "দেখান",
+      moveStart: "শুরুর বিন্দু সরান",
+      moveHelp:
+        "কোনো জায়গায় ট্যাপ বা ক্লিক করুন, বৃত্তটি টানুন, অথবা তীর-চিহ্ন দিয়ে সরান (বেশি সরাতে Shift)। “এই শুরু ব্যবহার করুন” না চাপা পর্যন্ত কিছু বদলাবে না।",
+      moveKeeps: "এতে একটি নতুন চেষ্টা শুরু হবে। আপনার শেষ করা রান তালিকায় থাকবে।",
+      moveApply: "এই শুরু ব্যবহার করুন",
+      moveCancel: "বাতিল",
+      moveHandle: "শুরুর বিন্দু। তীর-চিহ্ন দিয়ে সরান, Enter চাপলে ব্যবহার হবে, Escape চাপলে বাতিল।",
+      settingsTitle: "পরীক্ষা সাজান",
+      seedLabel: "বীজ",
+      seedNote:
+        "রেকর্ডের সাথে থাকে। এখানে গ্রেডিয়েন্ট ডিসেন্ট কোনো দৈব সংখ্যা ব্যবহার করে না, তাই বীজ ফলাফল বদলায় না।",
+      readyNote: "চালানোর জন্য প্রস্তুত।",
+      predictFirst: "আগে একটি অনুমান সংরক্ষণ করুন। তারপর চালাতে পারবেন।",
+      computingNote: "হিসাব চলছে…",
+      pausedNote: "থেমে আছে। শেষ করতে বাকি ধাপগুলো চালান।",
+      toExplain: "ফলাফল ব্যাখ্যা করুন",
+      toTransfer: "অনুশীলনে যান",
+      runAgain: "আবার চালান",
+      rewind: "ধাপ ০-এ ফিরুন",
+      explainWait:
+        "অন্তত দুই ধাপের একটি রানের পরে এখানে আপনার অনুমান ও ফলাফল পাশাপাশি দেখা যাবে, আর ধাপগুলো কেন এমন করল তা আপনি ব্যাখ্যা করবেন।",
+      oneStepNote: "এক ধাপ থেকে বলা যায় না ধাপগুলো কী করে। ধাপের সংখ্যা ২ বা তার বেশি করে আবার চালান।",
+      behaviourHidden: "রান শেষ হলে দেখা যাবে",
+      runsTitle: "আপনার রানগুলো",
+      runsNote: "শেষ করা রান অপরিবর্তিত থাকে। আবার দেখতে যেকোনোটি খুলুন।",
+      currentAttempt: "বর্তমান চেষ্টা (শেষ হয়নি)",
+      modeExplorationLabel: "মুক্ত অনুসন্ধান",
+      recordTitle: "আগের একটি রানের রেকর্ড",
+      recordHidden:
+        "রেকর্ডে একটি ফলাফল এবং হয়তো একটি অনুমানও আছে। সেগুলো দেখানো হচ্ছে না, কারণ তাতে উত্তর জানা হয়ে যেতে পারে। আপনার বর্তমান চেষ্টা বদলায়নি।",
+      recordOtherVersion: "এই পৃষ্ঠায় এটি আবার চালানো যায় না, তাই কেবল পড়া যাবে।",
+      recordStart: "এই সেটিংস দিয়ে নিজে চেষ্টা করি",
+      recordStarted: "রেকর্ডের সেটিংস বসানো হয়েছে। আগে আপনার নিজের অনুমান, তারপর আপনার রান।",
+      recordClose: "রেকর্ড বন্ধ করুন",
+      claimSame: "রেকর্ডের ফলাফল আপনার রানের সাথে মেলে।",
+      claimDiffers: "রেকর্ডের ফলাফল আপনার রানের থেকে আলাদা। আপনার রান এখানেই হিসাব করা, তাই সেটিই ধরুন।",
     },
   },
 };

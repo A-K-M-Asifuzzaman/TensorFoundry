@@ -159,6 +159,57 @@ describe("Scientific number formatting and axis ticks (P03 numerical acceptance)
     expect(checked).toBeGreaterThanOrEqual(2400);
   });
 
+  it("keeps the lowest and highest value and the limit however dense the gaps are (C7, F12)", () => {
+    // Expected values come from the series itself, not from the code under test.
+    const check = (ys: readonly (number | null)[], max: number) => {
+      const out = splitFiniteSegments(
+        ys.map((y, x) => ({ x, y })),
+        max,
+      );
+      const flat = out.flat();
+      const finite = ys.filter((y) => y !== null);
+      expect(flat.length).toBeLessThanOrEqual(max);
+      expect(Math.min(...flat.map((p) => p.y))).toBe(Math.min(...finite));
+      expect(Math.max(...flat.map((p) => p.y))).toBe(Math.max(...finite));
+      for (const p of flat) expect(ys[p.x]).toBe(p.y);
+      for (const run of out) {
+        for (const [i, p] of run.entries()) {
+          const before = run[i - 1];
+          if (!before) continue;
+          expect(p.x).toBeGreaterThan(before.x);
+          expect(ys.slice(before.x, p.x)).not.toContain(null); // no line across a gap
+        }
+      }
+    };
+    // The two counterexamples of the P04-R03 audit.
+    check(
+      Array.from({ length: 9_000 }, (_, i) =>
+        i % 3 === 2 ? null : i === 4_000 ? 100 : i === 4_001 ? 0 : i === 4_003 ? -100 : 0,
+      ),
+      5_000,
+    );
+    check(
+      Array.from({ length: 9_000 }, (_, i) =>
+        i % 3 === 2 ? null : i === 3 ? 100 : i === 4 ? -100 : 0,
+      ),
+      5_000,
+    );
+    check(
+      Array.from({ length: 12_000 }, (_, i) => (i % 2 ? null : Math.sin(i))),
+      5_000,
+    );
+    for (let every = 2; every < 12; every++) {
+      for (const max of [4, 5, 7, 50, 333, 1_000]) {
+        check(
+          Array.from({ length: 2_000 }, (_, i) =>
+            i % every === 1 ? null : Math.sin(i * every) * ((i * 37) % 101),
+          ),
+          max,
+        );
+      }
+    }
+  });
+
   it("preserves exact spikes, troughs, and missing-value gaps when downsampling 5,001+ points (P04 gate)", () => {
     // 1) 5,001-point series (1 above MAX_PLOT_POINTS = 5,000) with a 900 spike at step 1 & -50 trough at step 3,333
     const withSpike = Array.from({ length: 5_001 }, (_, i) => ({
@@ -241,7 +292,9 @@ describe("Scientific number formatting and axis ticks (P03 numerical acceptance)
     const dense20kSegs = splitFiniteSegments(dense20k, 5_000);
     expect(dense20kSegs).toHaveLength(5_000);
     expect(dense20kSegs.reduce((sum, s) => sum + s.length, 0)).toBeLessThanOrEqual(5_000);
-    expect(dense20kSegs.filter((s) => s.some((p) => p.y === 100)).length).toBe(5_000);
+    // 5,000 places for 5,000 gaps: one run has to show the lowest value, or the range would be wrong.
+    expect(dense20kSegs.filter((s) => s.some((p) => p.y === 100)).length).toBe(4_999);
+    expect(dense20kSegs.flat().some((p) => p.y === 0)).toBe(true);
 
     // C7 property test: 90 randomized dense-gap series where totalSegs >= maxPoints / 2
     // MUST preserve BOTH the exact global min AND exact global max while respecting maxPoints

@@ -1,15 +1,13 @@
-import { createStreams, gradientDescent, RANGES, type Surface } from "@tensorfoundry/kernels";
+import { evaluate, RANGES, type Surface } from "@tensorfoundry/kernels";
 import { computeAxisTicks } from "@tensorfoundry/ui/format";
 
 /**
- * Pure mathematical geometry for the 2D (x, y) surface trajectory plot (Workstream C).
+ * Geometry of the (x, y) chart: axes, contour lines and the arrow of steepest descent.
  *
- * Closes:
- * - M3: Exact screen-space Jacobian transform + ray-box intersection shortening (NEVER clamps x2/y2
- *   independently, keeping drawn arrow angle within < 0.1 deg of true -grad f across all surfaces).
- * - R1: High-resolution 56x56 marching-squares contours chained into smooth polylines, symmetric
- *   full-surface context bounds, clean nice level values with inline labels, and honest spacing metadata.
- * - Zero algorithm duplication: evaluates surface height via accepted `gradientDescent.init`.
+ * Contour lines are solved, not interpolated on a grid. On each of the four surfaces f(x, y) = c is
+ * a quadratic equation in y, so every corner of a drawn line lies on the level set up to rounding,
+ * at any distance from the origin and also where two branches meet at a saddle. Only the straight
+ * piece between two corners differs from the curve. Error bound: docs/laboratory-development.md.
  */
 
 export interface Point2D {
@@ -41,21 +39,16 @@ export interface DescentArrowGeometry {
 
 export interface ContourLevel {
   readonly level: number;
+  /** Connected pieces in data coordinates. `pathD` draws the same corners in pixels. */
+  readonly lines: readonly (readonly (readonly [x: number, y: number])[])[];
   readonly pathD: string;
   readonly labelX: number | null;
   readonly labelY: number | null;
-  readonly isPrimary: boolean;
 }
 
 export interface ContourField {
   readonly levels: readonly ContourLevel[];
   readonly spacing: "linear" | "log";
-  /** Sampled raw segments in data coordinates (exposed for independent geometric residual verification). */
-  readonly sampleMidpoints: readonly {
-    readonly x: number;
-    readonly y: number;
-    readonly level: number;
-  }[];
 }
 
 export interface StationaryMarker {
@@ -87,20 +80,6 @@ const SURFACE_DEFAULT_FRAME: Record<
   saddle: { xMin: -2.0, xMax: 6.0, yMin: -2.0, yMax: 2.0 },
   "two-minima": { xMin: -2.0, xMax: 2.0, yMin: -1.5, yMax: 1.5 },
 };
-
-const CONTOUR_STREAMS = createStreams(0);
-
-function clampCoord(v: number): number {
-  return Math.max(RANGES.start[0], Math.min(RANGES.start[1], v));
-}
-
-export function evalSurfaceLoss(surface: Surface, x: number, y: number): number {
-  const st = gradientDescent.init(
-    { surface, x0: clampCoord(x), y0: clampCoord(y), lr: 0.05, steps: 1 },
-    CONTOUR_STREAMS,
-  );
-  return st.loss;
-}
 
 /**
  * Computes full-surface context bounds with generous edge padding (so active points never sit flush
@@ -162,7 +141,7 @@ export function safeRatio(v: number, lo: number, hi: number): number {
   const halfSpan = hi / 2 - lo / 2;
   if (!Number.isFinite(halfSpan) || halfSpan === 0) return 0.5;
   const r = (v / 2 - lo / 2) / halfSpan;
-  return Number.isFinite(r) ? Math.max(-0.05, Math.min(1.05, r)) : 0.5;
+  return Number.isFinite(r) ? r : 0.5;
 }
 
 export function mapDataToSvg(
@@ -190,9 +169,12 @@ export function mapSvgToData(
 ): { readonly x: number; readonly y: number } {
   const rx = Math.max(0, Math.min(1, (sx - padL) / Math.max(1, innerW)));
   const ry = Math.max(0, Math.min(1, 1 - (sy - padT) / Math.max(1, innerH)));
-  const x = bounds.xMin + rx * (bounds.xMax - bounds.xMin);
-  const y = bounds.yMin + ry * (bounds.yMax - bounds.yMin);
-  return { x: clampCoord(x), y: clampCoord(y) };
+  // This picks a start, so it stays in the accepted range. The drawn surface has no such limit.
+  const start = (v: number) => Math.max(RANGES.start[0], Math.min(RANGES.start[1], v));
+  return {
+    x: start(bounds.xMin + rx * (bounds.xMax - bounds.xMin)),
+    y: start(bounds.yMin + ry * (bounds.yMax - bounds.yMin)),
+  };
 }
 
 /**
@@ -364,9 +346,158 @@ function chooseNiceLevels(
 }
 
 /**
- * Generates high-resolution 56x56 marching-squares contour polylines with nice level values,
- * inline label coordinates, and exact data-space midpoint samples for mathematical verification (R1).
+ * Largest accepted distance, in pixels, between the middle of a drawn piece and the curve. For a
+ * smooth arc the distance to its chord is greatest near the middle, so this limits the whole piece.
  */
+export const LEVEL_TOLERANCE_PX = 0.1;
+const MAX_HALVINGS = 12;
+
+/**
+ * The level set f(x, y) = c as y = centre(x) +- sqrt(square(x)), with the x values where its shape
+ * changes: the ends of a branch (square = 0) and x = 0, where branches meet at the level of a saddle.
+ */
+function levelBranch(surface: Surface, c: number) {
+  const r = Math.sqrt(Math.max(0, 2 * c));
+  switch (surface) {
+    case "quadratic":
+      return { centre: () => 0, square: (x: number) => ((r - x) * (r + x)) / 25, breaks: [-r, r] };
+    case "valley":
+      return {
+        centre: (x: number) => x * x,
+        square: (x: number) => ((r - (1 - x)) * (r + (1 - x))) / 10,
+        breaks: [1 - r, 1 + r],
+      };
+    case "saddle":
+      return {
+        centre: () => 0,
+        square: (x: number) => (c > 0 ? (x - r) * (x + r) : x * x - 2 * c),
+        breaks: [-r, 0, r],
+      };
+    case "two-minima": {
+      // (4c - (x^2 - 1)^2) / 2 as a product, so it stays accurate where a branch ends.
+      const s = 2 * Math.sqrt(Math.max(0, c));
+      const outer = Math.sqrt(1 + s);
+      const inner = Math.sqrt(Math.max(0, 1 - s));
+      return {
+        centre: () => 0,
+        square: (x: number) => ((outer - x) * (outer + x) * (s - 1 + x * x)) / 2,
+        breaks: [-outer, -inner, 0, inner, outer],
+      };
+    }
+  }
+}
+
+type Corner = readonly [x: number, y: number];
+
+/** The level set inside the chart, as connected pieces that follow it to `LEVEL_TOLERANCE_PX`. */
+export function traceLevel(
+  surface: Surface,
+  c: number,
+  { xMin, xMax, yMin, yMax }: SurfaceBounds,
+  perX: number,
+  perY: number,
+): Corner[][] {
+  const { centre, square, breaks } = levelBranch(surface, c);
+  const stops = [xMin, ...breaks.filter((x) => x > xMin && x < xMax), xMax].sort((a, b) => a - b);
+  const lines: Corner[][] = [];
+  for (let k = 1; k < stops.length; k++) {
+    const a = stops[k - 1] as number;
+    const b = stops[k] as number;
+    if (a === b || !(square((a + b) / 2) > 0)) continue;
+    // x = middle - half * cos(angle). At the end of a branch y changes like a square root, which is
+    // steep in x but smooth in the angle.
+    const at = (side: 1 | -1, t: number): Corner => {
+      const x = t === 0 ? a : t === 1 ? b : (a + b) / 2 - ((b - a) / 2) * Math.cos(Math.PI * t);
+      return [x, centre(x) + side * Math.sqrt(Math.max(0, square(x)))];
+    };
+    for (const side of [1, -1] as const) {
+      const line: Corner[] = [at(side, 0)];
+      const halve = (t0: number, p: Corner, t1: number, q: Corner, depth: number) => {
+        const t = (t0 + t1) / 2;
+        const m = at(side, t);
+        const ys = [p[1], m[1], q[1]];
+        const outside = ys.every((y) => y > yMax) || ys.every((y) => y < yMin);
+        if (
+          depth < MAX_HALVINGS &&
+          !outside &&
+          offChord(p, m, q, perX, perY) > LEVEL_TOLERANCE_PX
+        ) {
+          halve(t0, p, t, m, depth + 1);
+          halve(t, m, t1, q, depth + 1);
+        } else line.push(m, q);
+      };
+      const pieces = 24;
+      for (let i = 0; i < pieces; i++) {
+        const t1 = (i + 1) / pieces;
+        halve(i / pieces, line.at(-1) as Corner, t1, at(side, t1), 0);
+      }
+      lines.push(...insideOf(line, yMin, yMax));
+    }
+  }
+  return lines;
+}
+
+/** Distance in pixels of a point from the line through two others. */
+function offChord(p: Corner, m: Corner, q: Corner, perX: number, perY: number): number {
+  const dx = (q[0] - p[0]) * perX;
+  const dy = (q[1] - p[1]) * perY;
+  const mx = (m[0] - p[0]) * perX;
+  const my = (m[1] - p[1]) * perY;
+  const size = Math.hypot(dx, dy);
+  return size === 0 ? Math.hypot(mx, my) : Math.abs(mx * dy - my * dx) / size;
+}
+
+/** Cuts a line where it leaves the chart. Nothing is moved: parts outside are only not drawn. */
+function insideOf(line: readonly Corner[], yMin: number, yMax: number): Corner[][] {
+  const out: Corner[][] = [];
+  let piece: Corner[] = [];
+  const close = () => {
+    if (piece.length > 1) out.push(piece);
+    piece = [];
+  };
+  const inside = ([, y]: Corner) => y >= yMin && y <= yMax;
+  for (let i = 1; i < line.length; i++) {
+    const p = line[i - 1] as Corner;
+    const q = line[i] as Corner;
+    if (Math.max(p[1], q[1]) < yMin || Math.min(p[1], q[1]) > yMax) {
+      close();
+      continue;
+    }
+    const edge = (c: Corner): Corner => {
+      if (inside(c)) return c;
+      const y = c[1] < yMin ? yMin : yMax;
+      return [p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0]), y];
+    };
+    if (piece.length === 0) piece.push(edge(p));
+    piece.push(edge(q));
+    if (!inside(q)) close();
+  }
+  close();
+  return out;
+}
+
+/** Smallest and largest height in the chart, from a grid and the stationary points. */
+function heightRange(surface: Surface, { xMin, xMax, yMin, yMax }: SurfaceBounds) {
+  let low = Number.POSITIVE_INFINITY;
+  let high = Number.NEGATIVE_INFINITY;
+  const see = (x: number, y: number) => {
+    const { loss } = evaluate(surface, x, y);
+    if (!Number.isFinite(loss)) return;
+    low = Math.min(low, loss);
+    high = Math.max(high, loss);
+  };
+  for (let i = 0; i <= 32; i++) {
+    for (let j = 0; j <= 32; j++) {
+      see(xMin + ((xMax - xMin) * i) / 32, yMin + ((yMax - yMin) * j) / 32);
+    }
+  }
+  for (const m of SURFACE_MARKERS[surface]) {
+    if (m.x >= xMin && m.x <= xMax && m.y >= yMin && m.y <= yMax) see(m.x, m.y);
+  }
+  return { low, high };
+}
+
+/** Contour lines at round heights, with a place for the label of each. */
 export function computeContours(
   surface: Surface,
   bounds: SurfaceBounds,
@@ -374,157 +505,52 @@ export function computeContours(
   innerH: number,
   padL: number,
   padT: number,
-  gridN = 56,
 ): ContourField {
+  const none: ContourField = { levels: [], spacing: "linear" };
   const { xMin, xMax, yMin, yMax } = bounds;
-  if (
-    !Number.isFinite(xMin) ||
-    !Number.isFinite(xMax) ||
-    !Number.isFinite(yMin) ||
-    !Number.isFinite(yMax) ||
-    xMax <= xMin ||
-    yMax <= yMin
-  ) {
-    return { levels: [], spacing: "linear", sampleMidpoints: [] };
-  }
+  if (![xMin, xMax, yMin, yMax].every(Number.isFinite) || xMax <= xMin || yMax <= yMin) return none;
+  const { low, high } = heightRange(surface, bounds);
+  if (!(high > low)) return none;
 
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (let i = 0; i <= gridN; i++) {
-    xs.push(xMin + ((xMax - xMin) * i) / gridN);
-    ys.push(yMin + ((yMax - yMin) * i) / gridN);
-  }
-
-  const grid: number[][] = [];
-  let minV = Number.POSITIVE_INFINITY;
-  let maxV = Number.NEGATIVE_INFINITY;
-  for (let j = 0; j <= gridN; j++) {
-    const row: number[] = [];
-    const yv = ys[j] as number;
-    for (let i = 0; i <= gridN; i++) {
-      const xv = xs[i] as number;
-      const loss = evalSurfaceLoss(surface, xv, yv);
-      row.push(loss);
-      if (Number.isFinite(loss)) {
-        if (loss < minV) minV = loss;
-        if (loss > maxV) maxV = loss;
-      }
-    }
-    grid.push(row);
-  }
-
-  if (!Number.isFinite(minV) || !Number.isFinite(maxV) || maxV <= minV) {
-    return { levels: [], spacing: "linear", sampleMidpoints: [] };
-  }
-
-  const { values: levelValues, spacing } = chooseNiceLevels(minV, maxV, surface);
-  const interp = (a: number, b: number, va: number, vb: number, lvl: number) => {
-    const denom = vb - va;
-    if (Math.abs(denom) < 1e-12) return (a + b) / 2;
-    const t = Math.max(0, Math.min(1, (lvl - va) / denom));
-    return a + t * (b - a);
-  };
+  const perX = innerW / (xMax - xMin);
+  const perY = innerH / (yMax - yMin);
+  const toPx = ([x, y]: Corner) => [padL + (x - xMin) * perX, padT + (yMax - y) * perY] as const;
+  const markers = SURFACE_MARKERS[surface].map((m) => toPx([m.x, m.y]));
+  const { values, spacing } = chooseNiceLevels(low, high, surface);
 
   const levels: ContourLevel[] = [];
-  const sampleMidpoints: Array<{ readonly x: number; readonly y: number; readonly level: number }> =
-    [];
+  const taken: (readonly [number, number])[] = [];
+  for (const level of values) {
+    const lines = traceLevel(surface, level, bounds, perX, perY);
+    if (lines.length === 0) continue;
+    const pixels = lines.map((line) => line.map(toPx));
+    const pathD = pixels
+      .map((line) => `M${line.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join("L")}`)
+      .join("");
 
-  for (let lvlIdx = 0; lvlIdx < levelValues.length; lvlIdx++) {
-    const lvl = levelValues[lvlIdx] as number;
-    const rawSegs: Array<readonly [number, number, number, number]> = [];
-
-    for (let j = 0; j < gridN; j++) {
-      const y0 = ys[j] as number;
-      const y1 = ys[j + 1] as number;
-      const r0 = grid[j] as number[];
-      const r1 = grid[j + 1] as number[];
-      for (let i = 0; i < gridN; i++) {
-        const v00 = r0[i] as number;
-        const v10 = r0[i + 1] as number;
-        const v11 = r1[i + 1] as number;
-        const v01 = r1[i] as number;
-        if (
-          !Number.isFinite(v00) ||
-          !Number.isFinite(v10) ||
-          !Number.isFinite(v11) ||
-          !Number.isFinite(v01)
-        ) {
-          continue;
-        }
-        const x0 = xs[i] as number;
-        const x1 = xs[i + 1] as number;
-        const crossings: Array<[number, number]> = [];
-        if (v00 < lvl !== v10 < lvl) crossings.push([interp(x0, x1, v00, v10, lvl), y0]);
-        if (v10 < lvl !== v11 < lvl) crossings.push([x1, interp(y0, y1, v10, v11, lvl)]);
-        if (v11 < lvl !== v01 < lvl) crossings.push([interp(x1, x0, v11, v01, lvl), y1]);
-        if (v01 < lvl !== v00 < lvl) crossings.push([x0, interp(y1, y0, v01, v00, lvl)]);
-
-        if (crossings.length === 2) {
-          const a = crossings[0] as [number, number];
-          const b = crossings[1] as [number, number];
-          rawSegs.push([a[0], a[1], b[0], b[1]]);
-        } else if (crossings.length === 4) {
-          const a = crossings[0] as [number, number];
-          const b = crossings[1] as [number, number];
-          const c = crossings[2] as [number, number];
-          const d = crossings[3] as [number, number];
-          // Asymptotic decider using cell center average avoids wrong saddle-case pairing
-          const center = 0.25 * (v00 + v10 + v11 + v01);
-          if (v00 < lvl === center < lvl) {
-            rawSegs.push([a[0], a[1], d[0], d[1]], [b[0], b[1], c[0], c[1]]);
-          } else {
-            rawSegs.push([a[0], a[1], b[0], b[1]], [c[0], c[1], d[0], d[1]]);
-          }
-        }
-      }
-    }
-
-    if (rawSegs.length === 0) continue;
-
-    // Sample representative data-space midpoints for residual verification (up to 16 per level)
-    const sampleStep = Math.max(1, Math.floor(rawSegs.length / 16));
-    for (let k = 0; k < rawSegs.length; k += sampleStep) {
-      const seg = rawSegs[k] as readonly [number, number, number, number];
-      sampleMidpoints.push({ x: (seg[0] + seg[2]) / 2, y: (seg[1] + seg[3]) / 2, level: lvl });
-    }
-
-    // Build compact SVG path + pick a clean well-inset label anchor point away from stationary markers
-    const markerPts = SURFACE_MARKERS[surface].map((m) =>
-      mapDataToSvg(m.x, m.y, bounds, innerW, innerH, padL, padT),
-    );
-    const parts: string[] = [];
-    let bestLabel: { x: number; y: number; score: number } | null = null;
-    for (const [ax, ay, bx, by] of rawSegs) {
-      const pA = mapDataToSvg(ax, ay, bounds, innerW, innerH, padL, padT);
-      const pB = mapDataToSvg(bx, by, bounds, innerW, innerH, padL, padT);
-      parts.push(
-        `M${pA.sx.toFixed(1)},${pA.sy.toFixed(1)}L${pB.sx.toFixed(1)},${pB.sy.toFixed(1)}`,
+    // The label sits on its line, away from the frame, the stationary points and other labels.
+    let label: readonly [number, number] | null = null;
+    let best = 0;
+    for (const p of pixels.flat()) {
+      const [px, py] = p;
+      const room = Math.min(
+        px - padL - 20,
+        padL + innerW - 20 - px,
+        py - padT - 10,
+        padT + innerH - 10 - py,
       );
-      const mx = (pA.sx + pB.sx) / 2;
-      const my = (pA.sy + pB.sy) / 2;
-      const nearMarker = markerPts.some((mp) => Math.hypot(mx - mp.sx, my - mp.sy) < 24);
-      if (nearMarker) continue;
-      // Prefer label anchor well inside the plot area (upper-left / upper-mid quiet quadrant)
-      const margin = Math.min(mx - padL, padL + innerW - mx, my - padT, padT + innerH - my);
-      if (margin > 24) {
-        const targetX = padL + innerW * (0.22 + (lvlIdx % 3) * 0.24);
-        const targetY = padT + innerH * 0.22;
-        const dist = Math.hypot(mx - targetX, my - targetY);
-        const score = margin * 0.4 - dist;
-        if (bestLabel === null || score > bestLabel.score) {
-          bestLabel = { x: mx, y: my, score };
-        }
+      const away = [...markers, ...taken].reduce(
+        (least, [ox, oy]) => Math.min(least, Math.hypot(px - ox, (py - oy) * 1.8)),
+        120,
+      );
+      const score = Math.min(room, 40) + away;
+      if (room > 0 && away > 40 && score > best) {
+        best = score;
+        label = p;
       }
     }
-
-    levels.push({
-      level: lvl,
-      pathD: parts.join(" "),
-      labelX: bestLabel ? bestLabel.x : null,
-      labelY: bestLabel ? bestLabel.y : null,
-      isPrimary: lvlIdx % 2 === 0 || lvl === 0,
-    });
+    if (label) taken.push(label);
+    levels.push({ level, lines, pathD, labelX: label?.[0] ?? null, labelY: label?.[1] ?? null });
   }
-
-  return { levels, spacing, sampleMidpoints };
+  return { levels, spacing };
 }

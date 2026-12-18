@@ -233,183 +233,78 @@ export function finiteExtent(values: readonly number[]): readonly [number, numbe
 }
 
 /**
- * Splits a series into contiguous finite segments so undefined/null/NaN/±Infinity values
- * create explicit visual gaps instead of ever being coerced or drawn as zero.
+ * Splits a series into its runs of finite values, so that a missing, NaN or infinite value is a gap
+ * in the line and never a zero.
  *
- * When total finite points exceed `maxPoints`, thins each finite segment using bucketed
- * min/max downsampling: every contiguous missing-value gap is preserved as a separate
- * segment, and every bucket preserves its exact minimum and maximum values (plus first/last
- * endpoints) in original x-order so spikes and troughs are never dropped (P04 gate).
+ * A series with more than `maxPoints` finite values is thinned. At most `maxPoints` are returned, no
+ * line is drawn across a gap, and the lowest and the highest value of the series are always among
+ * them. A run keeps its ends and the lowest and highest value of each of its parts as far as its
+ * share allows. Only if there are more runs than `maxPoints` are whole runs left out.
  */
 export function splitFiniteSegments(
   points: readonly DataPoint[],
   maxPoints = MAX_PLOT_POINTS,
 ): PlottablePoint[][] {
-  const isFinitePt = (
-    pt: DataPoint | undefined,
-  ): pt is { readonly x: number; readonly y: number } =>
-    pt !== undefined && Number.isFinite(pt.x) && typeof pt.y === "number" && Number.isFinite(pt.y);
-
-  // Pass 1: identify every contiguous finite run so no gap is ever swallowed
-  const runs: Array<{ readonly start: number; readonly end: number; readonly len: number }> = [];
-  let runStart = -1;
-  let totalFinite = 0;
-  for (let i = 0; i < points.length; i++) {
-    if (isFinitePt(points[i])) {
-      if (runStart === -1) runStart = i;
-      totalFinite++;
-    } else if (runStart !== -1) {
-      runs.push({ start: runStart, end: i - 1, len: i - runStart });
-      runStart = -1;
+  const finite: PlottablePoint[][] = [];
+  let open = false;
+  let total = 0;
+  points.forEach((p, index) => {
+    if (!Number.isFinite(p?.x) || typeof p.y !== "number" || !Number.isFinite(p.y)) {
+      open = false;
+      return;
     }
-  }
-  if (runStart !== -1) {
-    runs.push({ start: runStart, end: points.length - 1, len: points.length - runStart });
-  }
-  if (runs.length === 0) return [];
-
-  const toPlottable = (index: number): PlottablePoint => {
-    const pt = points[index] as { readonly x: number; readonly y: number };
-    return { index, x: pt.x, y: pt.y };
-  };
-
-  // No thinning needed when total finite points fit inside maxPoints
-  if (totalFinite <= maxPoints) {
-    return runs.map((run) => {
-      const seg: PlottablePoint[] = [];
-      for (let i = run.start; i <= run.end; i++) seg.push(toPlottable(i));
-      return seg;
-    });
-  }
-
-  // Allocate per-run budgets proportionally while ensuring multi-point runs get >= 4 points when possible
-  const safeMax = Math.max(runs.length, maxPoints);
-  const budgets = runs.map((run) => {
-    if (run.len <= 2) return run.len;
-    const share = Math.floor((run.len / totalFinite) * safeMax);
-    return Math.min(run.len, Math.max(4, share));
+    if (!open) finite.push([]);
+    open = true;
+    total++;
+    finite.at(-1)?.push({ index, x: p.x, y: p.y });
   });
+  if (total <= maxPoints) return finite;
 
-  // Trim excess proportionally if minimum-floor rounding pushed sum above safeMax (C7: allow trimming to 1 when dense gaps exceed maxPoints/2)
-  let budgetSum = budgets.reduce((a, b) => a + b, 0);
-  while (budgetSum > safeMax) {
-    let bestIdx = -1;
-    let bestVal = 1;
-    for (let i = 0; i < budgets.length; i++) {
-      const b = budgets[i] ?? 0;
-      if (b > bestVal) {
-        bestVal = b;
-        bestIdx = i;
-      }
-    }
-    if (bestIdx === -1) break;
-    budgets[bestIdx] = bestVal - 1;
-    budgetSum--;
+  const lowest = (run: readonly PlottablePoint[]) => run.reduce((a, b) => (b.y <= a.y ? b : a));
+  const highest = (run: readonly PlottablePoint[]) => run.reduce((a, b) => (b.y > a.y ? b : a));
+  const inOrder = (kept: Set<PlottablePoint>) => [...kept].sort((a, b) => a.index - b.index);
+  const ends = [lowest(finite.map(lowest)), highest(finite.map(highest))];
+  const extremes = (run: PlottablePoint[]) => ends.filter((p) => run.includes(p));
+
+  const need = (run: PlottablePoint[]) => Math.max(1, extremes(run).length);
+  let runs = finite;
+  if (runs.reduce((sum, run) => sum + need(run), 0) > maxPoints) {
+    const others = runs.filter((run) => extremes(run).length === 0);
+    const room = Math.max(0, maxPoints - 2);
+    const left = new Set(
+      others.filter(
+        (_, i) =>
+          Math.floor((i * room) / others.length) !== Math.floor(((i - 1) * room) / others.length),
+      ),
+    );
+    runs = runs.filter((run) => left.has(run) || extremes(run).length > 0);
   }
+  const needed = runs.map(need);
+  const spare = maxPoints - needed.reduce((a, b) => a + b, 0);
+  const kept = runs.reduce((sum, run) => sum + run.length, 0);
 
-  // Identify global min & max indices across all finite points so dense-gap downsampling NEVER drops
-  // the series-wide extreme (closes C7 remaining 10/90 dense-gap global-extremum edge case).
-  let globalMinIdx = -1;
-  let globalMaxIdx = -1;
-  let globalMinY = Number.POSITIVE_INFINITY;
-  let globalMaxY = Number.NEGATIVE_INFINITY;
-  for (const run of runs) {
-    for (let i = run.start; i <= run.end; i++) {
-      const y = (points[i] as { readonly y: number }).y;
-      if (y < globalMinY) {
-        globalMinY = y;
-        globalMinIdx = i;
-      }
-      if (y > globalMaxY) {
-        globalMaxY = y;
-        globalMaxIdx = i;
-      }
+  return runs.map((run, i) => {
+    const least = needed[i] as number;
+    const share = least + Math.floor((spare * run.length) / kept);
+    if (run.length <= share) return run;
+    const chosen = new Set(extremes(run));
+    if (share < 4) {
+      const first = run[0] as PlottablePoint;
+      const last = run.at(-1) as PlottablePoint;
+      const middle = (first.y + last.y) / 2;
+      const top = highest(run);
+      const low = lowest(run);
+      const peak = top.y - middle >= middle - low.y ? top : low;
+      for (const p of [peak, first, last]) if (chosen.size < share) chosen.add(p);
+      return inOrder(chosen);
     }
-  }
-
-  const pickExtremum = (start: number, end: number): number => {
-    // Always prioritize the series-wide global max or global min if it lies inside this run!
-    if (globalMaxIdx >= start && globalMaxIdx <= end) return globalMaxIdx;
-    if (globalMinIdx >= start && globalMinIdx <= end) return globalMinIdx;
-    const firstY = (points[start] as { readonly y: number }).y;
-    const lastY = (points[end] as { readonly y: number }).y;
-    const baseline = (firstY + lastY) / 2;
-    let bestIdx = start;
-    let bestDist = Math.abs(firstY - baseline);
-    for (let i = start + 1; i <= end; i++) {
-      const d = Math.abs((points[i] as { readonly y: number }).y - baseline);
-      if (d > bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
+    chosen.add(run[0] as PlottablePoint).add(run.at(-1) as PlottablePoint);
+    const parts = Math.max(1, Math.floor((share - 4) / 2));
+    for (let part = 0; part < parts && chosen.size <= share - 2; part++) {
+      const from = Math.floor((part * run.length) / parts);
+      const slice = run.slice(from, Math.floor(((part + 1) * run.length) / parts));
+      if (slice.length > 0) chosen.add(lowest(slice)).add(highest(slice));
     }
-    return bestIdx;
-  };
-
-  return runs.map((run, runIdx) => {
-    const budget = budgets[runIdx] ?? run.len;
-    if (run.len <= budget) {
-      const seg: PlottablePoint[] = [];
-      for (let i = run.start; i <= run.end; i++) seg.push(toPlottable(i));
-      return seg;
-    }
-    if (budget <= 1) {
-      return [toPlottable(pickExtremum(run.start, run.end))];
-    }
-    if (budget === 2) {
-      const hasMin = globalMinIdx >= run.start && globalMinIdx <= run.end;
-      const hasMax = globalMaxIdx >= run.start && globalMaxIdx <= run.end;
-      if (hasMin && hasMax && globalMinIdx !== globalMaxIdx) {
-        return globalMinIdx < globalMaxIdx
-          ? [toPlottable(globalMinIdx), toPlottable(globalMaxIdx)]
-          : [toPlottable(globalMaxIdx), toPlottable(globalMinIdx)];
-      }
-      const ext = pickExtremum(run.start, run.end);
-      if (ext !== run.start && ext !== run.end) {
-        return [toPlottable(run.start), toPlottable(ext)];
-      }
-      return [toPlottable(run.start), toPlottable(run.end)];
-    }
-    if (budget === 3) {
-      const ext = pickExtremum(run.start + 1, run.end - 1);
-      return [toPlottable(run.start), toPlottable(ext), toPlottable(run.end)];
-    }
-
-    const seg: PlottablePoint[] = [toPlottable(run.start)];
-    const innerStart = run.start + 1;
-    const innerEnd = run.end - 1;
-    const innerLen = innerEnd - innerStart + 1;
-
-    const bucketCount = Math.max(1, Math.floor((budget - 2) / 2));
-    for (let b = 0; b < bucketCount; b++) {
-      const bStart = innerStart + Math.floor((b * innerLen) / bucketCount);
-      const bEnd = innerStart + Math.floor(((b + 1) * innerLen) / bucketCount) - 1;
-      if (bStart > bEnd) continue;
-      let minIdx = bStart;
-      let maxIdx = bStart;
-      let minY = (points[bStart] as { readonly y: number }).y;
-      let maxY = minY;
-      for (let i = bStart + 1; i <= bEnd; i++) {
-        const y = (points[i] as { readonly y: number }).y;
-        if (y < minY) {
-          minY = y;
-          minIdx = i;
-        }
-        if (y > maxY) {
-          maxY = y;
-          maxIdx = i;
-        }
-      }
-      if (minIdx === maxIdx) {
-        seg.push(toPlottable(minIdx));
-      } else if (minIdx < maxIdx) {
-        seg.push(toPlottable(minIdx), toPlottable(maxIdx));
-      } else {
-        seg.push(toPlottable(maxIdx), toPlottable(minIdx));
-      }
-    }
-
-    seg.push(toPlottable(run.end));
-    return seg;
+    return inOrder(chosen);
   });
 }

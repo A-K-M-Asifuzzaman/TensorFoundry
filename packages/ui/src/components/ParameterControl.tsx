@@ -58,7 +58,7 @@ export function ParameterControl({
   const isInvalid = Boolean(errorMessage);
   const displayValue = draft ?? String(value);
 
-  const rangeText = `${toLocaleDigits(String(min), locale)} – ${toLocaleDigits(String(max), locale)}${unit ? ` ${unit}` : ""}`;
+  const rangeText = `${toLocaleDigits(String(min).replace("-", "−"), locale)} – ${toLocaleDigits(String(max), locale)}${unit ? ` ${unit}` : ""}`;
 
   const handleNumberChange = (raw: string) => {
     setDraft(raw);
@@ -158,6 +158,7 @@ export function ParameterControl({
         <button
           type="button"
           className="tf-btn"
+          aria-label={`${t.resetParameter}: ${label}`}
           disabled={disabled || (value === defaultValue && !isInvalid)}
           onClick={handleReset}
         >

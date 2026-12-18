@@ -1,17 +1,27 @@
-import type { GradientDescentConfig } from "@tensorfoundry/kernels";
+import type { Behaviour, GradientDescentConfig } from "@tensorfoundry/kernels";
+import { evaluate } from "@tensorfoundry/kernels";
 import {
   type DataPoint,
   formatNumber,
+  formatTick,
   type Locale,
   toLocaleDigits,
 } from "@tensorfoundry/ui/format";
 import type { CompletedRunSnapshot } from "./attempt-machine.ts";
+import {
+  choicesFor,
+  floorCrossings,
+  judge,
+  type Run,
+  type StatementId,
+  steepest,
+} from "./truth-model.ts";
 
 /**
- * Deterministic, evidence-grounded scientific explanation engine (Workstream B & D).
+ * Texts about a finished run. What is true is decided in truth-model.ts; nothing here decides it.
  *
- * Closes M2 (A4), M5 (drawn-prediction slider invariance), C2/R9 (complete Bangla error localization),
- * and eliminates all static rate-only assumptions that ignored x0, y0, near, and undecided behaviour.
+ * Three things are kept apart, because learners mix them up: what the steps did (computed), why the
+ * formula makes them do it (theory), and what later steps would do (not claimed).
  */
 
 export type PredictionVerdictKind =
@@ -37,742 +47,560 @@ export interface PredictionEvaluation {
   readonly drawnGap?: DrawnGapResult | null;
 }
 
-export interface MechanismChoice {
-  readonly id: string;
-  readonly label: string;
-}
-
 export interface MechanismChallenge {
   readonly prompt: string;
-  readonly choices: readonly MechanismChoice[];
-  readonly correctId: string;
-  /** Feedback body WITHOUT leading "Correct." prefix (prevents doubled "Correct. Correct." notice). */
+  readonly choices: readonly { readonly id: StatementId; readonly label: string }[];
+  readonly correctId: StatementId;
   readonly correctFeedback: string;
   readonly wrongFeedback: string;
 }
 
-/**
- * Computes the EXACT maximum absolute gap between a learner's drawn prediction points and the
- * immutable full computed loss series (M5 + R13). Never depends on playback slider `view.step`.
- */
+export const runOf = (snap: CompletedRunSnapshot): Run => ({
+  config: snap.config,
+  path: snap.path,
+  overflow: snap.end === "failed",
+});
+
+const percent = (v: number, locale: Locale) =>
+  toLocaleDigits(v >= 0.1 ? String(Math.round(100 * v)) : (100 * v).toPrecision(2), locale);
+
+/** The largest gap between drawn points and the complete computed loss, at steps that both have. */
 export function computeMaxDrawnGap(
   drawnSeries: readonly DataPoint[],
   fullLossSeries: readonly DataPoint[],
 ): DrawnGapResult | null {
-  const byStep = new Map<number, number>();
-  for (const pt of fullLossSeries) {
-    if (typeof pt.y === "number" && Number.isFinite(pt.y)) {
-      byStep.set(pt.x, pt.y);
-    }
-  }
+  const computed = new Map(fullLossSeries.map((p) => [p.x, p.y]));
   let worst: DrawnGapResult | null = null;
-  for (const p of drawnSeries) {
-    if (typeof p.y !== "number" || !Number.isFinite(p.y)) continue;
-    const comp = byStep.get(p.x);
-    if (comp === undefined) continue;
-    const delta = Math.abs(p.y - comp);
+  for (const { x, y } of drawnSeries) {
+    const c = computed.get(x);
+    if (typeof y !== "number" || typeof c !== "number") continue;
+    if (!Number.isFinite(y) || !Number.isFinite(c)) continue;
+    const delta = Math.abs(y - c);
     if (worst === null || delta > worst.delta) {
-      worst = { step: p.x, delta, predicted: p.y, computed: comp };
+      worst = { step: x, delta, predicted: y, computed: c };
     }
   }
   return worst;
 }
 
+/** Length of the gradient at the end, as a part of its length at the start. 0 if it started at 0. */
+export function gradientRatio(snap: CompletedRunSnapshot): number {
+  const length = (p: { readonly x: number; readonly y: number } | undefined) => {
+    if (!p) return 0;
+    const { gx, gy } = evaluate(snap.config.surface, p.x, p.y);
+    return Math.hypot(gx, gy);
+  };
+  const first = length(snap.path[0]);
+  return first === 0 ? 0 : length(snap.path.at(-1)) / first;
+}
+
 /**
- * Evaluates the learner's immutable original prediction against the immutable completed run snapshot.
- * Explicitly separates supported, contradicted, insufficient_evidence (undecided), drawn_numeric,
- * ungraded_reflection, unsure, and exploration.
+ * Compares a saved choice with the run. A choice is only called wrong if these steps refute it.
+ * "The steps get longer" is compared with the steps themselves, because a run can grow first and
+ * then keep swinging, and then both words describe it.
  */
+function choiceVerdict(
+  choice: string | undefined,
+  snap: CompletedRunSnapshot,
+): "supported" | "contradicted" | "insufficient_evidence" {
+  const behaviour: Behaviour = snap.behaviour;
+  if (choice === behaviour) return "supported";
+  if (choice === "grows" && gradientRatio(snap) > 1 + 1e-6) return "supported";
+  if (choice === "stationary") return "contradicted";
+  return behaviour === "undecided" ? "insufficient_evidence" : "contradicted";
+}
+
 export function evaluatePrediction(
   snap: CompletedRunSnapshot,
   behaviourLabel: string,
   locale: Locale,
 ): PredictionEvaluation {
   const orig = snap.originalPrediction;
-  if (snap.mode === "exploration" || !orig) {
+  const bn = locale === "bn";
+  const steps = toLocaleDigits(String(snap.finalStep), locale);
+  if (!orig) {
     return {
       kind: "exploration",
       noticeKind: "info",
-      text:
-        locale === "bn"
-          ? "এই রানটি মুক্ত অনুসন্ধান মোডে অনুমান ছাড়াই চালানো হয়েছে।"
-          : "This run was executed in Exploration mode without a pre-run prediction.",
+      text: bn
+        ? "এই রানের আগে কোনো অনুমান দেওয়া হয়নি (মুক্ত অনুসন্ধান)।"
+        : "No prediction was made before this run (free exploration).",
     };
   }
   if (orig.unknown) {
     return {
       kind: "unsure",
       noticeKind: "info",
-      text:
-        locale === "bn"
-          ? "চালানোর আগে আপনি ‘এখনো নিশ্চিত নই’ নির্বাচন করেছেন—এটি সৎ বৈজ্ঞানিক চর্চা। এখন নিচের হিসাবকৃত প্রমাণ দেখে মূল কারণটি শনাক্ত করুন।"
-          : "You recorded “I don't know yet” before running—honest scientific practice. Inspect the computed evidence below and identify the underlying mechanism.",
+      text: bn
+        ? "রানের আগে আপনি লিখেছিলেন যে আপনি এখনো নিশ্চিত নন। ফলাফল দেখে নিচের প্রশ্নের উত্তর দিন।"
+        : "Before the run you said that you did not know yet. Use the result to answer the question below.",
     };
   }
   if (orig.mode === "choose") {
-    // M2 FIX: If the kernel reports `undecided` (e.g. only 5 or 10 steps were run),
-    // NEVER call a learner's prediction "differs"! Report insufficient_evidence honestly.
-    if (snap.behaviour === "undecided") {
+    const kind = choiceVerdict(orig.choiceId, snap);
+    if (kind === "supported") {
       return {
-        kind: "insufficient_evidence",
-        noticeKind: "info",
-        text:
-          locale === "bn"
-            ? `এই রানে (${toLocaleDigits(String(snap.finalStep), "bn")} ধাপ) দীর্ঘমেয়াদি আচরণ নির্ণয়ের জন্য পর্যাপ্ত ধাপ নেই (“${behaviourLabel}”)। আপনার অনুমান (“${orig.summary}”) যাচাই করতে আরও বেশি ধাপ (যেমন ২০+ ধাপ) চালান।`
-            : `Not enough steps (${snap.finalStep}) were observed to classify long-term behaviour (“${behaviourLabel}”). Your prediction (“${orig.summary}”) cannot be confirmed or refuted yet—try running more steps (e.g., 20+).`,
-      };
-    }
-    const agreed = orig.choiceId === snap.behaviour;
-    if (agreed) {
-      return {
-        kind: "supported",
+        kind,
         noticeKind: "success",
-        text:
-          locale === "bn"
-            ? `আপনার মূল অনুমান হিসাবকৃত প্রমাণের সাথে মিলেছে: ${behaviourLabel}।`
-            : `Your original prediction matched the computed outcome: ${behaviourLabel}.`,
+        text: bn
+          ? `আপনার অনুমান এই ${steps} ধাপের সাথে মেলে: “${orig.summary}”।`
+          : `Your prediction fits these ${steps} steps: “${orig.summary}”.`,
       };
     }
+    if (kind === "contradicted") {
+      return {
+        kind,
+        noticeKind: "warning",
+        text: bn
+          ? `আপনার অনুমান ছিল “${orig.summary}”। এই ${steps} ধাপে দেখা গেছে: “${behaviourLabel}”। কেন এমন হলো, নিচের প্রশ্নে খুঁজুন।`
+          : `You predicted “${orig.summary}”. These ${steps} steps show: “${behaviourLabel}”. The question below is about the reason.`,
+      };
+    }
+    const ratio = percent(gradientRatio(snap), locale);
+    const why = snap.hiddenWarning
+      ? bn
+        ? "ধাপগুলো ছোট হয়েছে, কিন্তু এই η-তে তার একটি অংশ ছোট হয় না।"
+        : "The steps became short, but at this η one part of them does not shrink."
+      : bn
+        ? `গ্রেডিয়েন্টের দৈর্ঘ্য এখন শুরুর ${ratio}%; “অনেক ছোট” বলতে ১০% বা তার কম বোঝায়।`
+        : `The gradient now has ${ratio}% of its first length; “much shorter” means 10% or less.`;
+    const next =
+      snap.finalStep < 500
+        ? bn
+          ? "আরও ধাপ চালালে এর মীমাংসা হতে পারে; আপনার অনুমান থেকে যাবে।"
+          : "More steps may settle it, and your prediction stays."
+        : bn
+          ? "এই ল্যাবে ৫০০-এর বেশি ধাপ চালানো যায় না।"
+          : "This laboratory runs at most 500 steps.";
     return {
-      kind: "contradicted",
-      noticeKind: "warning",
-      text:
-        locale === "bn"
-          ? `আপনার মূল অনুমান (“${orig.summary}”) হিসাবকৃত প্রমাণের (“${behaviourLabel}”) সাথে অমিল—কোন বক্রতা বা স্থিতিশীলতার কারণে এমন হলো তা নিচে ব্যাখ্যা করুন।`
-          : `Your original prediction (“${orig.summary}”) differs from the computed evidence (“${behaviourLabel}”). Use the mechanism question below to diagnose why.`,
+      kind,
+      noticeKind: "info",
+      text: bn
+        ? `এই ${steps} ধাপ আপনার অনুমানের (“${orig.summary}”) পক্ষে বা বিপক্ষে যথেষ্ট প্রমাণ নয়। ${why} ${next}`
+        : `These ${steps} steps neither confirm nor refute your prediction (“${orig.summary}”). ${why} ${next}`,
     };
   }
   if (orig.mode === "draw") {
-    const worst = orig.drawnSeries
-      ? computeMaxDrawnGap(orig.drawnSeries, snap.fullLossSeries)
-      : null;
+    const drawn = orig.drawnSeries ?? [];
+    const gap = computeMaxDrawnGap(drawn, snap.fullLossSeries);
+    const fmt = (v: number, digits = 4) => formatNumber(v, { digits, locale });
     return {
       kind: "drawn_numeric",
       noticeKind: "info",
-      drawnGap: worst,
-      text: worst
-        ? locale === "bn"
-          ? `আঁকা অনুমান ও সম্পূর্ণ হিসাবকৃত ক্ষতির মধ্যে সর্বোচ্চ পার্থক্য ছিল ধাপ ${toLocaleDigits(String(worst.step), "bn")}-এ: Δ = ${formatNumber(worst.delta, { digits: 4, locale: "bn" })} (অনুমান ${formatNumber(worst.predicted, { digits: 2, locale: "bn" })} বনাম হিসাবকৃত ${formatNumber(worst.computed, { digits: 4, locale: "bn" })})।`
-          : `Largest gap between your drawn curve and the completed computed loss was at step ${worst.step}: Δ = ${formatNumber(worst.delta, { digits: 4, locale })} (drawn ${formatNumber(worst.predicted, { digits: 2, locale })} vs. computed ${formatNumber(worst.computed, { digits: 4, locale })}).`
-        : locale === "bn"
-          ? "আঁকা অনুমানের সাথে হিসাবকৃত ক্ষতির বক্ররেখা পাশাপাশি দেখানো হয়েছে।"
-          : "Your drawn prediction is plotted beside the computed loss curve for comparison.",
+      drawnGap: gap,
+      text: gap
+        ? bn
+          ? `আঁকা বিন্দু ও হিসাবকৃত ক্ষতির সবচেয়ে বড় পার্থক্য ধাপ ${toLocaleDigits(String(gap.step), locale)}-এ: Δ = ${fmt(gap.delta)} (আঁকা ${fmt(gap.predicted, 2)}, হিসাবকৃত ${fmt(gap.computed)})।`
+          : `The largest gap between your points and the computed loss is at step ${gap.step}: Δ = ${fmt(gap.delta)} (drawn ${fmt(gap.predicted, 2)}, computed ${fmt(gap.computed)}).`
+        : bn
+          ? "আপনার আঁকা কোনো বিন্দু এই রানের কোনো ধাপে পড়েনি, তাই তুলনা করার কিছু নেই।"
+          : "None of the points that you drew is at a step that ran, so there is nothing to compare.",
     };
   }
-  // Typed prediction: never invent semantic grading (A4)
   return {
     kind: "ungraded_reflection",
     noticeKind: "info",
-    text:
-      locale === "bn"
-        ? `আপনার লিখিত অনুমান (“${orig.summary}”) হুবহু সংরক্ষিত আছে (মুক্ত-লেখা স্বয়ংক্রিয়ভাবে নম্বর পায় না)। হিসাবকৃত ফলাফলের সাথে এটি মিলিয়ে নিচের কারণটি বেছে নিন।`
-        : `Your written prediction (“${orig.summary}”) is preserved verbatim (free text is not auto-graded). Compare your reasoning with the computed evidence and select the mechanism below.`,
+    text: bn
+      ? `আপনি লিখেছিলেন: “${orig.summary}”। লেখা উত্তর স্বয়ংক্রিয়ভাবে যাচাই হয় না; ফলাফলের সাথে নিজে মিলিয়ে দেখুন।`
+      : `You wrote: “${orig.summary}”. Written answers are not graded; compare it with the result yourself.`,
   };
 }
 
-/**
- * Deterministic, evidence-grounded mechanism challenge derived from BOTH config (`surface`, `x0`, `y0`, `lr`)
- * AND observed outcome (`behaviour`, `near`, `finalStep`, `finalLoss`, `end`).
- *
- * Closes every M2 false-"Correct" case:
- * - Quadratic `y0 === 0` at `η = 0.07` or `0.09` -> shallow x-axis contraction (`λx = 1`), NEVER claims y flips/grows!
- * - Quadratic `ηL === 1` (`η = 0.04`) vs `ηL === 2` (`η = 0.08`) -> exact distinct classification (kills R3 & R4).
- * - Two minima `x0 === 0` -> descends along ridge into the SADDLE `(0, 0)` (loss `0.25`), NEVER minimum basin!
- * - Valley `η = 0.041` (`undecided`) -> explicitly explains undecided near/above `2/L ≈ 0.0394`, NEVER claims safely within bound!
- * - Saddle `y0 === 0` vs `y0 !== 0` -> exact stable-manifold vs unstable-manifold mechanism (kills R10).
- */
+const LABELS: Record<StatementId, { readonly en: string; readonly bn: string }> = {
+  still: {
+    en: "Nothing moves, because the gradient at the start is exactly zero",
+    bn: "কিছুই নড়ে না, কারণ শুরুর বিন্দুতে গ্রেডিয়েন্ট ঠিক শূন্য",
+  },
+  "y-idle": {
+    en: "y₀ = 0, so y stays 0 and only x changes",
+    bn: "y₀ = ০, তাই y শূন্যই থাকে এবং কেবল x বদলায়",
+  },
+  "y-smooth": {
+    en: "1 − 25η is between 0 and 1: y gets smaller in every step and keeps its sign",
+    bn: "১ − ২৫η হলো ০ ও ১-এর মাঝে: প্রতি ধাপে y ছোট হয়, চিহ্ন একই থাকে",
+  },
+  "y-once": {
+    en: "1 − 25η is 0: a single step takes y to 0 (up to rounding)",
+    bn: "১ − ২৫η হলো ০: এক ধাপেই y শূন্য হয় (রাউন্ডিং বাদে)",
+  },
+  "y-flip-shrink": {
+    en: "1 − 25η is between −1 and 0: y changes its sign in every step and gets smaller",
+    bn: "১ − ২৫η হলো −১ ও ০-এর মাঝে: প্রতি ধাপে y-এর চিহ্ন বদলায় এবং y ছোট হয়",
+  },
+  "y-flip-keep": {
+    en: "1 − 25η is −1: y changes its sign in every step and keeps its size",
+    bn: "১ − ২৫η হলো −১: প্রতি ধাপে y-এর চিহ্ন বদলায়, আকার একই থাকে",
+  },
+  "y-flip-grow": {
+    en: "1 − 25η is below −1: y changes its sign in every step and gets larger",
+    bn: "১ − ২৫η হলো −১-এর নিচে: প্রতি ধাপে y-এর চিহ্ন বদলায় এবং y বড় হয়",
+  },
+  "ridge-in": {
+    en: "y₀ = 0, so y stays 0, and x gets smaller in every step",
+    bn: "y₀ = ০, তাই y শূন্যই থাকে, আর প্রতি ধাপে x ছোট হয়",
+  },
+  away: {
+    en: "y₀ is not 0, so the size of y gets larger in every step",
+    bn: "y₀ শূন্য নয়, তাই প্রতি ধাপে y-এর আকার বড় হয়",
+  },
+  "both-shrink": {
+    en: "The surface curves upward along x and along y, so both get smaller",
+    bn: "পৃষ্ঠটি x ও y দুই দিকেই ওপরের দিকে বাঁকানো, তাই দুটিই ছোট হয়",
+  },
+  "x-flip": {
+    en: "η is too large for the curvature along x, so x changes its sign in every step",
+    bn: "x বরাবর বক্রতার তুলনায় η বেশি বড়, তাই প্রতি ধাপে x-এর চিহ্ন বদলায়",
+  },
+  ridge: {
+    en: "x₀ = 0, so x stays 0, and the path runs toward the saddle point (0, 0), not to a minimum",
+    bn: "x₀ = ০, তাই x শূন্যই থাকে, আর পথটি কোনো ন্যূনতমের দিকে নয়, স্যাডল বিন্দু (০, ০)-এর দিকে যায়",
+  },
+  "same-side": {
+    en: "x₀ is not 0 and the factor is positive in every step, so x keeps its sign and the path stays on the side where it started",
+    bn: "x₀ শূন্য নয় এবং প্রতি ধাপে গুণকটি ধনাত্মক, তাই x-এর চিহ্ন একই থাকে এবং পথটি যে পাশে শুরু সেই পাশেই থাকে",
+  },
+  lands: {
+    en: "The first factor is exactly 0: the step puts x on 0, and from there the path runs toward the saddle point",
+    bn: "প্রথম গুণকটি ঠিক ০: ধাপটি x-কে শূন্যে বসায়, সেখান থেকে পথটি স্যাডল বিন্দুর দিকে যায়",
+  },
+  "jump-over": {
+    en: "The first factor is between −1 and 0, so the first step takes x to the other side and makes it smaller",
+    bn: "প্রথম গুণকটি −১ ও ০-এর মাঝে, তাই প্রথম ধাপেই x অন্য পাশে যায় এবং ছোট হয়",
+  },
+  "jump-keep": {
+    en: "The factor is −1 in every step, so x jumps between two places of the same distance from 0",
+    bn: "প্রতি ধাপে গুণকটি −১, তাই x শূন্য থেকে সমান দূরের দুটি জায়গার মধ্যে লাফায়",
+  },
+  "jump-grow": {
+    en: "The factor is below −1 and falls as x grows, so x changes its sign and gets larger in every step",
+    bn: "গুণকটি −১-এর নিচে এবং x যত বড় হয় তত কমে, তাই প্রতি ধাপে x-এর চিহ্ন বদলায় এবং x বড় হয়",
+  },
+  "one-side": {
+    en: "The path stayed on one side of the floor: ∂f/∂y kept its sign",
+    bn: "পথটি তলদেশের এক পাশেই ছিল: ∂f/∂y-এর চিহ্ন বদলায়নি",
+  },
+  "cross-shrink": {
+    en: "Every one of these steps crossed the floor, and |∂f/∂y| was smaller after them than before",
+    bn: "এই ধাপগুলোর প্রতিটি তলদেশ পার হয়েছে, এবং শেষে |∂f/∂y| আগের চেয়ে ছোট ছিল",
+  },
+  "cross-keep": {
+    en: "Every one of these steps crossed the floor, and |∂f/∂y| was not smaller after them",
+    bn: "এই ধাপগুলোর প্রতিটি তলদেশ পার হয়েছে, কিন্তু শেষে |∂f/∂y| আগের চেয়ে ছোট হয়নি",
+  },
+  "cross-some": {
+    en: "Some of these steps crossed the floor, but not all",
+    bn: "এই ধাপগুলোর কয়েকটি তলদেশ পার হয়েছে, সব কটি নয়",
+  },
+  overflow: {
+    en: "The steps grew until a number became too large for the computer, and the run stopped",
+    bn: "ধাপগুলো বাড়তে বাড়তে একটি সংখ্যা কম্পিউটারের সীমা ছাড়িয়ে যায়, এবং রান থেমে যায়",
+  },
+};
+
+const start = (config: GradientDescentConfig, locale: Locale) =>
+  `(${formatTick(config.x0, locale)}, ${formatTick(config.y0, locale)})`;
+
+function promptFor(run: Run, locale: Locale): string {
+  const bn = locale === "bn";
+  const { config } = run;
+  const lead = bn
+    ? `শুরু ${start(config, locale)}, η = ${formatTick(config.lr, locale)}।`
+    : `Start ${start(config, locale)}, η = ${formatTick(config.lr, locale)}.`;
+  switch (config.surface) {
+    case "quadratic":
+      return bn
+        ? `${lead} এক ধাপে x গুণ হয় ১ − η দিয়ে এবং y গুণ হয় ১ − ২৫η দিয়ে। এই রানে y-এর কী হয়?`
+        : `${lead} One step multiplies x by 1 − η and y by 1 − 25η. What happens to y in this run?`;
+    case "saddle":
+      return bn
+        ? `${lead} এক ধাপে x গুণ হয় ১ − η দিয়ে এবং y গুণ হয় ১ + η দিয়ে। এই রানে কী হয়?`
+        : `${lead} One step multiplies x by 1 − η and y by 1 + η. What happens in this run?`;
+    case "two-minima":
+      return bn
+        ? `${lead} ∂f/∂x = x(x² − ১), তাই এক ধাপে x গুণ হয় ১ − η(x² − ১) দিয়ে। এই রানে x-এর কী হয়?`
+        : `${lead} ∂f/∂x = x(x² − 1), so one step multiplies x by 1 − η(x² − 1). What happens to x in this run?`;
+    case "valley": {
+      const { from, to } = floorCrossings(run);
+      const a = toLocaleDigits(String(from), locale);
+      const b = toLocaleDigits(String(to), locale);
+      const steps = bn
+        ? from === to
+          ? `ধাপ ${a}-এ`
+          : `ধাপ ${a} থেকে ${b}-এ`
+        : from === to
+          ? `step ${a}`
+          : `steps ${a} to ${b}`;
+      return bn
+        ? `${lead} তলদেশ y = x²-এ ∂f/∂y = ১০(y − x²) শূন্য, আর তার দুই পাশে চিহ্ন বিপরীত। ${steps} কী ঘটেছে?`
+        : `${lead} ∂f/∂y = 10(y − x²) is zero on the valley floor y = x² and has opposite signs on its two sides. What happened in ${steps}?`;
+    }
+  }
+}
+
+/** Why the answer is right, with the numbers of this run. */
+function reasonFor(run: Run, locale: Locale): string {
+  const bn = locale === "bn";
+  const { config, path } = run;
+  const { answer } = judge(run);
+  // Four digits, unless that would show a value next to -1, 0 or 1 as if it were exactly that.
+  const num = (v: number) => {
+    const short = Number(v.toPrecision(4));
+    const exact = Number(v.toPrecision(12));
+    return formatTick(Number.isInteger(short) && short !== exact ? exact : short, locale);
+  };
+  const { x0, y0, lr } = config;
+  if (answer === "still") {
+    return bn
+      ? `${start(config, locale)}-এ দুটি আংশিক অন্তরজই শূন্য। ধাপের দৈর্ঘ্য η গুণ গ্রেডিয়েন্ট, তাই প্রতিটি ধাপের দৈর্ঘ্য শূন্য।`
+      : `At ${start(config, locale)} both partial derivatives are zero. A step has the length η times the gradient, so every step has length zero.`;
+  }
+  const always = bn
+    ? "এই পৃষ্ঠের বক্রতা সব জায়গায় সমান, তাই কত ধাপই চালান, প্রতি ধাপেই এটি ঘটে।"
+    : "The curvature of this surface is the same everywhere, so this holds in every step, however many you run.";
+  switch (config.surface) {
+    case "quadratic": {
+      const fx = num(1 - lr);
+      if (y0 === 0) {
+        return bn
+          ? `y = ০ হলে ∂f/∂y = ২৫y-ও শূন্য, তাই খাড়া দিকটি কোনো ভূমিকা রাখে না। প্রতি ধাপে x গুণ হয় ${fx} দিয়ে। ${always}`
+          : `With y = 0, ∂f/∂y = 25y is zero as well, so the steep direction plays no part. Each step multiplies x by ${fx}. ${always}`;
+      }
+      const other =
+        x0 === 0
+          ? bn
+            ? "x শূন্যই থাকে।"
+            : "x stays 0."
+          : bn
+            ? `x গুণ হয় ${fx} দিয়ে।`
+            : `x is multiplied by ${fx}.`;
+      const factor = Math.abs(1 - 25 * lr) < 1e-12 ? 0 : 1 - 25 * lr;
+      return bn
+        ? `১ − ২৫η = ১ − ২৫ · ${formatTick(lr, locale)} = ${num(factor)}, তাই ${LABELS[answer].bn.split(": ")[1]}। ${other} ${always}`
+        : `1 − 25η = 1 − 25 · ${formatTick(lr, locale)} = ${num(factor)}, so ${LABELS[answer].en.split(": ")[1]}. ${other} ${always}`;
+    }
+    case "saddle": {
+      if (y0 === 0) {
+        return bn
+          ? `y = ০ হলে ∂f/∂y = −y-ও শূন্য। x গুণ হয় ${num(1 - lr)} দিয়ে, তাই পথটি x-অক্ষ ধরে স্যাডল বিন্দুর দিকে যায়। সামান্য অশূন্য y₀ থাকলেও সেটি বাড়ত।`
+          : `With y = 0, ∂f/∂y = −y is zero as well. x is multiplied by ${num(1 - lr)}, so the path runs along the x axis toward the saddle point. Any y₀ other than 0, however small, would grow.`;
+      }
+      const other =
+        x0 === 0
+          ? bn
+            ? "x শূন্যই থাকে।"
+            : "x stays 0."
+          : bn
+            ? `x গুণ হয় ${num(1 - lr)} দিয়ে, তাই শুরুতে পথটি স্যাডল বিন্দুর কাছে আসতে পারে, যদিও y বাড়ছে।`
+            : `x is multiplied by ${num(1 - lr)}, so at first the path can come closer to the saddle point although y grows.`;
+      return bn
+        ? `y বরাবর পৃষ্ঠটি নিচের দিকে বাঁকানো, তাই প্রতি ধাপে y গুণ হয় ${num(1 + lr)} দিয়ে। ${other} ${always}`
+        : `Along y the surface curves downward, so each step multiplies y by ${num(1 + lr)}. ${other} ${always}`;
+    }
+    case "two-minima": {
+      if (x0 === 0) {
+        return bn
+          ? "x = ০ হলে ∂f/∂x = x(x² − ১) শূন্য, তাই x নড়ে না। y প্রতি ধাপে ছোট হয়। স্যাডল বিন্দু (০, ০)-এ ক্ষতি ০.২৫, ন্যূনতমে ০।"
+          : "At x = 0, ∂f/∂x = x(x² − 1) is zero, so x does not move. y gets smaller in every step. At the saddle point (0, 0) the loss is 0.25, at a minimum it is 0.";
+      }
+      const m = 1 - lr * (x0 * x0 - 1);
+      const size = Math.abs(x0);
+      const detail: Partial<Record<StatementId, { en: string; bn: string }>> = {
+        "same-side":
+          size < 1
+            ? {
+                en: "Here |x| < 1, so the factor is above 1: x moves away from 0, toward the minimum on its side. Close to 0 this starts slowly.",
+                bn: "এখানে |x| < ১, তাই গুণকটি ১-এর বেশি: x শূন্য থেকে সরে নিজের পাশের ন্যূনতমের দিকে যায়। শূন্যের কাছে শুরুটা ধীর।",
+              }
+            : size === 1
+              ? {
+                  en: "Here |x| = 1, so ∂f/∂x is zero, x does not move, and only y changes.",
+                  bn: "এখানে |x| = ১, তাই ∂f/∂x শূন্য, x নড়ে না, কেবল y বদলায়।",
+                }
+              : {
+                  en: "The factor can only reach 0 for a larger |x|, and |x| never gets larger than at the start, so it stays positive.",
+                  bn: "|x| আরও বড় হলেই কেবল গুণকটি ০ হতে পারত, আর |x| কখনো শুরুর চেয়ে বড় হয় না, তাই গুণকটি ধনাত্মকই থাকে।",
+                },
+        lands: {
+          en: "At x = 0, ∂f/∂x is zero, so x stays there. Any other start nearby would miss this point.",
+          bn: "x = ০ হলে ∂f/∂x শূন্য, তাই x সেখানেই থাকে। কাছাকাছি অন্য কোনো শুরু এই বিন্দুতে পড়ত না।",
+        },
+        "jump-over": {
+          en: "Far from the minima the gradient grows like x³, so the step is longer than the way to x = 0.",
+          bn: "ন্যূনতম থেকে দূরে গ্রেডিয়েন্ট x³-এর মতো বাড়ে, তাই ধাপটি x = ০ পর্যন্ত দূরত্বের চেয়ে বড়।",
+        },
+        "jump-keep": {
+          en: "The next step starts at the same distance from 0, so it has the same factor. The smallest change of the start would end this.",
+          bn: "পরের ধাপ শূন্য থেকে একই দূরত্বে শুরু হয়, তাই গুণকও একই। শুরুর সামান্যতম পরিবর্তনেই এটি ভেঙে যেত।",
+        },
+        "jump-grow": {
+          en: "After each step |x| is larger and the factor lower still, so the run ends when a number becomes too large.",
+          bn: "প্রতি ধাপের পর |x| আরও বড় এবং গুণক আরও কম হয়, তাই চলতে থাকলে কোনো সংখ্যা সীমা ছাড়িয়ে রান থামে।",
+        },
+      };
+      return bn
+        ? `প্রথম ধাপে গুণকটি ১ − η(x₀² − ১) = ${num(m)}। ${detail[answer]?.bn}`
+        : `In the first step the factor is 1 − η(x₀² − 1) = ${num(m)}. ${detail[answer]?.en}`;
+    }
+    case "valley": {
+      const seen = floorCrossings(run);
+      const count = toLocaleDigits(String(seen.crossings), locale);
+      const all = toLocaleDigits(String(seen.to - seen.from + 1), locale);
+      const last = path.at(-1) as Run["path"][number];
+      const L = steepest("valley", last.x, last.y);
+      const did = bn
+        ? `এই ${all}টি ধাপের ${count}টিতে ∂f/∂y-এর চিহ্ন বদলেছে; |∂f/∂y| ছিল ${num(seen.before)}, পরে ${num(seen.after)}।`
+        : `∂f/∂y changed its sign in ${count} of these ${all} steps; |∂f/∂y| was ${num(seen.before)} before them and ${num(seen.after)} after them.`;
+      if (run.overflow || !Number.isFinite(lr * L)) {
+        return bn
+          ? `${did} দেয়ালের বক্রতা x²-এর সাথে বাড়ে। তাই দূরে গিয়ে পড়া ধাপের পরের ধাপ আরও বড় হয়, যতক্ষণ না সংখ্যা সীমা ছাড়ায়।`
+          : `${did} The curvature of the walls grows with x², so a step that lands further out is followed by a longer one, until the numbers run out of range.`;
+      }
+      return bn
+        ? `${did} শেষ বিন্দুতে সবচেয়ে বড় দ্বিতীয় অন্তরজ L = ${num(L)}, তাই ηL = ${num(lr * L)}। ন্যূনতমের কাছে ধাপের আড়াআড়ি অংশটি প্রায় ১ − ηL দিয়ে গুণ হয়: ০ ও ১-এর মাঝে হলে এক পাশে থাকে, −১ ও ০-এর মাঝে হলে পার হয়ে ছোট হয়, −১-এর নিচে হলে পার হয়ে বড় হয়। এটি কাছাকাছি হিসাব, এই রানের প্রমাণ নয়: তলদেশের বাঁক আলাদা একটি ধীর সরণ যোগ করে।`
+        : `${did} At the last point the largest second derivative is L = ${num(L)}, so ηL = ${num(lr * L)}. Near the minimum, a step multiplies the part across the valley by about 1 − ηL: between 0 and 1 it stays on one side, between −1 and 0 it crosses and shrinks, below −1 it crosses and grows. This is an approximation and not a proof for this run: the bend of the floor adds a slow drift of its own.`;
+    }
+  }
+}
+
+const RETRY: Record<
+  GradientDescentConfig["surface"],
+  { readonly en: string; readonly bn: string }
+> = {
+  quadratic: {
+    en: "Work out 1 − 25η with your η and check whether y₀ is 0. Then step through the run and watch the sign and the size of y.",
+    bn: "আপনার η দিয়ে ১ − ২৫η হিসাব করুন এবং y₀ শূন্য কি না দেখুন। তারপর ধাপে ধাপে y-এর চিহ্ন ও আকার লক্ষ্য করুন।",
+  },
+  saddle: {
+    en: "Look at ∂f/∂x = x and ∂f/∂y = −y: which one pushes away from 0? Then check whether y₀ is exactly 0.",
+    bn: "∂f/∂x = x ও ∂f/∂y = −y দেখুন: কোনটি শূন্য থেকে দূরে ঠেলে? তারপর দেখুন y₀ ঠিক শূন্য কি না।",
+  },
+  "two-minima": {
+    en: "Put your x₀ and η into 1 − η(x² − 1). Is the result positive, 0, between −1 and 0, or lower? Compare with x after step 1.",
+    bn: "১ − η(x² − ১)-এ আপনার x₀ ও η বসান। ফল কি ধনাত্মক, ০, −১ ও ০-এর মাঝে, নাকি আরও কম? ধাপ ১-এর x-এর সাথে মেলান।",
+  },
+  valley: {
+    en: "Step through the named steps and watch ∂f/∂y in the table of computed values: does its sign change each time, and does its size fall?",
+    bn: "উল্লেখ করা ধাপগুলো একে একে দেখুন এবং হিসাবকৃত মানের সারণিতে ∂f/∂y লক্ষ্য করুন: প্রতিবার কি চিহ্ন বদলায়, আকার কি কমে?",
+  },
+};
+
 export function buildMechanismChallenge(
   snap: CompletedRunSnapshot,
   locale: Locale,
 ): MechanismChallenge {
-  const { config, behaviour, near, finalStep, end } = snap;
-  const bn = locale === "bn";
-  const fmt = (n: number, d = 3) => formatNumber(n, { digits: d, locale });
-  const fmtLr = toLocaleDigits(String(config.lr), locale);
-  const fmtX0 = formatNumber(config.x0, { digits: 2, locale });
-  const fmtY0 = formatNumber(config.y0, { digits: 2, locale });
-
-  if (config.surface === "quadratic") {
-    const etaL = 25 * config.lr;
-    const multY = 1 - etaL;
-    const multX = 1 - config.lr;
-    const isStationary = behaviour === "stationary" || (config.x0 === 0 && config.y0 === 0);
-    const yInactive = !isStationary && config.y0 === 0;
-    const isUndecided = !isStationary && !yInactive && behaviour === "undecided";
-    const isSmoothY = !isStationary && !yInactive && !isUndecided && etaL < 1;
-    const isOneStepY = !isStationary && !yInactive && !isUndecided && Math.abs(etaL - 1) < 1e-12;
-    const isAltShrink = !isStationary && !yInactive && !isUndecided && etaL > 1 && etaL < 2;
-    const isCycle = !isStationary && !yInactive && !isUndecided && Math.abs(etaL - 2) < 1e-12;
-    const isGrow = !isStationary && !yInactive && !isUndecided && etaL > 2;
-
-    const correctId = isStationary
-      ? "stationary"
-      : yInactive
-        ? "y-inactive"
-        : isUndecided
-          ? "undecided"
-          : isSmoothY
-            ? "smooth"
-            : isOneStepY
-              ? "one-step"
-              : isAltShrink
-                ? "alt-shrink"
-                : isCycle
-                  ? "cycle"
-                  : "grow";
-
-    const choices: MechanismChoice[] = bn
-      ? [
-          {
-            id: "y-inactive",
-            label:
-              "y₀ = ০ হওয়ায় খাড়া অক্ষের গ্রেডিয়েন্ট ∂f/∂y = ০ থাকে; কেবল অগভীর x-অক্ষ (λₓ = ১) মসৃণভাবে (১ − η) গুণে সংকুচিত হয়",
-          },
-          {
-            id: "smooth",
-            label: "০ < ηL < ১, তাই (১ − ηL) > ০ এবং চিহ্ন না উল্টিয়েই y-অক্ষ সংকুচিত হয়",
-          },
-          {
-            id: "one-step",
-            label:
-              "ηL = ১, তাই (১ − ηL) = ০ হওয়ায় এক ধাপেই y শূন্যে নেমে আসে এবং তারপর x মসৃণভাবে সংকুচিত হয়",
-          },
-          {
-            id: "alt-shrink",
-            label: "১ < ηL < ২, তাই (১ − ηL) ঋণাত্মক কিন্তু পরমমান ১-এর কম (চিহ্ন বদলে সংকোচন)",
-          },
-          {
-            id: "cycle",
-            label: "ηL = ২, তাই (১ − ηL) = −১ হওয়ায় y সমান বিস্তারে চিহ্ন বদলে চক্রে দুলতে থাকে",
-          },
-          {
-            id: "grow",
-            label: "ηL > ২, তাই |১ − ηL| > ১ হওয়ায় প্রতিটি ধাপে y-এর দোলন আরও বড় হয়ে বিচ্যুত হয়",
-          },
-          {
-            id: "stationary",
-            label: "শুরুর বিন্দুতে গ্রেডিয়েন্ট ঠিক শূন্য, তাই কোনো অবস্থান পরিবর্তন ঘটেনি",
-          },
-        ]
-      : [
-          {
-            id: "y-inactive",
-            label:
-              "Because y₀ = 0, ∂f/∂y stays 0 on every step; only the shallow x-axis (λₓ = 1) contracts smoothly by (1 − η)",
-          },
-          {
-            id: "smooth",
-            label: "0 < ηL < 1, so (1 − ηL) > 0 contracts y smoothly without flipping its sign",
-          },
-          {
-            id: "one-step",
-            label: "ηL = 1, so (1 − ηL) = 0 eliminates y in one step while x contracts smoothly",
-          },
-          {
-            id: "alt-shrink",
-            label:
-              "1 < ηL < 2, so (1 − ηL) is negative with magnitude below 1 (alternating contraction)",
-          },
-          {
-            id: "cycle",
-            label: "ηL = 2, so (1 − ηL) = −1 alternates y with constant amplitude (undamped cycle)",
-          },
-          {
-            id: "grow",
-            label: "ηL > 2, so |1 − ηL| > 1 amplifies the alternating error along y on every step",
-          },
-          {
-            id: "stationary",
-            label: "The gradient is exactly zero at the starting point, so every update is zero",
-          },
-        ];
-
-    if (isUndecided) {
-      choices.push({
-        id: "undecided",
-        label: bn
-          ? `এই রানে কেবল ${toLocaleDigits(String(finalStep), "bn")}টি ধাপ চলায় পর্যবেক্ষিত প্রমাণ এখনো অমীমাংসিত (দীর্ঘমেয়াদি শ্রেণিবিন্যাসের জন্য আরও ধাপ প্রয়োজন)`
-          : `Only ${finalStep} steps were observed, so empirical long-term classification is undecided (run more steps to confirm the analytic multiplier 1 − ηL = ${fmt(multY)})`,
-      });
-    }
-
-    // Present 4 focused choices always containing the exact true mechanism + 3 scientifically distinct distractors
-    const pickIds = (() => {
-      if (isUndecided) return ["smooth", "alt-shrink", "grow", "undecided"];
-      if (yInactive) return ["y-inactive", "alt-shrink", "grow", "stationary"];
-      if (isOneStepY) return ["smooth", "one-step", "alt-shrink", "cycle"];
-      if (isCycle) return ["one-step", "alt-shrink", "cycle", "grow"];
-      if (isGrow) return ["smooth", "alt-shrink", "cycle", "grow"];
-      if (isStationary) return ["smooth", "alt-shrink", "grow", "stationary"];
-      return ["smooth", "one-step", "alt-shrink", "grow"];
-    })();
-    const filtered = choices.filter((c) => pickIds.includes(c.id));
-
-    const correctFeedback = bn
-      ? isStationary
-        ? "শুরুর বিন্দু (০, ০)-এ ∇f = (০, ০), তাই প্রতিটি আপডেট শূন্য থাকে।"
-        : yInactive
-          ? `এখানে y₀ = ০ হওয়ায় প্রতিটি ধাপে ∂f/∂y = ০ থাকে, তাই খাড়া বক্রতা L = ২৫ সক্রিয় হয় না। কেবল x-অক্ষ প্রতিটি ধাপে (১ − η) = ${fmt(multX)} গুণে মসৃণভাবে সংকুচিত হয়।`
-          : isUndecided
-            ? `এখানে ${toLocaleDigits(String(finalStep), "bn")}টি ধাপ দীর্ঘমেয়াদি আচরণ নিশ্চিত করার জন্য যথেষ্ট নয়; যদিও তাত্ত্বিক গুণক ১ − ηL = ${fmt(multY)}, আরও ধাপ চালালে আচরণটি স্পষ্টভাবে পর্যবেক্ষণ করা যাবে।`
-            : isOneStepY
-              ? `এখানে ηL = ${fmt(etaL)} = ১ হওয়ায় গুণক ১ − ηL = ০; ফলে প্রথম ধাপেই y ঠিক শূন্যে পৌঁছায় এবং x প্রতিটি ধাপে ${fmt(multX)} গুণে সংকুচিত হয়।`
-              : isSmoothY
-                ? `এখানে ηL = ${fmt(etaL)} < ১ হওয়ায় গুণক ১ − ηL = ${fmt(multY)} > ০; তাই চিহ্ন না উল্টিয়েই y সংকুচিত হয়।`
-                : isAltShrink
-                  ? `এখানে ηL = ${fmt(etaL)} строго ১ ও ২-এর মাঝে হওয়ায় গুণক ${fmt(multY)} প্রতিটি ধাপে y-এর চিহ্ন উল্টায় কিন্তু মান ছোট করে।`.replace(
-                      "строго ",
-                      "",
-                    )
-                  : isCycle
-                    ? `এখানে ηL = ${fmt(etaL)} = ২ হওয়ায় গুণক ১ − ηL = −১; ফলে y সমান বিস্তারে চিহ্ন বদলে দুলতে থাকে।`
-                    : `এখানে ηL = ${fmt(etaL)} > ২ হওয়ায় গুণক ${fmt(multY)}-এর পরমমান ১-এর বেশি, তাই y-অক্ষে ত্রুটি প্রতিটি ধাপে বড় হতে থাকে।`
-      : isStationary
-        ? "At (0, 0) the gradient is identically (0, 0), so every update is zero."
-        : yInactive
-          ? `Because y₀ = 0, ∂f/∂y = 25y remains 0 on every step, so the steep curvature L = 25 is never excited. Only the shallow x-axis contracts by (1 − η) = ${fmt(multX)} per step.`
-          : isUndecided
-            ? `With only ${finalStep} observed steps, the trajectory is still undecided empirically; although the quadratic multiplier along y is 1 − ηL = ${fmt(multY)}, running more steps is needed to verify long-term behaviour.`
-            : isOneStepY
-              ? `Here ηL = ${fmt(etaL)} = 1 gives multiplier 1 − ηL = 0, eliminating y in a single step while x contracts smoothly by ${fmt(multX)}.`
-              : isSmoothY
-                ? `Here 0 < ηL = ${fmt(etaL)} < 1 gives positive multiplier 1 − ηL = ${fmt(multY)}, contracting y smoothly without sign flips.`
-                : isAltShrink
-                  ? `Here 1 < ηL = ${fmt(etaL)} < 2 gives multiplier ${fmt(multY)}, flipping the sign of y every step while shrinking its magnitude.`
-                  : isCycle
-                    ? `Here ηL = ${fmt(etaL)} = 2 gives multiplier 1 − ηL = −1, causing y to alternate sign with constant amplitude.`
-                    : `Here ηL = ${fmt(etaL)} > 2 gives multiplier ${fmt(multY)} with |1 − ηL| > 1, so alternating errors along y grow on every step.`;
-
-    const wrongFeedback = bn
-      ? `আবার দেখুন: শুরু ছিল (${fmtX0}, ${fmtY0}), η = ${fmtLr} এবং পর্যবেক্ষিত ধাপ ${toLocaleDigits(String(finalStep), "bn")}। y₀ = ০ কি না এবং ηL = ${fmt(etaL)} কোন সীমায় পড়ে তা যাচাই করুন।`
-      : `Re-check the start point (${fmtX0}, ${fmtY0}), η = ${fmtLr}, and the observed outcome after ${finalStep} steps: check whether y₀ = 0 and where ηL = ${fmt(etaL)} lies relative to 1 and 2.`;
-
-    return {
-      prompt: bn
-        ? `দ্বিঘাত বাটিতে (শুরু (${fmtX0}, ${fmtY0}), L = ২৫, η = ${fmtLr}) পর্যবেক্ষিত গতিপথের সঠিক গাণিতিক ব্যাখ্যা কোনটি?`
-        : `On the quadratic bowl (start (${fmtX0}, ${fmtY0}), steep curvature L = 25, η = ${fmtLr}), which mechanism explains the observed trajectory?`,
-      choices: filtered,
-      correctId,
-      correctFeedback,
-      wrongFeedback,
-    };
-  }
-
-  if (config.surface === "saddle") {
-    const isStationary = behaviour === "stationary" || (config.x0 === 0 && config.y0 === 0);
-    const stableRidge = !isStationary && config.y0 === 0;
-    const correctId = isStationary ? "stationary" : stableRidge ? "ridge-in" : "escape-y";
-    return {
-      prompt: bn
-        ? `স্যাডল পৃষ্ঠে f(x, y) = (x² − y²)/২ (শুরু (${fmtX0}, ${fmtY0}), η = ${fmtLr}) কেন এই গতিপথ তৈরি হয়েছে?`
-        : `On the saddle surface f(x, y) = (x² − y²)/2 (start (${fmtX0}, ${fmtY0}), η = ${fmtLr}), why did this trajectory occur?`,
-      choices: bn
-        ? [
-            {
-              id: "escape-y",
-              label:
-                "y-অক্ষে ঋণাত্মক বক্রতা থাকায় −η·∂f/∂y = +ηy হয়; ফলে প্রতিটি ধাপে y (১ + η) > ১ গুণে বেড়ে স্যাডল থেকে দূরে সরে যায়",
-            },
-            {
-              id: "ridge-in",
-              label:
-                "y₀ = ০ হওয়ায় ∂f/∂y সবসময় ০ থাকে এবং x ধনাত্মক বক্রতা বরাবর (১ − η) গুণে স্যাডলের দিকে নামে",
-            },
-            {
-              id: "stationary",
-              label: "শুরুর বিন্দু (০, ০)-এ গ্রেডিয়েন্ট ঠিক শূন্য, তাই কোনো নড়াচড়া ঘটেনি",
-            },
-            {
-              id: "both-shrink",
-              label: "x এবং y উভয় অক্ষই ধনাত্মক বক্রতার কারণে (০, ০)-এর দিকে সংকুচিত হয়",
-            },
-          ]
-        : [
-            {
-              id: "escape-y",
-              label:
-                "Negative curvature along y makes −η·∂f/∂y = +ηy, multiplying non-zero y by (1 + η) > 1 away from the saddle",
-            },
-            {
-              id: "ridge-in",
-              label:
-                "With y₀ = 0, ∂f/∂y stays 0 identically while x contracts along the stable axis by (1 − η) into the saddle",
-            },
-            {
-              id: "stationary",
-              label: "Starting at (0, 0) gives zero gradient, so gradient descent stays stationary",
-            },
-            {
-              id: "both-shrink",
-              label: "Both x and y have positive curvature and contract smoothly toward (0, 0)",
-            },
-          ],
-      correctId,
-      correctFeedback: bn
-        ? isStationary
-          ? "(০, ০) বিন্দুতে ∇f = (০, ০), তাই কোনো ধাপ তৈরি হয় না।"
-          : stableRidge
-            ? "y₀ = ০ হওয়ায় ∂f/∂y = ০ থাকে এবং x প্রতিটি ধাপে (১ − η) গুণে স্যাডলের দিকে নামে।"
-            : "y-অক্ষে ঋণাত্মক বক্রতার কারণে প্রতিটি ধাপে y (১ + η) গুণে বাড়ে এবং x সংকুচিত হলেও গতিপথ স্যাডল থেকে সরে যায়।"
-        : isStationary
-          ? "At (0, 0) the gradient is (0, 0), so no update occurs."
-          : stableRidge
-            ? "Because y₀ = 0, ∂f/∂y stays 0 and x descends along the stable manifold into the saddle."
-            : "Negative curvature along y multiplies any non-zero y by (1 + η) > 1, escaping the saddle even as x contracts.",
-      wrongFeedback: bn
-        ? "∂f/∂x = x এবং ∂f/∂y = −y-এর চিহ্ন ও শুরুর মান y₀ পুনরায় যাচাই করুন।"
-        : "Check the signs of ∂f/∂x = x and ∂f/∂y = −y together with your starting coordinate y₀.",
-    };
-  }
-
-  if (config.surface === "two-minima") {
-    const isStationary = behaviour === "stationary";
-    const onSaddleRidge = !isStationary && (config.x0 === 0 || near === "saddle");
-    const isDiverge =
-      !isStationary && !onSaddleRidge && (behaviour === "grows" || end === "failed");
-    const isUndecided = !isStationary && !onSaddleRidge && !isDiverge && behaviour === "undecided";
-    const correctId = isStationary
-      ? "tm-stationary"
-      : onSaddleRidge
-        ? "tm-saddle-ridge"
-        : isDiverge
-          ? "tm-diverge"
-          : isUndecided
-            ? "tm-undecided"
-            : "tm-basin";
-
-    return {
-      prompt: bn
-        ? `দুই ন্যূনতম পৃষ্ঠে (শুরু (${fmtX0}, ${fmtY0}), η = ${fmtLr}) পর্যবেক্ষিত গতিপথের সঠিক ব্যাখ্যা কোনটি?`
-        : `On the two-minima surface (start (${fmtX0}, ${fmtY0}), η = ${fmtLr}), which explanation matches the observed trajectory?`,
-      choices: bn
-        ? [
-            {
-              id: "tm-saddle-ridge",
-              label:
-                "x₀ = ০-এ ∂f/∂x = x(x² − ১) = ০ থাকায় x শূন্যেই স্থির থাকে এবং y নেমে এসে স্যাডল বিন্দু (০, ০)-এ (ক্ষতি ০.২৫) থামে—কোনো ন্যূনতম অববাহিকায় নয়",
-            },
-            {
-              id: "tm-basin",
-              label:
-                "ঘন গ্রেডিয়েন্ট ∂f/∂x = x(x² − ১) সীমিত ধাপে x = ±১ ন্যূনতম অববাহিকার দিকে নামতে সাহায্য করেছে",
-            },
-            {
-              id: "tm-diverge",
-              label: "ঘন গ্রেডিয়েন্ট x(x² − ১) বড় মানের জন্য দ্রুত বেড়ে স্থিতিশীলতার সীমা ছাড়িয়ে বিচ্যুত হয়েছে",
-            },
-            {
-              id: isUndecided ? "tm-undecided" : "tm-stationary",
-              label: isUndecided
-                ? "পর্যবেক্ষিত ধাপগুলো এখনো কোনো অববাহিকায় স্থির হয়েছে কি না তা নির্ণয়ের জন্য পর্যাপ্ত নয় (অমীমাংসিত)"
-                : "শুরুর বিন্দুতে উভয় আংশিক অন্তরজ ঠিক শূন্য হওয়ায় কোনো নড়াচড়া ঘটেনি",
-            },
-          ]
-        : [
-            {
-              id: "tm-saddle-ridge",
-              label:
-                "At x₀ = 0, ∂f/∂x = x(x² − 1) stays 0 identically while y contracts into the saddle point (0, 0) at loss 0.25—not a minimum basin",
-            },
-            {
-              id: "tm-basin",
-              label:
-                "With bounded updates off the x = 0 ridge, the trajectory descended into a local minimum basin near (±1, 0)",
-            },
-            {
-              id: "tm-diverge",
-              label:
-                "The cubic gradient x(x² − 1) grew rapidly and exceeded local stability, causing divergence or overflow",
-            },
-            {
-              id: isUndecided ? "tm-undecided" : "tm-stationary",
-              label: isUndecided
-                ? "The observed steps are still undecided and not enough to claim convergence to a minimum"
-                : "Both partial derivatives vanish at the exact starting point, so every update is zero",
-            },
-          ],
-      correctId,
-      correctFeedback: bn
-        ? isStationary
-          ? "শুরুর বিন্দুতে উভয় আংশিক অন্তরজ ঠিক শূন্য হওয়ায় কোনো আপডেট হয়নি।"
-          : onSaddleRidge
-            ? "x₀ = ০ হওয়ায় ∂f/∂x = ০ থাকে; ফলে গতিপথ কখনো x = ±১ ন্যূনতম বিন্দুতে না গিয়ে স্যাডল বিন্দু (০, ০)-এ (ক্ষতি ০.২৫) নামে।"
-            : isDiverge
-              ? "বড় x বা বড় η-এর জন্য ঘন গ্রেডিয়েন্ট x(x² − ১) দ্রুত বেড়ে স্থিতিশীলতার সীমা ছাড়িয়ে যায়।"
-              : isUndecided
-                ? "পর্যবেক্ষিত ধাপগুলো এখনো দীর্ঘমেয়াদি স্থিতিশীলতা নিশ্চিত করেনি; আরও ধাপ চালিয়ে যাচাই করুন।"
-                : "x = ০ রেখার বাইরে থেকে সীমিত ধাপে গতিপথটি একটি স্থানীয় ন্যূনতম অববাহিকার (±১, ০) দিকে নেমেছে।"
-        : isStationary
-          ? "Both partial derivatives vanish at that exact critical point."
-          : onSaddleRidge
-            ? "Because x₀ = 0, ∂f/∂x = x(x² − 1) stays 0 identically; y shrinks toward 0, landing on the saddle point (0, 0) at loss 0.25 rather than a minimum."
-            : isDiverge
-              ? "The cubic gradient x(x² − 1) grows sharply at large |x| or large η and diverges."
-              : isUndecided
-                ? "The observed steps are undecided; run more steps before claiming it has settled into a basin."
-                : "Starting off the x = 0 ridge with bounded updates, the trajectory progressed into a local minimum basin near (±1, 0).",
-      wrongFeedback: bn
-        ? "শুরুর বিন্দু x₀ = ০ কি না, শেষ বিন্দুটি স্যাডল না ন্যূনতম, এবং ক্ষতি কমেছে না বেড়েছে তা মিলিয়ে দেখুন।"
-        : "Check whether x₀ = 0, whether the final state is near the saddle (0, 0) or a minimum (±1, 0), and whether loss shrank or grew.",
-    };
-  }
-
-  // Narrow curved valley: f(x, y) = (1 - x)^2 + 10(y - x^2)^2 (local 2/L ≈ 0.0394 at (1, 1))
-  const isStationary = behaviour === "stationary";
-  const isDiverge = !isStationary && (behaviour === "grows" || end === "failed");
-  const isUndecided = !isStationary && !isDiverge && behaviour === "undecided";
-  const isOsc = !isStationary && !isDiverge && !isUndecided && behaviour === "oscillates-shrinks";
-  const correctId = isStationary
-    ? "val-stationary"
-    : isDiverge
-      ? "val-diverge"
-      : isUndecided
-        ? "val-undecided"
-        : isOsc
-          ? "val-osc"
-          : "val-smooth";
-
+  const run = runOf(snap);
+  const { answer, shown } = choicesFor(run);
   return {
-    prompt: bn
-      ? `সরু বাঁকা উপত্যকায় (শুরু (${fmtX0}, ${fmtY0}), η = ${fmtLr}; (১, ১)-এ স্থানীয় ২/L ≈ ০.০৩৯৪) পর্যবেক্ষিত আচরণের সঠিক ব্যাখ্যা কোনটি?`
-      : `In the narrow curved valley (start (${fmtX0}, ${fmtY0}), η = ${fmtLr}; local 2/L ≈ 0.0394 at (1, 1)), which explanation matches the observed run?`,
-    choices: bn
-      ? [
-          {
-            id: "val-smooth",
-            label:
-              "ছোট লার্নিং রেটে খাড়া প্রাচীরের বক্রতার নিচে থাকায় বারবার চিহ্ন না উল্টিয়েই ধাপগুলো উপত্যকা বরাবর সংকুচিত হয়েছে",
-          },
-          {
-            id: "val-osc",
-            label:
-              "y = x² খাড়া প্রাচীরের বক্রতা (২/L ≈ ০.০৩৯৪) বড় হওয়ায় ধাপগুলো প্রাচীরের দুই পাশে চিহ্ন বদলে দুলতে দুলতে ছোট হয়েছে",
-          },
-          {
-            id: "val-undecided",
-            label:
-              "পর্যবেক্ষিত ধাপগুলো এখনো দীর্ঘমেয়াদি স্থিতিশীলতা নির্ণয় করেনি (অমীমাংসিত); স্থানীয় সীমা ২/L ≈ ০.০৩৯৪-এর কাছে বা ওপরে থাকায় একে নিরাপদ বলা যায় না",
-          },
-          {
-            id: isStationary ? "val-stationary" : "val-diverge",
-            label: isStationary
-              ? "শুরুর বিন্দু (১, ১)-এ গ্রেডিয়েন্ট ঠিক শূন্য হওয়ায় কোনো পরিবর্তন ঘটেনি"
-              : "অরৈখিক খাড়া বক্রতা স্থানীয় স্থিতিশীলতার সীমা ছাড়িয়ে যাওয়ায় ক্ষতি বা গ্রেডিয়েন্ট বেড়ে বিচ্যুত হয়েছে",
-          },
-        ]
-      : [
-          {
-            id: "val-smooth",
-            label:
-              "With a small learning rate well below the wall curvature limit, steps shrank smoothly along the valley without repeated sign flips",
-          },
-          {
-            id: "val-osc",
-            label:
-              "Steep parabolic walls (local 2/L ≈ 0.0394 at (1, 1)) caused alternating sign flips across the trough while step size shrank",
-          },
-          {
-            id: "val-undecided",
-            label:
-              "Observed steps are undecided (not yet settled); near or above the local curvature bound 2/L ≈ 0.0394, the run cannot be claimed safely within stability limits",
-          },
-          {
-            id: isStationary ? "val-stationary" : "val-diverge",
-            label: isStationary
-              ? "The gradient vanishes identically at (1, 1), so no update occurred"
-              : "Strong nonlinear wall curvature exceeded local stability limits, causing loss or gradient to grow or overflow",
-          },
-        ],
-    correctId,
-    correctFeedback: bn
-      ? isStationary
-        ? "(১, ১) ন্যূনতম বিন্দুতে ∇f = (০, ০) হওয়ায় কোনো ধাপ হয়নি।"
-        : isDiverge
-          ? "খাড়া প্রাচীরের অরৈখিক বক্রতা স্থানীয় স্থিতিশীলতার সীমা ছাড়িয়ে যাওয়ায় গতিপথ বিচ্যুত হয়েছে।"
-          : isUndecided
-            ? "পর্যবেক্ষিত ধাপগুলো অমীমাংসিত; (১, ১)-এর কাছে ২/L ≈ ০.০৩৯৪ হওয়ায় η = " +
-              fmtLr +
-              "-কে নিরাপদভাবে সীমার ভেতরে বলা যায় না।"
-            : isOsc
-              ? "খাড়া প্রাচীর বরাবর বড় বক্রতার কারণে ধাপগুলো দুই পাশে চিহ্ন বদলে দুলতে দুলতে (১, ১)-এর দিকে এগিয়েছে।"
-              : "ছোট η-তে প্রতিটি ধাপ স্থানীয় প্রাচীরের বক্রতার অনেক নিচে থাকায় চিহ্ন না উল্টিয়েই উপত্যকা বরাবর কমেছে।"
-      : isStationary
-        ? "At (1, 1) the gradient is identically zero, so no step occurred."
-        : isDiverge
-          ? "Steep nonlinear wall curvature exceeded the local stability bound, causing divergence."
-          : isUndecided
-            ? `Observed steps remain undecided; because the local stability bound near (1, 1) is 2/L ≈ 0.0394, η = ${config.lr} cannot be claimed safely within that bound.`
-            : isOsc
-              ? "Large transverse wall curvature caused alternating sign flips across the parabolic trough while shrinking toward (1, 1)."
-              : "With small η well below the local wall curvature bound, steps contracted along the valley without repeated sign flips.",
-    wrongFeedback: bn
-      ? "পর্যবেক্ষিত আচরণ (সংকোচন, দোলন, অমীমাংসিত, নাকি বৃদ্ধি) এবং স্থানীয় সীমা ২/L ≈ ০.০৩৯৪ পুনরায় মিলিয়ে দেখুন।"
-      : "Compare the observed behaviour (shrinking, oscillating, undecided, or growing) against the local valley bound 2/L ≈ 0.0394.",
+    prompt: promptFor(run, locale),
+    choices: shown.map((id) => ({ id, label: LABELS[id][locale] })),
+    correctId: answer,
+    correctFeedback: reasonFor(run, locale),
+    wrongFeedback: RETRY[snap.config.surface][locale],
   };
 }
 
-/**
- * Run-scoped scientific solution strictly derived from the active completed snapshot (A2, M2, R12).
- * Never mentions untested learning rates and never makes false y-axis claims when y0 === 0.
- */
-export function buildScopedSolution(
-  snap: CompletedRunSnapshot,
-  behaviourLabel: string,
-  locale: Locale,
-): string {
-  const { config, finalStep, finalX, finalY, finalLoss, near } = snap;
-  const bn = locale === "bn";
-  const fmt = (n: number | null, d = 4) => formatNumber(n, { digits: d, locale });
-  const fmtStep = toLocaleDigits(String(finalStep), locale);
-  const fmtLr = toLocaleDigits(String(config.lr), locale);
-  const fmtX0 = formatNumber(config.x0, { digits: 2, locale });
-  const fmtY0 = formatNumber(config.y0, { digits: 2, locale });
-
-  if (config.surface === "quadratic") {
-    const factorX = 1 - config.lr;
-    const factorY = 1 - 25 * config.lr;
-    if (config.y0 === 0 && config.x0 !== 0) {
-      return bn
-        ? `এই রানে ((${fmtX0}, ${fmtY0}) থেকে η = ${fmtLr}-এ ${fmtStep} ধাপ) y₀ = ০ হওয়ায় প্রতিটি ধাপে ∂f/∂y = ০ থাকে এবং y ঠিক ০-ই থাকে; কেবল x প্রতিটি ধাপে ${fmt(factorX)} গুণে সংকুচিত হয়। শেষ অবস্থান: (${fmt(finalX)}, ${fmt(finalY)}), ক্ষতি ${fmt(finalLoss)}।`
-        : `In this run (${finalStep} steps from (${config.x0}, 0) at η = ${config.lr}), y₀ = 0 keeps ∂f/∂y = 0 so y remains 0 throughout; only x contracts by ${fmt(factorX)} per step. Final state: (${fmt(finalX)}, ${fmt(finalY)}), loss ${fmt(finalLoss)}.`;
-    }
-    const regimeEn =
-      25 * config.lr < 1
-        ? "Because 0 < 25η < 1, both x and y contract without flipping sign."
-        : Math.abs(25 * config.lr - 1) < 1e-12
-          ? "Because 25η = 1 (1 − 25η = 0), y drops to 0 in one step while x contracts smoothly."
-          : 25 * config.lr < 2
-            ? "Because 1 < 25η < 2 (−1 < 1 − 25η < 0), y flips sign every step while its magnitude shrinks."
-            : Math.abs(25 * config.lr - 2) < 1e-12
-              ? "Because 25η = 2 (1 − 25η = −1), y alternates sign with constant amplitude."
-              : "Because 25η > 2 (|1 − 25η| > 1), y flips sign and grows in magnitude on every step.";
-    const regimeBn =
-      25 * config.lr < 1
-        ? "যেহেতু ০ < ২৫η < ১, তাই চিহ্ন না উল্টিয়েই x ও y উভয়ই সংকুচিত হয়।"
-        : Math.abs(25 * config.lr - 1) < 1e-12
-          ? "যেহেতু ২৫η = ১ (১ − ২৫η = ০), তাই প্রথম ধাপেই y শূন্যে নেমে আসে এবং x মসৃণভাবে সংকুচিত হয়।"
-          : 25 * config.lr < 2
-            ? "যেহেতু ১ < ২৫η < ২ (−১ < ১ − ২৫η < ০), তাই প্রতিটি ধাপে y-এর চিহ্ন উল্টায় কিন্তু মান ছোট হয়।"
-            : Math.abs(25 * config.lr - 2) < 1e-12
-              ? "যেহেতু ২৫η = ২ (১ − ২৫η = −১), তাই y সমান বিস্তারে দুই পাশে দুলতে থাকে।"
-              : "যেহেতু ২৫η > ২ (|১ − ২৫η| > ১), তাই প্রতিটি ধাপে y-এর চিহ্ন উল্টে মান আরও বড় হতে থাকে।";
-    return bn
-      ? `এই রানে ((${fmtX0}, ${fmtY0}) থেকে η = ${fmtLr}-এ ${fmtStep} ধাপ) প্রতিটি ধাপে x গুণ হয় ${fmt(factorX)} দিয়ে এবং y গুণ হয় ${fmt(factorY)} দিয়ে। ${regimeBn} শেষ অবস্থান: (${fmt(finalX)}, ${fmt(finalY)}), ক্ষতি ${fmt(finalLoss)}।`
-      : `In this run (${finalStep} steps from (${config.x0}, ${config.y0}) at η = ${config.lr}), x is multiplied by ${fmt(factorX)} and y by ${fmt(factorY)} each step. ${regimeEn} Final state: (${fmt(finalX)}, ${fmt(finalY)}), loss ${fmt(finalLoss)}.`;
+/** What the steps did to the loss. A fall or rise smaller than rounding is not counted. */
+export function lossSteps(series: readonly DataPoint[]) {
+  const values = series.map((p) => p.y).filter((y) => typeof y === "number");
+  const unit = 1e-12 * Math.max(...values.slice(0, 1).map(Math.abs), 0);
+  let rose = 0;
+  for (let i = 1; i < values.length; i++) {
+    if ((values[i] as number) - (values[i - 1] as number) > unit) rose++;
   }
-
-  if (config.surface === "saddle") {
-    const fX = 1 - config.lr;
-    const fY = 1 + config.lr;
-    return bn
-      ? `স্যাডল পৃষ্ঠে ((${fmtX0}, ${fmtY0}) থেকে η = ${fmtLr}-এ ${fmtStep} ধাপ) প্রতিটি ধাপে x গুণ হয় ${fmt(fX)} দিয়ে (০-এর দিকে) এবং অ-শূন্য y গুণ হয় ${fmt(fY)} দিয়ে (০ থেকে দূরে)। শেষ অবস্থান: (${fmt(finalX)}, ${fmt(finalY)}), ক্ষতি ${fmt(finalLoss)}।`
-      : `On the saddle surface (${finalStep} steps from (${config.x0}, ${config.y0}) at η = ${config.lr}), x multiplies by ${fmt(fX)} toward 0 while any non-zero y multiplies by ${fmt(fY)} > 1 away from 0. Final state: (${fmt(finalX)}, ${fmt(finalY)}), loss ${fmt(finalLoss)}.`;
-  }
-
-  if (config.surface === "two-minima") {
-    const ridgeNoteEn =
-      config.x0 === 0 || near === "saddle"
-        ? " Because x₀ = 0 keeps ∂f/∂x = 0, the run approached the saddle point (0, 0) at loss 0.25 rather than a minimum."
-        : "";
-    const ridgeNoteBn =
-      config.x0 === 0 || near === "saddle"
-        ? " x₀ = ০ হওয়ায় ∂f/∂x = ০ থাকে এবং গতিপথ ন্যূনতম অববাহিকায় না গিয়ে স্যাডল বিন্দু (০, ০)-এর (ক্ষতি ০.২৫) দিকে নেমেছে।"
-        : "";
-    return bn
-      ? `দুই ন্যূনতম পৃষ্ঠে ((${fmtX0}, ${fmtY0}) থেকে η = ${fmtLr}-এ ${fmtStep} ধাপ) আনুভূমিক গ্রেডিয়েন্ট gx = x(x² − ১)।${ridgeNoteBn} পর্যবেক্ষিত আচরণ: ${behaviourLabel}। শেষ অবস্থান: (${fmt(finalX)}, ${fmt(finalY)}), ক্ষতি ${fmt(finalLoss)}।`
-      : `On the two-minima surface (${finalStep} steps from (${config.x0}, ${config.y0}) at η = ${config.lr}), the horizontal gradient is gx = x(x² − 1).${ridgeNoteEn} Observed behaviour: ${behaviourLabel}. Final state: (${fmt(finalX)}, ${fmt(finalY)}), loss ${fmt(finalLoss)}.`;
-  }
-
-  return bn
-    ? `সরু বাঁকা উপত্যকায় ((${fmtX0}, ${fmtY0}) থেকে η = ${fmtLr}-এ ${fmtStep} ধাপ) পর্যবেক্ষিত আচরণ: ${behaviourLabel}। (১, ১)-এর কাছে স্থানীয় প্রাচীর বক্রতার সীমা ২/L ≈ ০.০৩৯৪। শেষ অবস্থান: (${fmt(finalX)}, ${fmt(finalY)}), ক্ষতি ${fmt(finalLoss)}।`
-    : `In the curved valley (${finalStep} steps from (${config.x0}, ${config.y0}) at η = ${config.lr}), observed behaviour is: ${behaviourLabel}. Near (1, 1), the local parabolic wall curvature sets 2/L ≈ 0.0394. Final state: (${fmt(finalX)}, ${fmt(finalY)}), loss ${fmt(finalLoss)}.`;
+  return { steps: values.length - 1, rose };
 }
 
+/** One sentence of computed facts: where the run ended and how the loss got there. */
+export function describeRun(snap: CompletedRunSnapshot, locale: Locale): string {
+  const bn = locale === "bn";
+  const fmt = (v: number | null) => formatNumber(v, { digits: 4, locale });
+  const n = toLocaleDigits(String(snap.finalStep), locale);
+  const first = fmt(snap.fullLossSeries[0]?.y ?? null);
+  const { rose, steps } = lossSteps(snap.fullLossSeries);
+  const r = toLocaleDigits(String(rose), locale);
+  const trend =
+    snap.behaviour === "stationary"
+      ? bn
+        ? "ক্ষতি বদলায়নি।"
+        : "The loss did not change."
+      : rose === 0
+        ? bn
+          ? "কোনো ধাপে ক্ষতি বাড়েনি।"
+          : "The loss did not rise in any step."
+        : rose === steps
+          ? bn
+            ? "প্রতি ধাপে ক্ষতি বেড়েছে।"
+            : "The loss rose in every step."
+          : bn
+            ? `${n}টি ধাপের ${r}টিতে ক্ষতি বেড়েছে।`
+            : `The loss rose in ${r} of the ${n} steps.`;
+  const stop =
+    snap.end === "failed"
+      ? bn
+        ? " পরের ধাপে একটি সংখ্যা সীমা ছাড়িয়ে যায়, তাই রান থেমেছে।"
+        : " In the next step a number became too large, so the run stopped."
+      : "";
+  return bn
+    ? `${n} ধাপ পরে অবস্থান (${fmt(snap.finalX)}, ${fmt(snap.finalY)}); ক্ষতি ${first} থেকে ${fmt(snap.finalLoss)}। ${trend}${stop}`
+    : `After ${n} ${snap.finalStep === 1 ? "step" : "steps"} the position is (${fmt(snap.finalX)}, ${fmt(snap.finalY)}); the loss went from ${first} to ${fmt(snap.finalLoss)}. ${trend}${stop}`;
+}
+
+/** The solution is the same two parts as the panel: what was computed, then why. */
+export function buildScopedSolution(snap: CompletedRunSnapshot, locale: Locale): string {
+  return `${describeRun(snap, locale)} ${reasonFor(runOf(snap), locale)}`;
+}
+
+/** Problems that the runtime and the record reader report, with the Bangla text for each. */
+const PROBLEMS: readonly (readonly [RegExp, (m: RegExpMatchArray) => string])[] = [
+  [/^appears more than once/, () => "একাধিকবার এসেছে"],
+  [/^is a reserved name/, () => "একটি সংরক্ষিত নাম"],
+  [/^is not a valid name/, () => "বৈধ নাম নয়"],
+  [/^is larger than 1 MB/, () => "১ মেগাবাইটের চেয়ে বড়"],
+  [/^is nested too deeply/, () => "অতিরিক্ত গভীর স্তরে সাজানো"],
+  [/^is not valid JSON/, () => "বৈধ JSON নয়"],
+  [/^has too many fields/, () => "ঘরের সংখ্যা বেশি"],
+  [/^(?:is not expected|is not a known field)/, () => "এখানে থাকার কথা নয়"],
+  [/^is missing/, () => "নেই"],
+  [/^must be one of (.+)/, (m) => `এর একটি হতে হবে: ${m[1]}`],
+  [/^must be (?:an object)/, () => "একটি অবজেক্ট হতে হবে"],
+  [
+    /^must be a (whole )?number(?: from (\S+) to (\S+))?/,
+    (m) =>
+      `একটি ${m[1] ? "পূর্ণ " : ""}সংখ্যা হতে হবে${m[2] ? `, ${toLocaleDigits(`${m[2]} থেকে ${m[3]}`, "bn")}-এর মধ্যে` : ""}`,
+  ],
+  [/^must be a finite number/, () => "একটি সসীম সংখ্যা হতে হবে"],
+  [/^must be (tf-\S+)/, (m) => `${m[1]} হতে হবে`],
+  [/^has (?:an unexpected form|a wrong type)/, () => "ভুল ধরনের মান"],
+  [/^version (\S+) of (\S+) is not available here/, (m) => `${m[2]}-এর সংস্করণ ${m[1]} এখানে নেই`],
+  [/^(\S+) is not available here/, (m) => `${m[1]} এখানে নেই`],
+  [/is not finite/, () => "একটি সংখ্যা কম্পিউটারের সীমা ছাড়িয়ে গেছে, তাই গণনা শেষ সসীম ধাপে থেমেছে"],
+  [/^the run reached/, () => "রান নির্ধারিত সীমায় পৌঁছে থেমেছে"],
+  [/not start|could not|did not answer|worker/i, () => "গণনা চালু করা যায়নি বা সাড়া দেয়নি"],
+];
+
 /**
- * Fully localizes ALL runtime/import/validation error messages into Bangla with zero English sentence leaks (C2, R9).
+ * A message of the runtime or the record reader in the language of the page. The path of the field
+ * is kept in both languages, because it tells the learner what to correct.
  */
 export function localizeRuntimeError(raw: string, locale: Locale): string {
-  if (locale === "en") return raw;
-  const low = raw.toLowerCase();
-  if (low.includes("duplicate")) {
-    return "আমদানিকৃত JSON-এ একই নামের পুনরাবৃত্তি (ডুপ্লিকেট কী) পাওয়া গেছে এবং তা প্রত্যাখ্যান করা হয়েছে।";
+  // "config.lr: lr: must be ..." names the field twice.
+  const [, path, rest = raw] = raw.match(/^([\w.]+): (.+)$/s) ?? [];
+  const problem = rest.replace(/^\w+: (?=must|is|has)/, "");
+  const overflow = /is not finite/.test(problem);
+  const field = path === undefined || path === "file" ? "" : path;
+  if (locale === "en") {
+    if (overflow) {
+      return "A number became too large for the computer, so the run stopped at the last finite step.";
+    }
+    const text = path === undefined ? problem : `${field || "the file"} ${problem}`;
+    return `${field ? text : text.charAt(0).toUpperCase() + text.slice(1)}.`;
   }
-  if (
-    low.includes("forbidden") ||
-    low.includes("__proto__") ||
-    low.includes("prototype") ||
-    low.includes("constructor")
-  ) {
-    return "আমদানিকৃত JSON-এ নিষিদ্ধ প্রোপার্টি নাম পাওয়া গেছে এবং তা প্রত্যাখ্যান করা হয়েছে।";
+  for (const [shape, say] of PROBLEMS) {
+    const m = problem.match(shape);
+    if (!m) continue;
+    const text = say(m);
+    if (overflow) return `${text}।`;
+    return field ? `${field}: ${text}।` : path === "file" ? `ফাইলটি ${text}।` : `${text}।`;
   }
-  if (
-    low.includes("exceeds") ||
-    low.includes("too large") ||
-    low.includes("1 mb") ||
-    low.includes("size") ||
-    low.includes("limit")
-  ) {
-    return "আমদানিকৃত ফাইলটি সর্বোচ্চ ১ মেগাবাইট আকারের সীমা অতিক্রম করেছে।";
-  }
-  if (
-    low.includes("not valid json") ||
-    low.includes("unexpected token") ||
-    low.includes("json") ||
-    low.includes("parse")
-  ) {
-    return "আমদানিকৃত লেখাটি বৈধ JSON নয়।";
-  }
-  if (low.includes("depth") || low.includes("nested")) {
-    return "আমদানিকৃত JSON অতিরিক্ত গভীরে নেস্ট করা হয়েছে এবং তা প্রত্যাখ্যান করা হয়েছে।";
-  }
-  if (
-    low.includes("not expected") ||
-    low.includes("unknown field") ||
-    low.includes("unexpected key")
-  ) {
-    return "আমদানিকৃত রেকর্ডে অপ্রত্যাশিত অতিরিক্ত ক্ষেত্র রয়েছে এবং তা প্রত্যাখ্যান করা হয়েছে।";
-  }
-  if (low.includes("must be one of") || low.includes("surface")) {
-    return "পৃষ্ঠের নাম বৈধ নয় (দ্বিঘাত বাটি, সরু বাঁকা উপত্যকা, স্যাডল বা দুই ন্যূনতম হতে হবে)।";
-  }
-  if (low.includes("schema") || low.includes("version")) {
-    return "আমদানিকৃত রেকর্ডের স্কিমা বা কার্নেল সংস্করণ সমর্থিত নয়।";
-  }
-  if (low.includes("missing") || low.includes("required")) {
-    return "আমদানিকৃত রেকর্ডে একটি প্রয়োজনীয় ক্ষেত্র অনুপস্থিত।";
-  }
-  if (
-    low.includes("range") ||
-    low.includes("between") ||
-    low.includes("from ") ||
-    low.includes("must be a number") ||
-    low.includes("integer")
-  ) {
-    return "প্যারামিটারের মান নির্ধারিত বৈধ সীমার বাইরে রয়েছে।";
-  }
-  if (
-    low.includes("non-finite") ||
-    low.includes("overflow") ||
-    low.includes("infinity") ||
-    low.includes("nan")
-  ) {
-    return "সংখ্যাগত ওভারফ্লো বা অসীম মান তৈরি হওয়ায় কার্নেল শেষ সসীম ধাপে গণনা থামিয়ে দিয়েছে।";
-  }
-  if (low.includes("timed out") || low.includes("timeout") || low.includes("hung")) {
-    return "ওয়েব ওয়ার্কারের সময়সীমা পূর্ণ হওয়ায় গণনা থামানো হয়েছে। পুনরায় চেষ্টা করুন।";
-  }
-  if (low.includes("worker") || low.includes("load") || low.includes("network")) {
-    return "ওয়েব ওয়ার্কার চালু করা যায়নি। পুনরায় চেষ্টা করুন বা পূর্ব-হিসাবকৃত উদাহরণ দেখুন।";
-  }
-  return "আমদানিকৃত রেকর্ড বা রানটাইম ইনপুট বৈধ নয় এবং তা প্রত্যাখ্যান করা হয়েছে।";
-}
-
-export function isConfigEqual(a: GradientDescentConfig, b: GradientDescentConfig): boolean {
-  return (
-    a.surface === b.surface &&
-    a.x0 === b.x0 &&
-    a.y0 === b.y0 &&
-    a.lr === b.lr &&
-    a.steps === b.steps
-  );
+  return field ? `${field}: এই মানটি গ্রহণযোগ্য নয়।` : "এই রেকর্ড বা ইনপুট গ্রহণ করা যায়নি।";
 }

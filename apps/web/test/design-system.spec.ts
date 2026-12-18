@@ -655,7 +655,7 @@ test("C4 (F08 regression): focus stays on an enabled control after run end, disp
   await page.goto("/en/design-system/", { waitUntil: "networkidle" });
   const firstParam = page.locator(".tf-param").first();
   await firstParam.locator('input[type="number"]').fill("0.05");
-  const resetParamBtn = firstParam.getByRole("button", { name: "Reset parameter" });
+  const resetParamBtn = firstParam.getByRole("button", { name: /^Reset: / });
   await resetParamBtn.focus();
   await page.keyboard.press("Enter");
   await assertMeaningfulFocus("Reset parameter");

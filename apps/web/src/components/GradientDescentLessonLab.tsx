@@ -1,21 +1,11 @@
 import {
-  type Behaviour,
+  evaluate,
   type GradientDescentConfig,
   gradientDescent,
   RANGES,
   SURFACES,
-  type Surface,
 } from "@tensorfoundry/kernels";
-import {
-  can,
-  type ExperimentRecord,
-  type Imported,
-  MAX_RECORD_BYTES,
-  RECORD_SCHEMA,
-  RecordError,
-  readRecord,
-  writeRecord,
-} from "@tensorfoundry/runtime";
+import { can, confirms } from "@tensorfoundry/runtime";
 import { EMPTY, Session, type SessionView, type WorkerLike } from "@tensorfoundry/runtime/client";
 import {
   ChartFrame,
@@ -30,7 +20,6 @@ import {
   MathFormula,
   Notice,
   ParameterControl,
-  type PredictionChoice,
   PredictionGate,
   RunBar,
   type RunStatus,
@@ -46,21 +35,23 @@ import {
   useId,
   useMemo,
   useReducer,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { LESSON_COPY } from "../content/gradient-descent-lesson.ts";
 import {
-  buildExperimentRecordFromSnapshot,
+  type CompletedRunSnapshot,
   canExecuteRun,
   canRevealSolution,
   canUnlockExploration,
   canUnlockTransfer,
   configKeyOf,
   createInitialStore,
-  type ExperimentAttempt,
   getActiveStageIndex,
   isPredictionLockedAfterObservation,
+  isSubstantiveRun,
+  makeResult,
   reduceAttemptStore,
 } from "../lib/attempt-machine.ts";
 import {
@@ -70,12 +61,18 @@ import {
   localizeRuntimeError,
 } from "../lib/explanation-engine.ts";
 import { loadLessonState, saveLessonState } from "../lib/lesson-state.ts";
-import { type PathPoint, TrajectoryPathChart } from "./TrajectoryPathChart.tsx";
+import { RecordPanel } from "./RecordPanel.tsx";
+import { SurfaceMath } from "./SurfaceMath.tsx";
+import { type PathPoint, PLOT_HEIGHT, TrajectoryPathChart } from "./TrajectoryPathChart.tsx";
+import { TransferExercises } from "./TransferExercises.tsx";
 
 export interface GradientDescentLessonLabProps {
   readonly locale: Locale;
   readonly siteName: string;
+  /** Goal and method, above the laboratory. */
   readonly preGrid?: ReactNode;
+  /** Theory, below it, because it gives the answer away. */
+  readonly postGrid?: ReactNode;
 }
 
 const DEFAULT_CONFIG: GradientDescentConfig = {
@@ -99,6 +96,20 @@ const GD_TERM_LINKS: readonly TermLinkRule[] = [
 
 const INITIAL_DRAW_POINTS: readonly (number | null)[] = [null, null, null, null, null];
 
+const STAGE_TARGETS = [
+  "stage-predict",
+  "stage-run",
+  "stage-observe",
+  "stage-explain",
+  "stage-transfer",
+] as const;
+
+function goTo(id: (typeof STAGE_TARGETS)[number] | "settings"): void {
+  const target = document.getElementById(id);
+  target?.scrollIntoView({ block: "start" });
+  target?.focus({ preventScroll: true });
+}
+
 const noop = () => () => {};
 
 /** Bundler-recognized single-expression module worker factory (docs/astro-integration.md). */
@@ -118,1229 +129,715 @@ function useLiveSession(): readonly [Session | null, SessionView] {
   return [session, view] as const;
 }
 
-function detectEngine(): ExperimentRecord["environment"]["userAgentFamily"] {
-  if (typeof navigator === "undefined") return "other";
-  const ua = navigator.userAgent;
-  if (/Firefox\//.test(ua)) return "firefox";
-  if (/Chrom(e|ium)\//.test(ua)) return "chromium";
-  return /AppleWebKit\//.test(ua) ? "webkit" : "other";
+/** The steps of a run as the charts and the inspector need them. */
+interface Steps {
+  readonly columns: readonly string[];
+  readonly rows: Float64Array;
+  /** The last computed step. */
+  readonly furthest: number;
+  /** The next step had a number that is too large. */
+  readonly overflow: boolean;
 }
 
-function mapSessionStatus(view: SessionView): RunStatus {
-  if (view.status === "running") return "running";
-  if (view.status === "pausing" || view.status === "cancelling") return "computing-slow";
-  if (view.status === "interrupted") return "interrupted";
-  if (view.status === "failed") {
-    return view.furthest === 0 ? "interrupted" : "diverged";
-  }
-  if (view.status === "limited") return "limit-reached";
-  return "idle";
+/** Step 0 follows from the settings alone, so it can be shown before the worker answers. */
+function stepZero({ surface, x0, y0 }: GradientDescentConfig): Steps {
+  const { loss, gx, gy } = evaluate(surface, x0, y0);
+  return {
+    columns: ["x", "y", "loss", "gx", "gy"],
+    rows: Float64Array.of(x0, y0, loss, gx, gy),
+    furthest: 0,
+    overflow: false,
+  };
 }
 
-function isComputedTerminal(view: SessionView): boolean {
-  if (view.run <= 0) return false;
-  if (view.status === "completed" || view.status === "limited") return true;
-  if (view.status === "failed" && view.furthest > 0) return true;
-  return false;
-}
-
-/** Native MathML rendering for the active surface equation (closes B5c). */
-function renderSurfaceMathMl(surface: Surface): ReactNode {
-  if (surface === "quadratic") {
-    return (
-      <mrow>
-        <mi>f</mi>
-        <mo>(</mo>
-        <mi>x</mi>
-        <mo>,</mo>
-        <mi>y</mi>
-        <mo>)</mo>
-        <mo>=</mo>
-        <mfrac>
-          <mrow>
-            <msup>
-              <mi>x</mi>
-              <mn>2</mn>
-            </msup>
-            <mo>+</mo>
-            <mn>25</mn>
-            <msup>
-              <mi>y</mi>
-              <mn>2</mn>
-            </msup>
-          </mrow>
-          <mn>2</mn>
-        </mfrac>
-      </mrow>
-    );
+function readSteps({ columns, rows, furthest, overflow }: Steps) {
+  const at = (step: number, name: string): number | null => {
+    const column = columns.indexOf(name);
+    const v = column < 0 ? undefined : rows[step * columns.length + column];
+    return v !== undefined && Number.isFinite(v) ? v : null;
+  };
+  const loss: DataPoint[] = [];
+  const path: PathPoint[] = [];
+  for (let step = 0; step <= furthest; step++) {
+    loss.push({ x: step, y: at(step, "loss") });
+    path.push({ step, x: at(step, "x") ?? Number.NaN, y: at(step, "y") ?? Number.NaN });
   }
-  if (surface === "valley") {
-    return (
-      <mrow>
-        <mi>f</mi>
-        <mo>(</mo>
-        <mi>x</mi>
-        <mo>,</mo>
-        <mi>y</mi>
-        <mo>)</mo>
-        <mo>=</mo>
-        <mfrac>
-          <mrow>
-            <msup>
-              <mrow>
-                <mo>(</mo>
-                <mn>1</mn>
-                <mo>−</mo>
-                <mi>x</mi>
-                <mo>)</mo>
-              </mrow>
-              <mn>2</mn>
-            </msup>
-            <mo>+</mo>
-            <mn>10</mn>
-            <msup>
-              <mrow>
-                <mo>(</mo>
-                <mi>y</mi>
-                <mo>−</mo>
-                <msup>
-                  <mi>x</mi>
-                  <mn>2</mn>
-                </msup>
-                <mo>)</mo>
-              </mrow>
-              <mn>2</mn>
-            </msup>
-          </mrow>
-          <mn>2</mn>
-        </mfrac>
-      </mrow>
-    );
-  }
-  if (surface === "saddle") {
-    return (
-      <mrow>
-        <mi>f</mi>
-        <mo>(</mo>
-        <mi>x</mi>
-        <mo>,</mo>
-        <mi>y</mi>
-        <mo>)</mo>
-        <mo>=</mo>
-        <mfrac>
-          <mrow>
-            <msup>
-              <mi>x</mi>
-              <mn>2</mn>
-            </msup>
-            <mo>−</mo>
-            <msup>
-              <mi>y</mi>
-              <mn>2</mn>
-            </msup>
-          </mrow>
-          <mn>2</mn>
-        </mfrac>
-      </mrow>
-    );
-  }
-  return (
-    <mrow>
-      <mi>f</mi>
-      <mo>(</mo>
-      <mi>x</mi>
-      <mo>,</mo>
-      <mi>y</mi>
-      <mo>)</mo>
-      <mo>=</mo>
-      <mfrac>
-        <msup>
-          <mrow>
-            <mo>(</mo>
-            <msup>
-              <mi>x</mi>
-              <mn>2</mn>
-            </msup>
-            <mo>−</mo>
-            <mn>1</mn>
-            <mo>)</mo>
-          </mrow>
-          <mn>2</mn>
-        </msup>
-        <mn>4</mn>
-      </mfrac>
-      <mo>+</mo>
-      <mfrac>
-        <msup>
-          <mi>y</mi>
-          <mn>2</mn>
-        </msup>
-        <mn>2</mn>
-      </mfrac>
-    </mrow>
-  );
-}
-
-/** Extracts the FULL computed loss series 0..furthest (never truncated to playback slider view.step — M5). */
-function extractFullLossSeries(view: SessionView): readonly DataPoint[] {
-  const cols = view.columns;
-  const stride = cols.length;
-  const lossIdx = cols.indexOf("loss");
-  if (stride <= 0 || lossIdx < 0 || view.rows.length < stride) return [];
-  const maxStep = Math.min(view.furthest, Math.floor(view.rows.length / stride) - 1);
-  const out: DataPoint[] = [];
-  for (let s = 0; s <= maxStep; s++) {
-    const val = view.rows[s * stride + lossIdx] ?? Number.NaN;
-    out.push({ x: s, y: Number.isFinite(val) ? val : null });
-  }
-  if (view.status === "failed" && view.furthest > 0) {
-    out.push({ x: maxStep + 1, y: null });
-  }
-  return out;
+  if (overflow) loss.push({ x: furthest + 1, y: null });
+  return { at, loss, path };
 }
 
 export function GradientDescentLessonLab({
   locale,
   siteName,
   preGrid,
+  postGrid,
 }: GradientDescentLessonLabProps) {
   const copy = LESSON_COPY[locale];
+  const t = copy.labels;
+  const bn = locale === "bn";
+  const digits = (v: number | string) => toLocaleDigits(String(v).replace("-", "−"), locale);
+  const number = (v: number | null, n = 4) => formatNumber(v, { digits: n, locale });
   const linked = useLinkedTerm();
   const [session, view] = useLiveSession();
-  const seekId = useId();
-  const importFileId = useId();
-  const importPasteId = useId();
-  const reflectionId = useId();
-  const lossTabId = useId();
-  const pathTabId = useId();
-  const lossPanelId = useId();
-  const pathPanelId = useId();
+  const id = useId();
 
-  // Single-source-of-truth educational attempt state machine (Workstream A — closes M1/A3, R3, R4, B3)
+  // Everything about the learner's attempts is decided in this state machine.
   const [store, dispatch] = useReducer(reduceAttemptStore, undefined, () =>
     createInitialStore(DEFAULT_CONFIG, DEFAULT_SEED),
   );
+  const { active } = store;
+  const { config, seed, completed } = active;
 
-  const active = store.active;
-  const config = active.config;
-  const seed = active.seed;
-  const completedForCurrent = active.completed;
+  const [chart, setChart] = useState<"path" | "loss">("path");
+  /** The step that is looked at in a finished run. Null: its last step. */
+  const [inspected, setInspected] = useState<{ attempt: string; step: number } | null>(null);
+  const [restored, setRestored] = useState(false);
 
-  // Landscape phone chart tab (A5, R7)
-  const [landscapeChartTab, setLandscapeChartTab] = useState<"path" | "loss">("path");
-
-  // Experiment record import / export UI state (tf-experiment/1, C3, R7)
-  const [importText, setImportText] = useState<string>("");
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importedNotice, setImportedNotice] = useState<string | null>(null);
-  const [importedReadOnly, setImportedReadOnly] = useState<Imported | null>(null);
-  const [lastExportedJson, setLastExportedJson] = useState<string | null>(null);
-
-  // Transfer exercises state (unlocked strictly after full predicted cycle with CORRECT explain — A2, R3)
-  const [transferAnswers, setTransferAnswers] = useState<Readonly<Record<string, string>>>({});
-  const [transferChecked, setTransferChecked] = useState<Readonly<Record<string, boolean>>>({});
-
-  // Restore non-PII local learning state after hydration (only if a genuine full cycle was previously completed)
+  // Work from before a reload or a change of language. Saved only after it was read.
   useEffect(() => {
-    const saved = loadLessonState();
-    if (saved.predictedHypotheses.length > 0) {
-      dispatch({ type: "RESTORE_CYCLE", exploring: Boolean(saved.freeExploration) });
-    }
-  }, []);
-
-  // Initialize PL-04 in the Web Worker whenever config or seed changes
-  useEffect(() => {
-    if (!session) return;
-    session.init(gradientDescent, config, seed);
-  }, [session, config, seed]);
-
-  const activeRunMatchesConfig =
-    view.config !== null &&
-    view.config.surface === config.surface &&
-    view.config.x0 === config.x0 &&
-    view.config.y0 === config.y0 &&
-    view.config.lr === config.lr &&
-    view.config.steps === config.steps;
-
-  // Confirm worker reset once worker reports step 0 idle/ready for the active config
-  useEffect(() => {
-    if (!store.awaitingWorkerReset) return;
-    if (
-      activeRunMatchesConfig &&
-      view.furthest === 0 &&
-      (view.status === "ready" || view.status === "idle")
-    ) {
-      dispatch({ type: "WORKER_RESET_CONFIRMED" });
-    }
-  }, [store.awaitingWorkerReset, activeRunMatchesConfig, view.furthest, view.status]);
-
-  // Record observation progress strictly when worker matches active config and is not awaiting reset
-  useEffect(() => {
-    if (store.awaitingWorkerReset || !activeRunMatchesConfig) return;
-    if (view.furthest > 0) {
-      dispatch({
-        type: "OBSERVE_STEP",
-        furthest: view.furthest,
-        configKey: active.configKey,
-      });
-    }
-  }, [store.awaitingWorkerReset, activeRunMatchesConfig, view.furthest, active.configKey]);
-
-  // Capture immutable CompletedRunSnapshot ONCE when worker reaches terminal state
-  useEffect(() => {
-    if (store.awaitingWorkerReset || !activeRunMatchesConfig) return;
-    if (!isComputedTerminal(view) || !view.summary || active.completed !== null) return;
-    const summary = view.summary;
-    const finalLoss = typeof summary.loss === "number" ? summary.loss : null;
-    const finalX = typeof summary.x === "number" ? summary.x : null;
-    const finalY = typeof summary.y === "number" ? summary.y : null;
-    const behRaw: Behaviour =
-      typeof summary.behaviour === "string" ? (summary.behaviour as Behaviour) : "undecided";
-    const nearRaw: "minimum" | "saddle" | "none" =
-      summary.near === "minimum" ? "minimum" : summary.near === "saddle" ? "saddle" : "none";
-    const endMap: Record<string, ExperimentRecord["result"]["end"]> = {
-      completed: "completed",
-      stopped: "stopped",
-      limited: "limited",
-      failed: "failed",
-    };
-    dispatch({
-      type: "COMPLETE_RUN",
-      snapshot: {
-        config,
-        seed,
-        hypKey: active.hypKey,
-        configKey: active.configKey,
-        end: endMap[view.status] ?? "completed",
-        finalStep: view.furthest,
-        finalLoss,
-        finalX,
-        finalY,
-        behaviour: behRaw,
-        near: nearRaw,
-        hiddenWarning: summary.hidden === "part-does-not-shrink",
-        summary,
-        fullLossSeries: extractFullLossSeries(view),
-      },
+    let left = false;
+    void loadLessonState(locale).then((saved) => {
+      if (left) return;
+      if (saved) dispatch({ type: "RESTORE", store: saved });
+      setRestored(true);
+      document.documentElement.removeAttribute("data-lesson-saved");
     });
-  }, [
-    store.awaitingWorkerReset,
-    activeRunMatchesConfig,
-    view,
-    active.completed,
-    active.hypKey,
-    active.configKey,
-    config,
-    seed,
-  ]);
-
-  const workerUnavailable =
-    view.status === "interrupted" || (view.status === "failed" && view.furthest === 0);
-  const runLocked = !canExecuteRun(store, workerUnavailable);
-
-  // Extract live computed loss & 2D (x, y) series only when view matches active config & not awaiting reset
-  const showWorkerTrajectory = activeRunMatchesConfig && !store.awaitingWorkerReset;
-  const { lossSeries, pathPoints, currentStepState } = useMemo(() => {
-    if (!showWorkerTrajectory) {
-      // While awaiting worker reset after New attempt / Reset / Config change, show step-0 start cleanly
-      const startLoss =
-        config.surface === "quadratic"
-          ? 0.5 * (config.x0 * config.x0 + 25 * config.y0 * config.y0)
-          : null;
-      return {
-        lossSeries:
-          startLoss !== null && Number.isFinite(startLoss)
-            ? ([{ x: 0, y: startLoss }] as DataPoint[])
-            : ([] as DataPoint[]),
-        pathPoints: [{ step: 0, x: config.x0, y: config.y0 }] as PathPoint[],
-        currentStepState: {
-          x: config.x0 as number | null,
-          y: config.y0 as number | null,
-          loss: startLoss,
-          gx: null as number | null,
-          gy: null as number | null,
-          update: null as number | null,
-        },
-      };
-    }
-    const cols = view.columns;
-    const stride = cols.length;
-    const xIdx = cols.indexOf("x");
-    const yIdx = cols.indexOf("y");
-    const lossIdx = cols.indexOf("loss");
-    const gxIdx = cols.indexOf("gx");
-    const gyIdx = cols.indexOf("gy");
-    const updIdx = cols.indexOf("update");
-
-    const lossPts: DataPoint[] = [];
-    const pathPts: PathPoint[] = [];
-    if (stride > 0 && view.rows.length >= stride) {
-      const maxShown = Math.min(view.step, Math.floor(view.rows.length / stride) - 1);
-      for (let s = 0; s <= maxShown; s++) {
-        const base = s * stride;
-        const xVal = xIdx >= 0 ? (view.rows[base + xIdx] ?? Number.NaN) : Number.NaN;
-        const yVal = yIdx >= 0 ? (view.rows[base + yIdx] ?? Number.NaN) : Number.NaN;
-        const lossVal = lossIdx >= 0 ? (view.rows[base + lossIdx] ?? Number.NaN) : Number.NaN;
-        lossPts.push({ x: s, y: Number.isFinite(lossVal) ? lossVal : null });
-        if (Number.isFinite(xVal) && Number.isFinite(yVal)) {
-          pathPts.push({ step: s, x: xVal, y: yVal });
-        }
-      }
-      if (view.status === "failed" && view.furthest > 0) {
-        lossPts.push({ x: maxShown + 1, y: null });
-      }
-    }
-
-    const activeBase = stride > 0 ? view.step * stride : -1;
-    const readCol = (idx: number): number | null => {
-      if (activeBase < 0 || idx < 0 || activeBase + idx >= view.rows.length) return null;
-      const v = view.rows[activeBase + idx];
-      return v !== undefined && Number.isFinite(v) ? v : null;
+    return () => {
+      left = true;
     };
+  }, [locale]);
+  useEffect(() => {
+    if (restored) saveLessonState(store);
+  }, [restored, store]);
 
-    return {
-      lossSeries: lossPts,
-      pathPoints: pathPts,
-      currentStepState: {
-        x: readCol(xIdx),
-        y: readCol(yIdx),
-        loss: readCol(lossIdx),
-        gx: readCol(gxIdx),
-        gy: readCol(gyIdx),
-        update: readCol(updIdx),
-      },
-    };
-  }, [
-    showWorkerTrajectory,
-    config.surface,
-    config.x0,
-    config.y0,
-    view.columns,
-    view.rows,
-    view.step,
-    view.status,
-    view.furthest,
-  ]);
+  // A new attempt, or a change of its settings, starts the worker at step 0. A finished run does
+  // not need the worker any more.
+  const { attemptId } = active;
+  const finished = completed !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another attempt can have equal settings
+  useEffect(() => {
+    if (session && restored && !finished) session.init(gradientDescent, config, seed);
+  }, [session, restored, finished, attemptId, config, seed]);
 
-  const surfaceMeta = copy.surfaces[config.surface];
+  const viewConfig = view.config as GradientDescentConfig | null;
+  const isOurs = viewConfig !== null && configKeyOf(viewConfig, view.seed) === active.configKey;
+  const runAfterReset = useRef(false);
 
-  const applyConfigUpdate = (next: GradientDescentConfig) => {
-    setImportedReadOnly(null);
-    dispatch({ type: "UPDATE_CONFIG", config: next });
-  };
-
-  const handleResetRun = () => {
-    dispatch({ type: "RESET_PLAYBACK" });
-    if (workerUnavailable) {
-      session?.init(gradientDescent, config, seed);
-    } else {
-      session?.reset();
-    }
-  };
-
-  const handleStartNewAttempt = () => {
-    // A3/M1: Mints fresh attemptId immediately, clears old results, resets worker to step 0
-    dispatch({ type: "START_NEW_ATTEMPT" });
-    if (workerUnavailable) {
-      session?.init(gradientDescent, config, seed);
-    } else {
-      session?.reset();
-    }
-  };
-
-  const choices: readonly PredictionChoice[] =
-    locale === "bn"
-      ? [
-          { id: "shrinks", label: "শেষের দিকে দোলন ছাড়াই ধাপগুলো ছোট হতে থাকবে" },
-          { id: "oscillates-shrinks", label: "একপাশ থেকে অন্যপাশে দুলবে এবং ধাপগুলো ছোট হতে থাকবে" },
-          { id: "cycles", label: "সমান বিস্তারে দুই পাশে দুলতে থাকবে (চক্র)" },
-          { id: "grows", label: "ধাপগুলো আরও বড় হয়ে দ্রুত বেড়ে যাবে" },
-          { id: "stationary", label: "শুরুর বিন্দুতেই স্থির থাকবে" },
-        ]
-      : [
-          { id: "shrinks", label: "Steps shrink without oscillating by the end of the run" },
-          { id: "oscillates-shrinks", label: "Oscillates across the valley while steps shrink" },
-          { id: "cycles", label: "Cycles back and forth with constant amplitude" },
-          { id: "grows", label: "Steps grow larger and diverge" },
-          { id: "stationary", label: "Stays stationary at the starting point" },
-        ];
-
-  const conceptSteps: readonly ConceptStep[] =
-    locale === "bn"
-      ? [
-          { id: "c1", label: "L01 · ভেক্টর ও ডট গুণফল", status: "example-prior" },
-          { id: "c2", label: "L04 · ডেরিভেটিভ ও ঢাল", status: "example-prior" },
-          { id: "c3", label: "L05 · গ্রেডিয়েন্ট ডিসেন্ট (PL-04)", status: "current" },
-          { id: "c4", label: "L06 · সম্ভাব্যতা ও অনিশ্চয়তা", status: "example-next" },
-        ]
-      : [
-          { id: "c1", label: "L01 · Vectors and dot products", status: "example-prior" },
-          { id: "c2", label: "L04 · Derivatives and slope", status: "example-prior" },
-          { id: "c3", label: "L05 · Gradient descent (PL-04)", status: "current" },
-          { id: "c4", label: "L06 · Probability and uncertainty", status: "example-next" },
-        ];
-
-  const drawSteps = useMemo(() => {
-    const t = config.steps;
-    return [0, Math.round(t * 0.25), Math.round(t * 0.5), Math.round(t * 0.75), t];
-  }, [config.steps]);
-
-  const initialStep0Loss = currentStepState.loss ?? lossSeries[0]?.y ?? null;
-  const drawMaxY = useMemo(() => {
-    const startVal =
-      typeof initialStep0Loss === "number" && Number.isFinite(initialStep0Loss)
-        ? initialStep0Loss
-        : 25;
-    return Math.max(10, Math.ceil(Math.max(28, Math.abs(startVal) * 1.4)));
-  }, [initialStep0Loss]);
-
-  const currentPrediction = active.originalPrediction;
-  const drawnPredictionSeries: readonly DataPoint[] =
-    currentPrediction &&
-    !currentPrediction.unknown &&
-    currentPrediction.mode === "draw" &&
-    currentPrediction.drawnSeries
-      ? currentPrediction.drawnSeries
-      : [];
-
-  const textualPredictionNote =
-    currentPrediction && currentPrediction.mode !== "draw" ? currentPrediction.summary : undefined;
-
-  // Export canonical tf-experiment/1 JSON directly from single-source CompletedRunSnapshot (M1)
-  const handleExportRecord = () => {
-    if (!completedForCurrent) return;
-    const record = buildExperimentRecordFromSnapshot(
-      completedForCurrent,
-      gradientDescent.id,
-      gradientDescent.version,
-      RECORD_SCHEMA,
-      detectEngine(),
-    );
-    const json = writeRecord(record);
-    setLastExportedJson(json);
-    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `tensorfoundry-${gradientDescent.id.toLowerCase()}-${completedForCurrent.config.surface}-eta${completedForCurrent.config.lr}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
-
-  const applyImportedSource = (raw: string) => {
-    setImportError(null);
-    setImportedNotice(null);
-    setImportedReadOnly(null);
-    if (!raw.trim()) return;
-    try {
-      const parsed = readRecord(raw, [gradientDescent]);
-      if (parsed.kernel === null) {
-        setImportedReadOnly(parsed);
-        setImportedNotice(copy.labels.importedReadOnlyNote);
-        return;
+  // What the worker reports goes to the state machine, which ignores it if it is about another run.
+  useEffect(() => {
+    if (!isOurs || finished) return;
+    if (store.awaitingWorkerReset) {
+      if (view.status !== "ready" || view.furthest !== 0) return;
+      dispatch({ type: "WORKER_RESET_CONFIRMED" });
+      if (runAfterReset.current) {
+        dispatch({ type: "MARK_RUN_STARTED" });
+        session?.run();
       }
-      const nextCfg = parsed.record.config as unknown as GradientDescentConfig;
-      const nextSeed = parsed.record.seed;
-      const sum = parsed.record.result.summary;
+      runAfterReset.current = false;
+      return;
+    }
+    const { status, furthest, columns, rows, summary } = view;
+    if (furthest > 0) {
+      dispatch({ type: "OBSERVE_STEP", furthest, configKey: active.configKey });
+    }
+    const ended =
+      status === "completed" || status === "limited" || (status === "failed" && furthest > 0);
+    if (ended && summary) {
       dispatch({
-        type: "IMPORT_RECORD",
-        config: nextCfg,
-        seed: nextSeed,
-        claim: {
-          configKey: configKeyOf(nextCfg, nextSeed),
-          steps: parsed.record.result.steps,
-          end: parsed.record.result.end,
-          loss: typeof sum.loss === "number" ? sum.loss : null,
-          x: typeof sum.x === "number" ? sum.x : null,
-          y: typeof sum.y === "number" ? sum.y : null,
-          behaviour: typeof sum.behaviour === "string" ? sum.behaviour : null,
-        },
+        type: "COMPLETE_RUN",
+        snapshot: makeResult({ config, seed, end: status, furthest, columns, rows, summary }),
       });
-      session?.init(gradientDescent, nextCfg, nextSeed);
-      setImportedNotice(copy.labels.importedHiddenNote);
-    } catch (err) {
-      const rawMsg =
-        err instanceof RecordError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : "Invalid record";
-      setImportError(localizeRuntimeError(rawMsg, locale));
     }
+  }, [view, isOurs, finished, store.awaitingWorkerReset, active.configKey, config, seed, session]);
+
+  const live = isOurs && !store.awaitingWorkerReset;
+  const steps = useMemo<Steps>(() => {
+    if (completed) {
+      const { columns, rows, finalStep, end } = completed;
+      return { columns, rows, furthest: finalStep, overflow: end === "failed" };
+    }
+    if (!live || view.rows.length < Math.max(1, view.columns.length)) return stepZero(config);
+    return { columns: view.columns, rows: view.rows, furthest: view.furthest, overflow: false };
+  }, [completed, live, view.columns, view.rows, view.furthest, config]);
+  const { at, loss, path } = useMemo(() => readSteps(steps), [steps]);
+
+  const step = completed
+    ? inspected?.attempt === attemptId
+      ? inspected.step
+      : completed.finalStep
+    : live
+      ? Math.min(view.step, steps.furthest)
+      : 0;
+  const look = (to: number) => {
+    const target = Math.max(0, Math.min(steps.furthest, to));
+    if (completed) setInspected({ attempt: attemptId, step: target });
+    else if (live) session?.seek(target);
   };
 
-  // B6: Event-driven per-surface active code line mapped from PL-04 KernelEvents & linked terms
-  const activeLine = useMemo(() => {
-    const lines = surfaceMeta.codeLines;
-    if (linked.activeTermId === "grad") return lines.grad;
-    if (linked.activeTermId === "theta" || linked.activeTermId === "eta") return lines.update;
-    if (linked.activeTermId === "loss") return lines.loss;
-    if (!showWorkerTrajectory || view.step === 0) return lines.init;
-    if (view.status === "failed") return lines.loss;
-    const gradEvt = view.events.find((e) => e.line === "gradient");
-    if (gradEvt && gradEvt.values.gx === 0 && gradEvt.values.gy === 0) return lines.grad;
-    const updateEvt = view.events.find((e) => e.line === "update");
-    if (updateEvt) return lines.update;
-    const lossEvt = view.events.find((e) => e.line === "loss");
-    if (lossEvt) return lines.loss;
-    return lines.update;
-  }, [
-    linked.activeTermId,
-    showWorkerTrajectory,
-    view.step,
-    view.status,
-    view.events,
-    surfaceMeta.codeLines,
-  ]);
+  const workerGone =
+    !finished &&
+    (view.status === "interrupted" || (view.status === "failed" && view.furthest === 0));
+  const running =
+    !finished &&
+    (view.status === "running" || view.status === "pausing" || view.status === "cancelling");
+  const canRun = canExecuteRun(store, workerGone);
+  const stage = getActiveStageIndex(store);
+  const locked = isPredictionLockedAfterObservation(active);
+  const transferOpen = canUnlockTransfer(store);
 
-  const runStatus = mapSessionStatus(view);
-  const busy =
-    view.status === "running" ||
-    view.status === "initializing" ||
-    view.status === "seeking" ||
-    view.status === "pausing" ||
-    view.status === "cancelling";
+  const run = () => {
+    if (finished) {
+      runAfterReset.current = true;
+      dispatch({ type: "REPEAT_RUN" });
+      return;
+    }
+    if (!canRun) return;
+    dispatch({ type: "MARK_RUN_STARTED" });
+    session?.run();
+  };
+  const reset = () => {
+    if (completed) {
+      look(0);
+      return;
+    }
+    dispatch({ type: "RESET_PLAYBACK" });
+    if (workerGone) session?.init(gradientDescent, config, seed);
+    else session?.reset();
+  };
+  const change = (next: Partial<GradientDescentConfig>) =>
+    dispatch({ type: "UPDATE_CONFIG", config: { ...config, ...next } });
 
-  const workerStatusMessage =
-    view.status === "interrupted"
-      ? copy.labels.workerInterruptedMsg
-      : view.status === "failed" && view.furthest === 0
-        ? copy.labels.workerLoadFailedMsg
-        : view.status === "failed" && view.error
-          ? localizeRuntimeError(view.error.message, locale)
-          : view.status === "limited"
-            ? locale === "bn"
-              ? "রানটাইম সীমা পূর্ণ হওয়ায় গণনা থেমেছে।"
-              : "Stopped at the runtime safety limit."
-            : undefined;
+  const surface = copy.surfaces[config.surface];
+  const describeConfig = (c: GradientDescentConfig) =>
+    `${copy.surfaces[c.surface].name} · (${digits(c.x0)}, ${digits(c.y0)}) · η = ${digits(c.lr)} · ${digits(c.steps)} ${bn ? "ধাপ" : c.steps === 1 ? "step" : "steps"}`;
 
-  // Deterministic, evidence-grounded Explain engine (Workstreams B & D — closes M2, M5)
-  const explainChallenge = useMemo(
-    () => (completedForCurrent ? buildMechanismChallenge(completedForCurrent, locale) : null),
-    [completedForCurrent, locale],
+  const conceptSteps: readonly ConceptStep[] = bn
+    ? [
+        { id: "c1", label: "L01 · ভেক্টর ও ডট গুণফল", status: "example-prior" },
+        { id: "c2", label: "L04 · ডেরিভেটিভ ও ঢাল", status: "example-prior" },
+        { id: "c3", label: "L05 · গ্রেডিয়েন্ট ডিসেন্ট (PL-04)", status: "current" },
+        { id: "c4", label: "L06 · সম্ভাব্যতা ও অনিশ্চয়তা", status: "example-next" },
+      ]
+    : [
+        { id: "c1", label: "L01 · Vectors and dot products", status: "example-prior" },
+        { id: "c2", label: "L04 · Derivatives and slope", status: "example-prior" },
+        { id: "c3", label: "L05 · Gradient descent (PL-04)", status: "current" },
+        { id: "c4", label: "L06 · Probability and uncertainty", status: "example-next" },
+      ];
+
+  const prediction = active.originalPrediction;
+  const startLoss = loss[0]?.y ?? 25;
+  const drawSteps = useMemo(
+    () => [...new Set([0, 0.25, 0.5, 0.75, 1].map((part) => Math.round(part * config.steps)))],
+    [config.steps],
   );
 
-  const predictionComparison = useMemo(
+  const challenge = useMemo(
+    () => (completed ? buildMechanismChallenge(completed, locale) : null),
+    [completed, locale],
+  );
+  const verdict = useMemo(
     () =>
-      completedForCurrent
-        ? evaluatePrediction(
-            completedForCurrent,
-            copy.behaviours[completedForCurrent.behaviour] ?? completedForCurrent.behaviour,
-            locale,
-          )
+      completed
+        ? evaluatePrediction(completed, copy.behaviours[completed.behaviour], locale)
         : null,
-    [completedForCurrent, copy.behaviours, locale],
+    [completed, copy, locale],
   );
 
-  const scopedSolutionText = useMemo(
-    () =>
-      completedForCurrent
-        ? buildScopedSolution(
-            completedForCurrent,
-            copy.behaviours[completedForCurrent.behaviour] ?? completedForCurrent.behaviour,
-            locale,
-          )
-        : "",
-    [completedForCurrent, copy.behaviours, locale],
-  );
+  // The line of the reference code that belongs to the step on the screen.
+  const lines = surface.codeLines;
+  const activeLine =
+    linked.activeTermId === "grad"
+      ? lines.grad
+      : linked.activeTermId === "theta" || linked.activeTermId === "eta"
+        ? lines.update
+        : linked.activeTermId === "loss"
+          ? lines.loss
+          : step === 0
+            ? lines.init
+            : at(step, "gx") === 0 && at(step, "gy") === 0
+              ? lines.grad
+              : steps.overflow && step === steps.furthest
+                ? lines.loss
+                : lines.update;
 
-  const allowSolution = canRevealSolution(store);
-  const transferUnlocked = canUnlockTransfer(store);
-  const explorationUnlocked = canUnlockExploration(store);
-  const activeStageIndex = getActiveStageIndex(store);
-  const hasObservedOrCompleted = isPredictionLockedAfterObservation(active);
-
-  // Live ARIA announcement when a run completes (C5)
-  const liveRunAnnouncement = completedForCurrent
-    ? locale === "bn"
-      ? `রান সম্পন্ন হয়েছে: ${toLocaleDigits(String(completedForCurrent.finalStep), "bn")} ধাপ, শেষ ক্ষতি ${formatNumber(completedForCurrent.finalLoss, { digits: 4, locale: "bn" })}, আচরণ: ${copy.behaviours[completedForCurrent.behaviour]}।`
-      : `Run completed: ${completedForCurrent.finalStep} steps, final loss ${formatNumber(completedForCurrent.finalLoss, { digits: 4, locale })}, observed behaviour: ${copy.behaviours[completedForCurrent.behaviour]}.`
+  const announcement = completed
+    ? bn
+      ? `রান শেষ: ${digits(completed.finalStep)} ধাপ, শেষ ক্ষতি ${number(completed.finalLoss)}। ${copy.behaviours[completed.behaviour]}।`
+      : `Run finished: ${completed.finalStep} steps, final loss ${number(completed.finalLoss)}. ${copy.behaviours[completed.behaviour]}.`
     : "";
 
-  const visual = (
-    <div className="tf-live-visual-stack" data-landscape-tab={landscapeChartTab}>
-      <nav
-        className="tf-stage-strip"
-        aria-label={locale === "bn" ? "বৈজ্ঞানিক শিখন ধাপ" : "Scientific learning cycle"}
-      >
-        {copy.labels.stageLabels.map((lbl, idx) => {
+  const stageStrip = (
+    <nav className="tf-stage-strip" aria-label={t.stageGroup}>
+      <ol className="tf-stage-strip__list">
+        {t.stageLabels.map((label, i) => {
+          // The exercises stay open, whatever the attempt on the screen is doing.
           const state =
-            idx < activeStageIndex ? "done" : idx === activeStageIndex ? "current" : "upcoming";
+            i === stage
+              ? "current"
+              : i < stage
+                ? "done"
+                : i === 4 && transferOpen
+                  ? "open"
+                  : "upcoming";
           return (
-            <span
-              key={lbl}
-              className="tf-stage-pill"
-              data-stage-state={state}
-              aria-current={state === "current" ? "step" : undefined}
-            >
-              {state === "done" ? (
-                <>
-                  <span aria-hidden="true">✓ </span>
-                  {lbl}
-                  <span className="tf-sr-only"> ({copy.labels.stageCompletedSr})</span>
-                </>
-              ) : (
-                lbl
-              )}
-            </span>
+            <li key={label}>
+              <button
+                type="button"
+                className="tf-stage-pill"
+                data-stage-state={state}
+                aria-current={state === "current" ? "step" : undefined}
+                onClick={() => goTo(STAGE_TARGETS[i] as (typeof STAGE_TARGETS)[number])}
+              >
+                <span aria-hidden="true">{state === "done" ? "✓" : digits(i + 1)}</span>
+                <span>{label}</span>
+                {state === "done" ? (
+                  <span className="tf-sr-only"> ({t.stageCompletedSr})</span>
+                ) : state === "upcoming" && i === 4 ? (
+                  <span className="tf-sr-only"> ({t.stageLocked})</span>
+                ) : null}
+              </button>
+            </li>
           );
         })}
-        {store.exploring ? (
-          <span className="tf-badge tf-badge--illustrative">{copy.labels.explorationBadge}</span>
-        ) : null}
-      </nav>
-
-      <div
-        className="tf-landscape-chart-tabs"
-        role="tablist"
-        aria-label={locale === "bn" ? "চার্ট পরিবর্তন" : "Switch chart view"}
-      >
-        <button
-          id={pathTabId}
-          type="button"
-          role="tab"
-          aria-selected={landscapeChartTab === "path"}
-          aria-controls={pathPanelId}
-          className={`tf-btn tf-btn--compact ${landscapeChartTab === "path" ? "tf-btn--selected" : ""}`}
-          onClick={() => setLandscapeChartTab("path")}
-        >
-          {copy.labels.chartTabPath}
-        </button>
-        <button
-          id={lossTabId}
-          type="button"
-          role="tab"
-          aria-selected={landscapeChartTab === "loss"}
-          aria-controls={lossPanelId}
-          className={`tf-btn tf-btn--compact ${landscapeChartTab === "loss" ? "tf-btn--selected" : ""}`}
-          onClick={() => setLandscapeChartTab("loss")}
-        >
-          {copy.labels.chartTabLoss}
-        </button>
-      </div>
-
-      <div className="tf-chart-deck">
-        <div
-          id={pathPanelId}
-          role="tabpanel"
-          aria-labelledby={pathTabId}
-          className="tf-chart-slot tf-chart-slot--path"
-        >
-          <TrajectoryPathChart
-            surface={config.surface}
-            surfaceTitle={surfaceMeta.name}
-            locale={locale}
-            provenanceLabel={copy.labels.computedBadge}
-            provenanceTooltip={copy.labels.computedNote}
-            points={pathPoints}
-            activeStep={showWorkerTrajectory ? view.step : 0}
-            activeGrad={
-              currentStepState.gx !== null && currentStepState.gy !== null
-                ? { gx: currentStepState.gx, gy: currentStepState.gy }
-                : null
-            }
-            onPickStart={(x0, y0) => applyConfigUpdate({ ...config, x0, y0 })}
-            interactiveDisabled={busy}
-          />
-        </div>
-
-        <div
-          id={lossPanelId}
-          role="tabpanel"
-          aria-labelledby={lossTabId}
-          className="tf-chart-slot tf-chart-slot--loss"
-        >
-          <ChartFrame
-            title={`${copy.labels.lossChartTitle} · ${surfaceMeta.name}`}
-            locale={locale}
-            provenance="computed"
-            provenanceNote={copy.labels.computedNote}
-            xLabel={copy.labels.stepUnit}
-            yLabel={copy.labels.lossUnit}
-            xDomain={[0, config.steps]}
-            resultSeries={lossSeries.length > 0 ? lossSeries : [{ x: 0, y: null }]}
-            predictionSeries={drawnPredictionSeries}
-            {...(textualPredictionNote ? { predictionTextNote: textualPredictionNote } : {})}
-            activeIndex={Math.min(
-              showWorkerTrajectory ? view.step : 0,
-              Math.max(0, lossSeries.length - 1),
-            )}
-            activeTermId={linked.activeTermId}
-            summary={
-              locale === "bn"
-                ? `হিসাবকৃত ডেটা (${surfaceMeta.name}, η = ${toLocaleDigits(String(config.lr), locale)}): ধাপ ${toLocaleDigits(String(showWorkerTrajectory ? view.step : 0), locale)}-এ ক্ষতি ${formatNumber(currentStepState.loss, { digits: 6, locale })}।`
-                : `Computed data (${surfaceMeta.name}, η = ${config.lr}): at step ${showWorkerTrajectory ? view.step : 0}, loss is ${formatNumber(currentStepState.loss, { digits: 6, locale })}.`
-            }
-          />
-        </div>
-      </div>
-
-      <div className="tf-sr-only" aria-live="polite" role="status">
-        {liveRunAnnouncement}
-      </div>
-    </div>
+      </ol>
+    </nav>
   );
 
+  const visual = (
+    <section
+      className="tf-live-visual-stack"
+      data-chart={chart}
+      id="stage-observe"
+      tabIndex={-1}
+      aria-label={t.stageLabels[2]}
+    >
+      <fieldset className="tf-chart-choice tf-fieldset-reset">
+        <legend className="tf-sr-only">{t.chartChoice}</legend>
+        {(["path", "loss"] as const).map((c) => (
+          <button
+            key={c}
+            type="button"
+            className={`tf-btn tf-btn--touch ${chart === c ? "tf-btn--selected" : ""}`}
+            aria-pressed={chart === c}
+            onClick={() => setChart(c)}
+          >
+            {c === "path" ? t.pathChartTitle : t.lossChartTitle}
+          </button>
+        ))}
+      </fieldset>
+      <div className="tf-chart-deck">
+        <div className="tf-chart-slot tf-chart-slot--path">
+          <TrajectoryPathChart
+            surface={config.surface}
+            surfaceTitle={surface.name}
+            locale={locale}
+            provenanceLabel={t.computedBadge}
+            provenanceTooltip={t.computedNote}
+            points={path}
+            activeStep={step}
+            activeGrad={{ gx: at(step, "gx") ?? 0, gy: at(step, "gy") ?? 0 }}
+            onMoveStart={(x0, y0) => change({ x0, y0 })}
+            finished={finished}
+            disabled={running}
+          />
+        </div>
+        <div className="tf-chart-slot tf-chart-slot--loss">
+          <ChartFrame
+            title={t.lossChartTitle}
+            locale={locale}
+            provenance="computed"
+            provenanceNote={t.computedNote}
+            compact
+            plotHeight={PLOT_HEIGHT}
+            xLabel={t.stepUnit}
+            yLabel={t.lossUnit}
+            xDomain={[0, config.steps]}
+            resultSeries={loss}
+            predictionSeries={prediction?.unknown ? [] : (prediction?.drawnSeries ?? [])}
+            activeIndex={step}
+            activeTermId={linked.activeTermId}
+            summary={
+              bn
+                ? `ধাপ ${digits(step)}-এ ক্ষতি ${number(at(step, "loss"), 6)}।`
+                : `Loss at step ${step}: ${number(at(step, "loss"), 6)}.`
+            }
+          />
+        </div>
+      </div>
+      <div className="tf-sr-only" aria-live="polite" role="status">
+        {announcement}
+      </div>
+    </section>
+  );
+
+  const status: RunStatus = finished
+    ? completed.end === "failed" && step === completed.finalStep
+      ? "diverged"
+      : completed.end === "limited" && step === completed.finalStep
+        ? "limit-reached"
+        : "idle"
+    : view.status === "running"
+      ? "running"
+      : view.status === "pausing" || view.status === "cancelling"
+        ? "computing-slow"
+        : view.status === "interrupted"
+          ? "interrupted"
+          : "idle";
+  const overflowText = localizeRuntimeError("loss is not finite", locale);
+
   const runBar = (
-    <div className="tf-live-run-stack">
+    <section
+      className="tf-live-run-stack"
+      id="stage-run"
+      tabIndex={-1}
+      aria-label={t.stageLabels[1]}
+    >
       <RunBar
         locale={locale}
-        step={showWorkerTrajectory ? view.step : 0}
-        totalSteps={config.steps}
-        seed={seed}
-        status={runStatus}
+        step={step}
+        totalSteps={finished ? completed.finalStep : config.steps}
+        status={status}
         runLabel={
-          locale === "bn"
-            ? `${toLocaleDigits(String(config.steps), locale)}টি ধাপ চালান`
-            : `Run ${config.steps} steps`
+          finished
+            ? t.runAgain
+            : bn
+              ? `${digits(config.steps)}টি ধাপ চালান`
+              : `Run ${config.steps} ${config.steps === 1 ? "step" : "steps"}`
         }
-        locked={runLocked}
-        lockedReason={
-          workerUnavailable
-            ? copy.labels.workerInterruptedMsg
-            : locale === "bn"
-              ? "নতুন সেটিংস চালানোর আগে আপনার অনুমান সংরক্ষণ করুন।"
-              : "Save your prediction for this configuration before running."
-        }
-        {...(workerStatusMessage ? { statusSummary: workerStatusMessage } : {})}
-        onRun={() => {
-          if (!session || runLocked) return;
-          if (view.status === "completed" && view.step === view.furthest) {
-            handleResetRun();
-            return;
-          }
-          dispatch({ type: "MARK_RUN_STARTED" });
-          session.run();
-        }}
-        onPause={() => session?.pause()}
+        runAtEnd={finished}
+        {...(finished ? { resetLabel: t.rewind } : {})}
+        locked={!finished && !canRun}
+        lockedReasonId={`${id}-state`}
+        {...(status === "diverged" ? { statusSummary: overflowText } : {})}
+        onRun={run}
+        onPause={() => (can(view.status, "pause") ? session?.pause() : session?.cancel())}
         onStep={() => {
-          if (!session || runLocked) return;
-          dispatch({ type: "MARK_RUN_STARTED" });
-          session.step(1);
+          if (finished) look(step + 1);
+          else if (canRun) {
+            dispatch({ type: "MARK_RUN_STARTED" });
+            session?.step(1);
+          }
         }}
-        onBack={() => {
-          if (!session || !showWorkerTrajectory || view.step <= 0) return;
-          session.seek(view.step - 1);
-        }}
-        onReset={handleResetRun}
-        onSeedChange={(nextSeed) => {
-          const clamped = Math.max(0, Math.min(4_294_967_295, Math.trunc(nextSeed)));
-          dispatch({ type: "UPDATE_SEED", seed: clamped });
-        }}
+        onBack={() => look(step - 1)}
+        onReset={reset}
       />
-    </div>
+    </section>
   );
 
   const predictionSlot = (
-    <div className="tf-prediction-stack">
-      <PredictionGate
-        locale={locale}
-        hypothesisKey={active.attemptId}
-        prompt={
-          locale === "bn"
-            ? `${surfaceMeta.name}, শুরু (${toLocaleDigits(String(config.x0), locale)}, ${toLocaleDigits(String(config.y0), locale)}), η = ${toLocaleDigits(String(config.lr), locale)} হলে কী ঘটবে?`
-            : `On ${surfaceMeta.name.toLowerCase()} starting at (${config.x0}, ${config.y0}) with η = ${config.lr}, what will happen?`
-        }
-        allowedModes={["choose", "draw", "type"]}
-        choices={choices}
-        initialDrawPoints={INITIAL_DRAW_POINTS}
-        drawMaxY={drawMaxY}
-        drawSteps={drawSteps}
-        submitted={currentPrediction}
-        lockedAfterObservation={hasObservedOrCompleted}
-        lockedAfterObservationNote={copy.labels.lockedAfterObsNote}
-        onStartNewAttempt={handleStartNewAttempt}
-        newAttemptLabel={copy.labels.newAttemptBtn}
-        onEditingChange={(ed) => dispatch({ type: "SET_EDITING_DRAFT", editing: ed })}
-        onSubmit={(sub) => dispatch({ type: "SAVE_PREDICTION", submission: sub })}
-      />
-      {explorationUnlocked ? (
+    <section
+      className="tf-prediction-stack"
+      id="stage-predict"
+      tabIndex={-1}
+      aria-label={t.stageLabels[0]}
+    >
+      {locked && !prediction ? (
+        <div className="tf-gate">
+          <span className="tf-gate__eyebrow">{t.modeExplorationLabel}</span>
+          <p>{t.noPredictionNote}</p>
+          <button type="button" className="tf-btn" onClick={() => goTo("settings")}>
+            {t.newAttemptBtn}
+          </button>
+        </div>
+      ) : (
+        <PredictionGate
+          locale={locale}
+          headingLevel={2}
+          hypothesisKey={attemptId}
+          prompt={copy.predictionPrompt(
+            surface.name,
+            digits(config.x0),
+            digits(config.y0),
+            digits(config.lr),
+          )}
+          allowedModes={["choose", "draw", "type"]}
+          choices={copy.predictionChoices}
+          choicesNote={copy.predictionNote}
+          initialDrawPoints={INITIAL_DRAW_POINTS}
+          drawMaxY={Math.max(10, Math.ceil(Math.max(28, Math.abs(startLoss) * 1.4)))}
+          drawSteps={drawSteps}
+          submitted={prediction}
+          lockedAfterObservation={locked}
+          lockedAfterObservationNote={t.lockedAfterObsNote}
+          onStartNewAttempt={() => goTo("settings")}
+          newAttemptLabel={t.newAttemptBtn}
+          onEditingChange={(editing) => dispatch({ type: "SET_EDITING_DRAFT", editing })}
+          onSubmit={(submission) => dispatch({ type: "SAVE_PREDICTION", submission })}
+        />
+      )}
+      {canUnlockExploration(store) ? (
         <label className="tf-radio-item tf-free-explore">
           <input
             type="checkbox"
             checked={store.exploring}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              dispatch({ type: "SET_EXPLORING", exploring: checked });
-              const saved = loadLessonState();
-              saveLessonState({
-                predictedHypotheses: Array.from(
-                  new Set([...saved.predictedHypotheses, active.hypKey]),
-                ),
-                freeExploration: checked,
-              });
-            }}
+            onChange={(e) => dispatch({ type: "SET_EXPLORING", exploring: e.target.checked })}
           />
           <span>
-            <strong>{copy.labels.freeExploreLabel}</strong> — {copy.labels.freeExploreHelp}
+            <strong>{t.freeExploreLabel}.</strong> {t.freeExploreHelp}
           </span>
         </label>
       ) : null}
-    </div>
+    </section>
   );
 
-  const behaviourVal = completedForCurrent
-    ? (copy.behaviours[completedForCurrent.behaviour] ?? completedForCurrent.behaviour)
-    : copy.labels.pendingOutcome;
+  const runName = (r: CompletedRunSnapshot) =>
+    `${describeConfig(r.config)} · ${r.mode === "prediction" ? t.modePredictionLabel : t.modeExplorationLabel}`;
+  const history = store.completedAttempts;
 
-  const nearVal = completedForCurrent
-    ? copy.nearLabels[completedForCurrent.near]
-    : copy.labels.pendingOutcome;
-
-  const showHiddenWarning = Boolean(completedForCurrent?.hiddenWarning);
-  const isSeekingHistoricalStep =
-    completedForCurrent !== null &&
-    showWorkerTrajectory &&
-    view.step < completedForCurrent.finalStep;
-
-  // Controls slot sits IMMEDIATELY below the 2D Path + Loss charts & RunBar (0 px separation — R5!)
   const controls = (
     <>
-      <div className="tf-seek-bar">
-        <label className="tf-seek-bar__label" htmlFor={seekId}>
-          <span>{copy.labels.seekLabel}</span>
-          <span className="tf-num">
-            {toLocaleDigits(String(showWorkerTrajectory ? view.step : 0), locale)} /{" "}
-            {toLocaleDigits(String(showWorkerTrajectory ? view.furthest : 0), locale)}
-          </span>
-        </label>
-        <input
-          id={seekId}
-          type="range"
-          className="tf-slider tf-slider--touch"
-          min={0}
-          max={Math.max(0, showWorkerTrajectory ? view.furthest : 0)}
-          step={1}
-          value={Math.min(
-            showWorkerTrajectory ? view.step : 0,
-            showWorkerTrajectory ? view.furthest : 0,
+      <div className="tf-run-row">
+        <div className="tf-run-next">
+          {finished ? (
+            isSubstantiveRun(completed) ? (
+              <button
+                type="button"
+                className="tf-btn tf-btn--touch tf-btn--primary"
+                onClick={() =>
+                  goTo(active.explanation.correct ? "stage-transfer" : "stage-explain")
+                }
+              >
+                {active.explanation.correct ? t.toTransfer : t.toExplain}
+              </button>
+            ) : (
+              <p>{t.oneStepNote}</p>
+            )
+          ) : (
+            <p className="tf-muted" id={`${id}-state`}>
+              {workerGone
+                ? t.workerStoppedTitle
+                : !canRun
+                  ? t.predictFirst
+                  : running
+                    ? t.computingNote
+                    : steps.furthest > 0
+                      ? t.pausedNote
+                      : t.readyNote}
+            </p>
           )}
-          disabled={!showWorkerTrajectory || view.furthest === 0 || !can(view.status, "seek")}
-          aria-label={copy.labels.seekLabel}
-          onChange={(e) => {
-            const target = Number(e.target.value);
-            if (Number.isInteger(target)) session?.seek(target);
-          }}
-        />
-        {busy && can(view.status, "cancel") ? (
-          <button
-            type="button"
-            className="tf-btn tf-btn--compact"
-            onClick={() => session?.cancel()}
-          >
-            {copy.labels.cancelBtn}
-          </button>
-        ) : null}
+        </div>
+        <div className="tf-seek-bar">
+          <label className="tf-seek-bar__label" htmlFor={`${id}-seek`}>
+            {t.seekLabel}
+          </label>
+          <input
+            id={`${id}-seek`}
+            type="range"
+            className="tf-slider tf-slider--touch"
+            min={0}
+            max={steps.furthest}
+            step={1}
+            value={step}
+            aria-valuetext={digits(step)}
+            disabled={steps.furthest === 0 || (!finished && !can(view.status, "seek"))}
+            onChange={(e) => look(Number(e.target.value))}
+          />
+          {running && can(view.status, "cancel") ? (
+            <button type="button" className="tf-btn" onClick={() => session?.cancel()}>
+              {t.cancelBtn}
+            </button>
+          ) : null}
+        </div>
       </div>
-
-      {workerUnavailable ? (
+      {workerGone ? (
         <div className="tf-panel-pad">
           <Notice
             kind="error"
-            title={copy.labels.workerStoppedTitle}
-            message={
-              view.status === "interrupted"
-                ? copy.labels.workerInterruptedMsg
-                : copy.labels.workerLoadFailedMsg
-            }
-            actionLabel={copy.labels.retryWorkerBtn}
-            onAction={handleResetRun}
+            title={t.workerStoppedTitle}
+            message={view.status === "interrupted" ? t.workerInterruptedMsg : t.workerLoadFailedMsg}
+            actionLabel={t.retryWorkerBtn}
+            onAction={reset}
           />
           <Notice
             kind="info"
-            title={copy.labels.precomputedFallbackTitle}
-            message={copy.labels.precomputedFallbackNote}
-          />
-        </div>
-      ) : view.error ? (
-        <div className="tf-panel-pad">
-          <Notice
-            kind="error"
-            title={copy.labels.workerStoppedTitle}
-            message={localizeRuntimeError(view.error.message, locale)}
+            title={t.precomputedFallbackTitle}
+            message={t.precomputedFallbackNote}
           />
         </div>
       ) : null}
-
-      <div className="tf-preset-row">
-        <fieldset className="tf-segmented tf-fieldset-reset">
-          <legend className="tf-param__label">{copy.labels.surfaceLegend}</legend>
-          {SURFACES.map((surf) => (
-            <button
-              key={surf}
-              type="button"
-              className={`tf-btn tf-btn--compact tf-segmented__btn ${config.surface === surf ? "tf-btn--selected" : ""}`}
-              aria-pressed={config.surface === surf}
-              onClick={() => {
-                if (surf === config.surface) return;
-                applyConfigUpdate({ ...config, surface: surf });
-              }}
-            >
-              {copy.surfaces[surf].name}
-            </button>
-          ))}
-        </fieldset>
-
-        <fieldset className="tf-segmented tf-fieldset-reset">
-          <legend className="tf-param__label">{copy.labels.presetsLegend}</legend>
-          {copy.presets.map((p) => {
-            const isActivePreset =
-              p.config.surface === config.surface &&
-              p.config.x0 === config.x0 &&
-              p.config.y0 === config.y0 &&
-              p.config.lr === config.lr &&
-              p.config.steps === config.steps;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                className={`tf-btn tf-btn--compact tf-segmented__btn ${isActivePreset ? "tf-btn--selected" : ""}`}
-                aria-pressed={isActivePreset}
-                onClick={() => {
-                  if (isActivePreset) return;
-                  applyConfigUpdate(p.config);
-                }}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-        </fieldset>
-      </div>
-
-      <div className="tf-param-grid">
+      <section
+        id="settings"
+        tabIndex={-1}
+        className="tf-settings"
+        aria-labelledby={`${id}-settings`}
+      >
+        <h2 className="tf-subheading" id={`${id}-settings`}>
+          {t.settingsTitle}
+        </h2>
         <ParameterControl
           locale={locale}
-          label={copy.labels.lrLabel}
+          label={t.lrLabel}
           value={config.lr}
           min={RANGES.lr[0]}
           max={RANGES.lr[1]}
           step={0.001}
           defaultValue={DEFAULT_CONFIG.lr}
-          onChange={(lr) => applyConfigUpdate({ ...config, lr })}
+          onChange={(lr) => change({ lr })}
         />
-        <ParameterControl
-          locale={locale}
-          label={copy.labels.stepsLabel}
-          value={config.steps}
-          min={RANGES.steps[0]}
-          max={RANGES.steps[1]}
-          step={1}
-          defaultValue={DEFAULT_CONFIG.steps}
-          onChange={(steps) => applyConfigUpdate({ ...config, steps: Math.round(steps) })}
-        />
-        <ParameterControl
-          locale={locale}
-          label={copy.labels.x0Label}
-          value={config.x0}
-          min={RANGES.start[0]}
-          max={RANGES.start[1]}
-          step={0.05}
-          defaultValue={DEFAULT_CONFIG.x0}
-          onChange={(x0) => applyConfigUpdate({ ...config, x0 })}
-        />
-        <ParameterControl
-          locale={locale}
-          label={copy.labels.y0Label}
-          value={config.y0}
-          min={RANGES.start[0]}
-          max={RANGES.start[1]}
-          step={0.05}
-          defaultValue={DEFAULT_CONFIG.y0}
-          onChange={(y0) => applyConfigUpdate({ ...config, y0 })}
-        />
-      </div>
-
-      {isSeekingHistoricalStep && completedForCurrent ? (
-        <div className="tf-panel-pad">
-          <Notice
-            kind="info"
-            title={locale === "bn" ? "ঐতিহাসিক ধাপ পরিদর্শন" : "Inspecting historical step"}
-            message={copy.labels.inspectedStepNote(view.step, completedForCurrent.finalStep)}
+        <div className="tf-settings__choices">
+          <fieldset className="tf-segmented tf-fieldset-reset">
+            <legend className="tf-param__label">{t.surfaceLegend}</legend>
+            {SURFACES.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={`tf-btn tf-segmented__btn ${config.surface === name ? "tf-btn--selected" : ""}`}
+                aria-pressed={config.surface === name}
+                onClick={() => change({ surface: name })}
+              >
+                {copy.surfaces[name].name}
+              </button>
+            ))}
+          </fieldset>
+          <fieldset className="tf-segmented tf-fieldset-reset">
+            <legend className="tf-param__label">{t.presetsLegend}</legend>
+            {copy.presets.map((p) => {
+              const selected = configKeyOf(p.config, seed) === active.configKey;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`tf-btn tf-segmented__btn ${selected ? "tf-btn--selected" : ""}`}
+                  aria-pressed={selected}
+                  onClick={() => change(p.config)}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </fieldset>
+        </div>
+        <div className="tf-param-grid">
+          <ParameterControl
+            locale={locale}
+            label={t.x0Label}
+            value={config.x0}
+            min={RANGES.start[0]}
+            max={RANGES.start[1]}
+            step={0.05}
+            defaultValue={DEFAULT_CONFIG.x0}
+            onChange={(x0) => change({ x0 })}
+          />
+          <ParameterControl
+            locale={locale}
+            label={t.y0Label}
+            value={config.y0}
+            min={RANGES.start[0]}
+            max={RANGES.start[1]}
+            step={0.05}
+            defaultValue={DEFAULT_CONFIG.y0}
+            onChange={(y0) => change({ y0 })}
+          />
+          <ParameterControl
+            locale={locale}
+            label={t.stepsLabel}
+            value={config.steps}
+            min={RANGES.steps[0]}
+            max={RANGES.steps[1]}
+            step={1}
+            defaultValue={DEFAULT_CONFIG.steps}
+            onChange={(n) => change({ steps: Math.round(n) })}
           />
         </div>
-      ) : null}
-
-      {showHiddenWarning ? (
-        <div className="tf-panel-pad">
-          <Notice
-            kind="warning"
-            title={copy.labels.hiddenWarningTitle}
-            message={copy.hiddenWarning}
+        <details className="tf-settings__seed">
+          <summary>
+            {t.seedLabel}: {digits(seed)}
+          </summary>
+          <label htmlFor={`${id}-seed`}>{t.seedNote}</label>
+          <input
+            id={`${id}-seed`}
+            type="number"
+            className="tf-input tf-input--mono"
+            min={0}
+            max={4294967295}
+            step={1}
+            value={seed}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              if (
+                e.target.value !== "" &&
+                Number.isInteger(next) &&
+                next >= 0 &&
+                next <= 0xffffffff
+              )
+                dispatch({ type: "UPDATE_SEED", seed: next });
+            }}
           />
-        </div>
-      ) : null}
+        </details>
+      </section>
 
       <StateInspector
-        title={`${copy.labels.inspectorPrefix} ${toLocaleDigits(String(showWorkerTrajectory ? view.step : 0), locale)} (${copy.labels.computedBadge})`}
+        title={`${t.inspectorPrefix} ${digits(step)} (${t.computedBadge})`}
         locale={locale}
         entries={[
-          { key: "x", label: "x", value: currentStepState.x },
-          { key: "y", label: "y", value: currentStepState.y },
-          { key: "loss", label: copy.labels.lossUnit, value: currentStepState.loss },
-          { key: "gx", label: "∂f / ∂x", value: currentStepState.gx },
-          { key: "gy", label: "∂f / ∂y", value: currentStepState.gy },
-          { key: "update", label: "‖Δp‖", value: currentStepState.update },
-          { key: "behaviour", label: copy.labels.behaviourLabel, value: behaviourVal },
-          { key: "near", label: copy.labels.nearLabel, value: nearVal },
+          { key: "x", label: "x", value: at(step, "x") },
+          { key: "y", label: "y", value: at(step, "y") },
+          { key: "loss", label: t.lossUnit, value: at(step, "loss") },
+          { key: "gx", label: "∂f / ∂x", value: at(step, "gx") },
+          { key: "gy", label: "∂f / ∂y", value: at(step, "gy") },
+          { key: "update", label: "‖Δp‖", value: at(step, "update") },
           {
-            key: "trace",
-            label: copy.labels.workerStatsLabel,
-            value: `${toLocaleDigits(String(view.trace.snapshots), locale)} ${copy.labels.snapshotsUnit} · ${toLocaleDigits(String(view.trace.bytes), locale)} B`,
+            key: "behaviour",
+            label: t.behaviourLabel,
+            value: completed ? copy.behaviours[completed.behaviour] : t.behaviourHidden,
+          },
+          {
+            key: "near",
+            label: t.nearLabel,
+            value: completed ? copy.nearLabels[completed.near] : t.behaviourHidden,
           },
         ]}
       />
-
-      {completedForCurrent &&
-      store.importedClaim &&
-      store.importedClaim.configKey === active.configKey ? (
-        <div className="tf-panel-pad">
-          <Notice
-            kind="info"
-            title={copy.labels.importedClaimHeading}
-            message={`${copy.labels.importedClaimNote} (${copy.labels.lossUnit}: ${formatNumber(store.importedClaim.loss, { digits: 4, locale })}, x: ${formatNumber(store.importedClaim.x, { digits: 4, locale })}, y: ${formatNumber(store.importedClaim.y, { digits: 4, locale })}, ${copy.labels.stepsLabel}: ${toLocaleDigits(String(store.importedClaim.steps), locale)})`}
-          />
-        </div>
-      ) : null}
-
-      <section className="tf-record-panel" aria-label={copy.labels.recordSectionTitle}>
-        <div className="tf-record-panel__head">
-          <h3 className="tf-subheading">{copy.labels.recordSectionTitle}</h3>
-          <button
-            type="button"
-            className="tf-btn tf-btn--compact tf-btn--touch"
-            disabled={!completedForCurrent}
-            onClick={handleExportRecord}
-          >
-            {copy.labels.exportJsonBtn}
-          </button>
-        </div>
-        <div className="tf-record-panel__controls">
-          <label className="tf-draw-point-field" htmlFor={importFileId}>
-            <span>{copy.labels.importJsonLabel}</span>
-            <input
-              id={importFileId}
-              type="file"
-              accept="application/json,.json"
-              className="tf-input"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                if (file.size > MAX_RECORD_BYTES) {
-                  setImportError(localizeRuntimeError("file: exceeds 1 MB limit", locale));
-                  return;
-                }
-                void file.text().then((txt) => {
-                  setImportText(txt);
-                  applyImportedSource(txt);
-                });
-              }}
-            />
-          </label>
-          <label className="tf-draw-point-field" htmlFor={importPasteId}>
-            <span>{copy.labels.importPasteLabel}</span>
-            <textarea
-              id={importPasteId}
-              className="tf-input tf-input--mono"
-              rows={2}
-              placeholder={copy.labels.importPastePlaceholder}
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="tf-btn tf-btn--compact tf-btn--touch"
-            onClick={() => applyImportedSource(importText)}
-          >
-            {copy.labels.importApplyBtn}
-          </button>
-        </div>
-        {/* R7: Never dump 800-char exported JSON into an aria-live <output> region! */}
-        {lastExportedJson ? (
-          <div hidden aria-hidden="true" data-testid="last-exported-record">
-            {lastExportedJson}
-          </div>
-        ) : null}
-        {importError ? (
-          <Notice kind="error" title={copy.labels.importRejectedTitle} message={importError} />
-        ) : null}
-        {importedNotice ? (
-          <Notice kind="info" title={copy.labels.importLoadedTitle} message={importedNotice} />
-        ) : null}
-        {importedReadOnly ? (
-          <p className="tf-muted">
-            {importedReadOnly.record.lab} v{importedReadOnly.record.kernelVersion} (
-            {importedReadOnly.reason})
-          </p>
-        ) : null}
-      </section>
     </>
   );
 
-  // Guidance column sits cleanly alongside the visual instrument (directly below PredictionGate)
-  // so Observe & Explain NEVER separates the charts from the parameter sliders (R5)!
-  const selectedExplainId = active.explanation.selectedId;
-  const isExplainChecked = active.explanation.checked;
-  const explainIsCorrect = active.explanation.correct;
+  const { selectedId, checked, correct, reflection } = active.explanation;
+  const claim = store.importedClaim;
 
   const guidance = (
     <>
-      {completedForCurrent && explainChallenge ? (
-        <section className="tf-explain-panel" aria-labelledby="l05-explain-heading">
-          <div className="tf-explain-panel__head">
-            <h3 className="tf-subheading" id="l05-explain-heading">
-              {copy.labels.explainHeading}
-            </h3>
-            <span className="tf-badge tf-badge--computed">{copy.labels.computedBadge}</span>
-          </div>
-
-          <div className="tf-explain-compare">
-            <div className="tf-explain-compare__row">
-              <strong>{copy.labels.explainOriginalPredLabel}:</strong>{" "}
-              <span>
-                {completedForCurrent.originalPrediction
-                  ? completedForCurrent.originalPrediction.summary
-                  : copy.labels.modeExplorationLabel}
+      <section
+        className="tf-explain-panel"
+        id="stage-explain"
+        tabIndex={-1}
+        aria-labelledby="l05-explain-heading"
+      >
+        <h2 className="tf-subheading" id="l05-explain-heading">
+          {t.explainHeading}
+        </h2>
+        {completed && isSubstantiveRun(completed) && challenge && verdict ? (
+          <>
+            <p className="tf-explain-result">
+              <strong>{t.explainObservedLabel}:</strong> {copy.behaviours[completed.behaviour]} (
+              {t.lossUnit}: <span className="tf-num">{number(completed.finalLoss)}</span>){" "}
+              <span className="tf-badge tf-badge--computed" data-provenance="computed">
+                {t.computedBadge}
               </span>
-            </div>
-            <div className="tf-explain-compare__row">
-              <strong>{copy.labels.explainObservedLabel}:</strong>{" "}
-              <span>
-                {copy.behaviours[completedForCurrent.behaviour]} ({copy.labels.lossUnit}:{" "}
-                <span className="tf-num">
-                  {formatNumber(completedForCurrent.finalLoss, { digits: 4, locale })}
-                </span>
-                )
-              </span>
-            </div>
-          </div>
-
-          {predictionComparison ? (
+            </p>
             <Notice
-              kind={predictionComparison.noticeKind}
-              title={copy.labels.explainCompareTitle}
-              message={predictionComparison.text}
+              kind={verdict.noticeKind}
+              title={t.explainCompareTitle}
+              message={verdict.text}
             />
-          ) : null}
-
-          <div className="tf-explain-challenge">
+            {completed.hiddenWarning ? (
+              <Notice kind="warning" title={t.hiddenWarningTitle} message={copy.hiddenWarning} />
+            ) : null}
             <fieldset className="tf-fieldset-reset">
-              <legend className="tf-transfer-card__prompt">{explainChallenge.prompt}</legend>
+              <legend className="tf-transfer-card__prompt">{challenge.prompt}</legend>
               <div className="tf-radio-list">
-                {explainChallenge.choices.map((ch) => (
+                {challenge.choices.map((ch) => (
                   <label
                     key={ch.id}
                     className="tf-radio-item"
-                    data-selected={selectedExplainId === ch.id ? "true" : "false"}
+                    data-selected={selectedId === ch.id ? "true" : "false"}
                   >
                     <input
                       type="radio"
-                      name={`explain-${active.attemptId}`}
+                      name={`explain-${attemptId}`}
                       value={ch.id}
-                      checked={selectedExplainId === ch.id}
+                      checked={selectedId === ch.id}
+                      disabled={correct && selectedId !== ch.id}
                       onChange={() => dispatch({ type: "SELECT_EXPLANATION", choiceId: ch.id })}
                     />
                     <span>{ch.label}</span>
@@ -1350,60 +847,64 @@ export function GradientDescentLessonLab({
               <div className="tf-action-row">
                 <button
                   type="button"
-                  className="tf-btn tf-btn--compact tf-btn--touch"
-                  disabled={!selectedExplainId}
-                  onClick={() => {
-                    const isCorrect = selectedExplainId === explainChallenge.correctId;
-                    dispatch({ type: "CHECK_EXPLANATION", isCorrect });
-                    if (isCorrect && completedForCurrent.mode === "prediction") {
-                      const saved = loadLessonState();
-                      saveLessonState({
-                        predictedHypotheses: Array.from(
-                          new Set([...saved.predictedHypotheses, active.hypKey]),
-                        ),
-                      });
-                    }
-                  }}
+                  className="tf-btn tf-btn--touch tf-btn--primary"
+                  disabled={!selectedId || correct}
+                  onClick={() => dispatch({ type: "CHECK_EXPLANATION" })}
                 >
-                  {copy.labels.explainCheckBtn}
+                  {t.explainCheckBtn}
                 </button>
               </div>
-              {isExplainChecked ? (
-                <Notice
-                  kind={explainIsCorrect ? "success" : "warning"}
-                  title={
-                    explainIsCorrect
-                      ? copy.labels.explainCorrectTitle
-                      : copy.labels.explainIncorrectTitle
-                  }
-                  message={
-                    explainIsCorrect
-                      ? explainChallenge.correctFeedback
-                      : explainChallenge.wrongFeedback
-                  }
-                />
-              ) : null}
             </fieldset>
-          </div>
+            {checked ? (
+              <Notice
+                kind={correct ? "success" : "warning"}
+                title={correct ? t.explainCorrectTitle : t.explainIncorrectTitle}
+                message={correct ? challenge.correctFeedback : challenge.wrongFeedback}
+                {...(correct && transferOpen
+                  ? { actionLabel: t.toTransfer, onAction: () => goTo("stage-transfer") }
+                  : {})}
+              />
+            ) : null}
+            {claim && claim.configKey === active.configKey ? (
+              <Notice
+                kind="info"
+                title={t.importedClaimHeading}
+                message={confirms(claim.summary, completed.summary) ? t.claimSame : t.claimDiffers}
+              />
+            ) : null}
+            {correct ? (
+              <label className="tf-draw-point-field" htmlFor={`${id}-reflection`}>
+                <span>{t.explainReflectionLabel}</span>
+                <textarea
+                  id={`${id}-reflection`}
+                  className="tf-input"
+                  rows={2}
+                  placeholder={t.explainReflectionPlaceholder}
+                  value={reflection}
+                  onChange={(e) => dispatch({ type: "SET_REFLECTION", text: e.target.value })}
+                />
+                <span className="tf-muted">{t.explainReflectionNote}</span>
+              </label>
+            ) : null}
+          </>
+        ) : (
+          <p className="tf-muted">{completed ? t.oneStepNote : t.explainWait}</p>
+        )}
+      </section>
 
-          <label className="tf-draw-point-field" htmlFor={reflectionId}>
-            <span>{copy.labels.explainReflectionLabel}</span>
-            <textarea
-              id={reflectionId}
-              className="tf-input"
-              rows={2}
-              placeholder={copy.labels.explainReflectionPlaceholder}
-              value={active.explanation.reflection}
-              onChange={(e) => dispatch({ type: "SET_REFLECTION", text: e.target.value })}
-            />
-            <span className="tf-muted">{copy.labels.explainReflectionNote}</span>
-          </label>
-        </section>
-      ) : null}
+      <HintLadder
+        key={`${attemptId}|${locked}`}
+        locale={locale}
+        title={t.hintTitle}
+        allowSolution={canRevealSolution(store)}
+        solutionLockedReason={t.hintLockedReason}
+        hints={locked ? surface.hints : surface.preRunHints}
+        fullSolution={completed ? buildScopedSolution(completed, locale) : ""}
+      />
 
       <MathFormula
-        latex={`${surfaceMeta.latex};\\quad p_{t+1} = p_t - \\eta \\cdot \\nabla f(p_t)`}
-        spokenText={`${surfaceMeta.spoken} ${locale === "bn" ? "আপডেট নিয়ম: পি টি প্লাস ওয়ান সমান পি টি বিয়োগ ইটা গুণ গ্রেডিয়েন্ট এফ অফ পি টি।" : "Update rule: p at step t plus 1 equals p at step t minus eta times the gradient of f at p at step t."}`}
+        latex={`${surface.latex};\\quad p_{t+1} = p_t - \\eta \\cdot \\nabla f(p_t)`}
+        spokenText={`${surface.spoken} ${locale === "bn" ? "আপডেট নিয়ম: পি টি প্লাস ওয়ান সমান পি টি বিয়োগ ইটা গুণ গ্রেডিয়েন্ট এফ অফ পি টি।" : "Update rule: p at step t plus 1 equals p at step t minus eta times the gradient of f at p at step t."}`}
         locale={locale}
         collapseLatex={true}
         activeTermId={linked.activeTermId}
@@ -1427,7 +928,7 @@ export function GradientDescentLessonLab({
                 onTermHover={linked.onHover}
                 onTermPin={linked.onTogglePin}
               >
-                {renderSurfaceMathMl(config.surface)}
+                <SurfaceMath surface={config.surface} />
               </LinkedMathTerm>
             </mtd>
           </mtr>
@@ -1493,8 +994,8 @@ export function GradientDescentLessonLab({
       </MathFormula>
 
       <CodeView
-        title={copy.labels.codeTitle}
-        code={surfaceMeta.pythonCode}
+        title={t.codeTitle}
+        code={surface.pythonCode}
         language="python"
         activeLine={activeLine}
         termLinks={GD_TERM_LINKS}
@@ -1504,206 +1005,87 @@ export function GradientDescentLessonLab({
         onTermPin={linked.onTogglePin}
         locale={locale}
       />
+    </>
+  );
 
-      <HintLadder
-        key={`${active.attemptId}|${hasObservedOrCompleted ? "post" : "pre"}`}
-        locale={locale}
-        title={copy.labels.hintTitle}
-        allowSolution={allowSolution}
-        solutionLockedReason={copy.labels.hintLockedReason}
-        hints={hasObservedOrCompleted ? surfaceMeta.hints : surfaceMeta.preRunHints}
-        fullSolution={scopedSolutionText}
-      />
+  const [runA, runB] = history.slice(-2).map((a) => a.completed as CompletedRunSnapshot);
+  const compare = (
+    key: string,
+    label: string,
+    show: (r: CompletedRunSnapshot) => string,
+  ): { id: string; label: string; runA: string; runB: string }[] =>
+    runA && runB ? [{ id: key, label, runA: show(runA), runB: show(runB) }] : [];
 
-      {store.completedAttempts.length >= 2 ? (
-        (() => {
-          const attB = store.completedAttempts[
-            store.completedAttempts.length - 1
-          ] as ExperimentAttempt;
-          const attA = store.completedAttempts[
-            store.completedAttempts.length - 2
-          ] as ExperimentAttempt;
-          const runA = attA.completed;
-          const runB = attB.completed;
-          if (!runA || !runB) return null;
-          const labelFor = (r: NonNullable<ExperimentAttempt["completed"]>) =>
-            `${copy.surfaces[r.config.surface].name} · η = ${toLocaleDigits(String(r.config.lr), locale)} (${r.mode === "prediction" ? copy.labels.modePredictionLabel : copy.labels.modeExplorationLabel})`;
-          return (
-            <ComparisonTable
-              locale={locale}
-              title={copy.labels.compareTitle}
-              runALabel={labelFor(runA)}
-              runBLabel={labelFor(runB)}
-              rows={[
-                {
-                  id: "surface",
-                  label: copy.labels.surfaceLegend,
-                  runA: copy.surfaces[runA.config.surface].name,
-                  runB: copy.surfaces[runB.config.surface].name,
-                },
-                {
-                  id: "lr",
-                  label: copy.labels.lrLabel,
-                  runA: toLocaleDigits(String(runA.config.lr), locale),
-                  runB: toLocaleDigits(String(runB.config.lr), locale),
-                },
-                {
-                  id: "steps",
-                  label: copy.labels.stepsLabel,
-                  runA: toLocaleDigits(String(runA.finalStep), locale),
-                  runB: toLocaleDigits(String(runB.finalStep), locale),
-                },
-                {
-                  id: "mode",
-                  label: copy.labels.compareModeRow,
-                  runA:
-                    runA.mode === "prediction"
-                      ? copy.labels.modePredictionLabel
-                      : copy.labels.modeExplorationLabel,
-                  runB:
-                    runB.mode === "prediction"
-                      ? copy.labels.modePredictionLabel
-                      : copy.labels.modeExplorationLabel,
-                },
-                {
-                  id: "prediction",
-                  label: copy.labels.comparePredictionRow,
-                  runA: runA.originalPrediction?.summary ?? "—",
-                  runB: runB.originalPrediction?.summary ?? "—",
-                },
-                {
-                  id: "behaviour",
-                  label: copy.labels.compareBehaviourRow,
-                  runA: copy.behaviours[runA.behaviour],
-                  runB: copy.behaviours[runB.behaviour],
-                },
-                {
-                  id: "loss",
-                  label: copy.labels.lossUnit,
-                  runA: formatNumber(runA.finalLoss, { digits: 6, locale }),
-                  runB: formatNumber(runB.finalLoss, { digits: 6, locale }),
-                },
-                {
-                  id: "pos",
-                  label: "(x, y)",
-                  runA: `(${formatNumber(runA.finalX, { digits: 4, locale })}, ${formatNumber(runA.finalY, { digits: 4, locale })})`,
-                  runB: `(${formatNumber(runB.finalX, { digits: 4, locale })}, ${formatNumber(runB.finalY, { digits: 4, locale })})`,
-                },
-              ]}
-            />
-          );
-        })()
-      ) : completedForCurrent ? (
-        <p className="tf-disabled-reason tf-compare-hint">{copy.labels.compareWaitNote}</p>
+  const after = (
+    <>
+      <TransferExercises copy={copy} unlocked={transferOpen} />
+      {history.length > 0 ? (
+        <section className="tf-runs" aria-labelledby={`${id}-runs`}>
+          <h2 className="tf-subheading" id={`${id}-runs`}>
+            {t.runsTitle}
+          </h2>
+          <p className="tf-muted">
+            {t.runsNote} {history.length === 1 ? t.compareWaitNote : ""}
+          </p>
+          <ul className="tf-runs__list">
+            {[...history, ...(store.parked ? [store.parked] : [])].map((a, i) => (
+              <li key={a.attemptId}>
+                <button
+                  type="button"
+                  className={`tf-btn tf-btn--touch ${a.attemptId === attemptId ? "tf-btn--selected" : ""}`}
+                  aria-pressed={a.attemptId === attemptId}
+                  disabled={running}
+                  onClick={() => {
+                    dispatch({ type: "OPEN_ATTEMPT", attemptId: a.attemptId });
+                    goTo("stage-observe");
+                  }}
+                >
+                  {a.completed ? `${digits(i + 1)}. ${runName(a.completed)}` : t.currentAttempt}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
-
-      <section className="tf-transfer-panel" aria-labelledby="l05-transfer-heading">
-        <h3 className="tf-subheading" id="l05-transfer-heading">
-          {copy.transferHeading}
-        </h3>
-        {!transferUnlocked ? (
-          <p className="tf-disabled-reason">{copy.transferLockedNote}</p>
-        ) : (
-          <>
-            <p className="tf-muted">{copy.transferIntro}</p>
-            {copy.transferQuestions.map((q) => {
-              const picked = transferAnswers[q.id] ?? "";
-              const checked = Boolean(transferChecked[q.id]);
-              const isCorrect = picked === q.correctId;
-              return (
-                <div key={q.id} className="tf-transfer-card">
-                  <fieldset className="tf-fieldset-reset">
-                    <legend className="tf-transfer-card__prompt">{q.prompt}</legend>
-                    {q.contextTable ? (
-                      <div className="tf-transfer-table-wrap">
-                        <div className="tf-transfer-table-meta">
-                          <span
-                            className="tf-badge tf-badge--precomputed"
-                            data-provenance={q.contextTable.provenance}
-                          >
-                            {q.contextTable.provenanceLabel}
-                          </span>
-                          <span className="tf-muted">{q.contextTable.provenanceSource}</span>
-                        </div>
-                        <div className="tf-table-scroll">
-                          <table className="tf-data-table tf-log-table">
-                            <thead>
-                              <tr>
-                                {q.contextTable.headers.map((h) => (
-                                  <th key={h} scope="col">
-                                    {h}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {q.contextTable.rows.map((row) => (
-                                <tr key={row.join("|")}>
-                                  {row.map((cell, ci) => {
-                                    const headerKey = q.contextTable?.headers[ci] ?? cell;
-                                    return (
-                                      <td
-                                        key={`${row[0]}-${headerKey}`}
-                                        className={ci === 0 ? "tf-num tf-log-step" : "tf-num"}
-                                      >
-                                        {cell}
-                                      </td>
-                                    );
-                                  })}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ) : null}
-                    <div className="tf-radio-list">
-                      {q.options.map((opt) => (
-                        <label
-                          key={opt.id}
-                          className="tf-radio-item"
-                          data-selected={picked === opt.id ? "true" : "false"}
-                        >
-                          <input
-                            type="radio"
-                            name={`transfer-${q.id}`}
-                            value={opt.id}
-                            checked={picked === opt.id}
-                            onChange={() => {
-                              setTransferAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
-                              setTransferChecked((prev) => ({ ...prev, [q.id]: false }));
-                            }}
-                          />
-                          <span>{opt.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <div className="tf-action-row">
-                      <button
-                        type="button"
-                        className="tf-btn tf-btn--compact tf-btn--touch"
-                        disabled={!picked}
-                        onClick={() => setTransferChecked((prev) => ({ ...prev, [q.id]: true }))}
-                      >
-                        {copy.labels.transferCheckBtn}
-                      </button>
-                    </div>
-                    {checked ? (
-                      <Notice
-                        kind={isCorrect ? "success" : "warning"}
-                        title={
-                          isCorrect ? copy.labels.transferCorrect : copy.labels.transferIncorrect
-                        }
-                        message={q.explanation}
-                      />
-                    ) : null}
-                  </fieldset>
-                </div>
-              );
-            })}
-          </>
-        )}
-      </section>
+      {runA && runB ? (
+        <ComparisonTable
+          locale={locale}
+          title={`${t.compareTitle} (${t.computedBadge})`}
+          runALabel={`${digits(history.length - 1)}. ${describeConfig(runA.config)}`}
+          runBLabel={`${digits(history.length)}. ${describeConfig(runB.config)}`}
+          rows={[
+            ...compare("surface", t.surfaceLegend, (r) => copy.surfaces[r.config.surface].name),
+            ...compare(
+              "start",
+              "(x₀, y₀)",
+              (r) => `(${digits(r.config.x0)}, ${digits(r.config.y0)})`,
+            ),
+            ...compare("lr", t.lrLabel, (r) => digits(r.config.lr)),
+            ...compare("steps", t.stepsLabel, (r) => digits(r.finalStep)),
+            ...compare("mode", t.compareModeRow, (r) =>
+              r.mode === "prediction" ? t.modePredictionLabel : t.modeExplorationLabel,
+            ),
+            ...compare(
+              "prediction",
+              t.comparePredictionRow,
+              (r) => r.originalPrediction?.summary ?? "—",
+            ),
+            ...compare("behaviour", t.compareBehaviourRow, (r) => copy.behaviours[r.behaviour]),
+            ...compare("loss", t.lossUnit, (r) => number(r.finalLoss, 6)),
+            ...compare("pos", "(x, y)", (r) => `(${number(r.finalX)}, ${number(r.finalY)})`),
+          ]}
+        />
+      ) : null}
+      <RecordPanel
+        copy={copy}
+        finished={completed}
+        describe={describeConfig}
+        onStart={(next, nextSeed, nextClaim) => {
+          dispatch({ type: "IMPORT_RECORD", config: next, seed: nextSeed, claim: nextClaim });
+          goTo("stage-predict");
+        }}
+      />
+      {postGrid}
     </>
   );
 
@@ -1711,18 +1093,23 @@ export function GradientDescentLessonLab({
     <WorkspaceShell
       locale={locale}
       siteName={siteName}
-      title={`${copy.lessonCode} · ${copy.heading}`}
-      badgeLabel={copy.labels.computedBadge}
-      badgeTone="computed"
+      title={copy.heading}
+      code={copy.lessonCode}
       statusHref={copy.statusHref}
       switchLanguageHref={copy.switchHref}
       conceptSteps={conceptSteps}
-      preGrid={preGrid}
+      preGrid={
+        <>
+          {preGrid}
+          {stageStrip}
+        </>
+      }
       visual={visual}
       prediction={predictionSlot}
       runBar={runBar}
       controls={controls}
       guidance={guidance}
+      after={after}
       variant="lesson"
     />
   );

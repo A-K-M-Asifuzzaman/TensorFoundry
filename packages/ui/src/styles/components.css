@@ -106,10 +106,6 @@
   color: var(--tf-ink-muted);
 }
 
-.tf-compare-hint {
-  padding-inline: var(--tf-space-3);
-}
-
 /* ── P04 Live Lesson Extensions (zero inline styles, CSP-safe) ───────── */
 .tf-workspace__main {
   display: flex;
@@ -259,27 +255,36 @@
 }
 
 .tf-stage-strip {
+  padding: var(--tf-space-1) 0;
+}
+
+.tf-stage-strip__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
   gap: var(--tf-space-1);
-  padding: var(--tf-space-2) var(--tf-space-4);
-  background-color: var(--tf-bg);
-  border-bottom: 1px solid var(--tf-rule-subtle);
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .tf-stage-pill {
-  padding: 2px var(--tf-space-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tf-space-2);
+  min-height: 44px;
+  padding: var(--tf-space-1) var(--tf-space-3);
   border: 1px solid var(--tf-rule-subtle);
   border-radius: var(--tf-radius-control);
+  font: inherit;
   font-size: var(--tf-text-chart);
   line-height: var(--tf-leading-chart);
   color: var(--tf-ink-muted);
   background-color: var(--tf-panel);
-  white-space: nowrap;
-  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.tf-stage-pill:hover {
+  background-color: var(--tf-panel-hover);
 }
 
 .tf-stage-pill[data-stage-state="current"] {
@@ -289,19 +294,29 @@
   font-weight: 600;
 }
 
-.tf-stage-pill[data-stage-state="done"] {
+.tf-stage-pill[data-stage-state="done"],
+.tf-stage-pill[data-stage-state="open"] {
   border-color: var(--tf-success);
-  background-color: var(--tf-success-surface);
   color: var(--tf-success);
-  font-weight: 600;
 }
 
-.tf-landscape-chart-tabs {
-  display: none;
+/* A jump to a part of the lesson moves the focus there. The outline shows where. */
+[id^="stage-"]:focus {
+  outline: 2px solid var(--tf-computed);
+  outline-offset: -2px;
+}
+
+.tf-chart-choice {
+  display: flex;
   gap: var(--tf-space-1);
   padding: var(--tf-space-1) var(--tf-space-2);
   background-color: var(--tf-bg);
   border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the earlier rules are states (hover, pressed) of all buttons and must stay stronger */
+.tf-chart-choice .tf-btn {
+  flex: 1 1 0;
 }
 
 .tf-chart-deck {
@@ -360,12 +375,10 @@
 
 .tf-seek-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex: 2 1 290px;
   align-items: center;
-  gap: var(--tf-space-2);
-  padding: var(--tf-space-2) var(--tf-space-4);
-  background-color: var(--tf-panel);
-  border-bottom: 1px solid var(--tf-rule-subtle);
+  gap: var(--tf-space-3);
+  min-height: 48px;
 }
 
 .tf-seek-bar__label {
@@ -377,16 +390,131 @@
 }
 
 .tf-seek-bar .tf-slider {
-  flex: 1 1 160px;
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 .tf-param-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: var(--tf-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 0 var(--tf-space-4);
+}
+
+.tf-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
   padding: var(--tf-space-3) var(--tf-space-4);
   background-color: var(--tf-panel);
   border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
+.tf-settings__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2) var(--tf-space-5);
+}
+
+.tf-settings__choices legend {
+  padding: 0 0 var(--tf-space-1);
+}
+
+.tf-settings__seed {
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
+}
+
+.tf-settings__seed summary {
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--tf-ink-muted);
+}
+
+.tf-settings__seed label {
+  display: block;
+  padding: var(--tf-space-1) 0;
+}
+
+/* What to do next, beside the slider. Always there, so that a new text moves nothing. */
+.tf-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--tf-space-4);
+  padding: var(--tf-space-1) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
+.tf-run-next {
+  display: flex;
+  flex: 1 1 250px;
+  align-items: center;
+  min-height: 48px;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-run-next p {
+  margin: 0;
+}
+
+.tf-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-top: 1px solid var(--tf-rule);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-runs p {
+  margin: 0;
+}
+
+.tf-runs__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the earlier rules are states (hover, pressed) of all buttons and must stay stronger */
+.tf-runs__list .tf-btn {
+  text-align: start;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-transfer-panel p {
+  margin: 0;
+}
+
+.tf-transfer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: var(--tf-space-3);
+}
+
+.tf-lesson-theory {
+  padding: var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-top: 1px solid var(--tf-rule);
+}
+
+.tf-lesson-theory summary {
+  min-height: 24px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--tf-computed);
+}
+
+.tf-gate__note {
+  margin: 0;
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
 }
 
 .tf-explain-panel {
@@ -399,40 +527,61 @@
   border-inline-start: 3px solid var(--tf-computed);
 }
 
-.tf-explain-panel__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tf-space-2);
-}
-
-.tf-explain-compare {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tf-space-1);
-  padding: var(--tf-space-3);
-  background-color: var(--tf-bg);
-  border: 1px solid var(--tf-rule-subtle);
-  font-size: var(--tf-text-ui);
-}
-
-.tf-explain-compare__row {
+.tf-explain-result {
+  margin: 0;
   line-height: 1.5;
 }
 
-.tf-explain-challenge {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tf-space-2);
-  padding: var(--tf-space-3);
-  background-color: var(--tf-bg);
-  border: 1px solid var(--tf-rule-subtle);
+.tf-path-svg--moving {
+  cursor: crosshair;
+  outline: 2px solid var(--tf-computed);
 }
 
-.tf-path-svg--interactive {
-  cursor: crosshair;
+/* Only the ring keeps the page from scrolling. The chart around it does not. */
+.tf-start-ring {
+  cursor: grab;
   touch-action: none;
+  outline: none;
+}
+
+.tf-start-ring__area {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.tf-start-ring__line {
+  fill: none;
+  stroke: var(--tf-ink);
+  stroke-width: 3;
+}
+
+.tf-start-ring:focus-visible .tf-start-ring__area {
+  stroke: var(--tf-computed);
+  stroke-width: 2;
+}
+
+.tf-start-ring__dot {
+  fill: var(--tf-ink);
+}
+
+.tf-move-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  margin-top: var(--tf-space-2);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-move-start p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
+}
+
+.tf-path-rest {
+  opacity: 0.35;
 }
 
 .tf-path-surface-bg {
@@ -443,21 +592,14 @@
 
 .tf-path-contour {
   stroke: var(--tf-rule);
-  stroke-width: 1.05;
+  stroke-width: 1.25;
   fill: none;
-  opacity: 0.9;
-}
-
-.tf-path-contour--primary {
-  stroke: var(--tf-ink-muted);
-  stroke-width: 1.45;
-  opacity: 0.95;
 }
 
 .tf-path-contour-label {
   fill: var(--tf-ink-muted);
   font-family: var(--tf-font-mono);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--tf-bg);
@@ -466,17 +608,9 @@
   user-select: none;
 }
 
-.tf-path-hint,
-.tf-path-drag-hint {
-  margin: var(--tf-space-1) 0 0;
-  font-size: var(--tf-text-chart);
-  line-height: var(--tf-leading-chart);
-  color: var(--tf-ink-muted);
-}
-
 .tf-path-grad-arrow line,
 .tf-path-grad-arrow path {
-  stroke: var(--tf-prediction);
+  stroke: var(--tf-ink);
   stroke-width: 2.25;
   fill: none;
   stroke-linecap: round;
@@ -495,9 +629,9 @@
 }
 
 .tf-path-start {
-  fill: var(--tf-prediction);
-  stroke: var(--tf-bg);
-  stroke-width: 1.5;
+  fill: var(--tf-panel);
+  stroke: var(--tf-ink);
+  stroke-width: 2;
 }
 
 .tf-point-computed {
@@ -519,7 +653,8 @@
 }
 
 .tf-swatch-dot--start {
-  background-color: var(--tf-prediction);
+  border: 2px solid var(--tf-ink);
+  background-color: var(--tf-panel);
 }
 
 .tf-swatch-dot--active {
@@ -539,7 +674,7 @@
 
 .tf-swatch-dot--contour {
   height: 0;
-  border-top: 2px dashed var(--tf-rule);
+  border-top: 2px solid var(--tf-rule);
 }
 
 .tf-swatch-dot--grad {
@@ -750,7 +885,7 @@
   outline: 1px solid var(--tf-rule);
   outline-offset: -1px;
   background-color: var(--tf-bg);
-  touch-action: none;
+  touch-action: pan-y;
   cursor: crosshair;
 }
 
@@ -769,10 +904,20 @@
 }
 
 .tf-input,
+/* WebKit keeps its own small menu button unless the appearance is reset; the arrow is drawn here. */
 .tf-select {
+  appearance: none;
   min-height: 36px;
   max-width: 100%;
-  padding: var(--tf-space-1) var(--tf-space-2);
+  padding: var(--tf-space-1) calc(var(--tf-space-2) + 20px) var(--tf-space-1) var(--tf-space-2);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--tf-ink-muted) 50%),
+    linear-gradient(135deg, var(--tf-ink-muted) 50%, transparent 50%);
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
   border: 1px solid var(--tf-rule);
   border-radius: var(--tf-radius-control);
   background-color: var(--tf-panel);
@@ -843,6 +988,11 @@
   border-top: 1px solid var(--tf-rule-subtle);
   border-bottom: 1px solid var(--tf-rule-subtle);
   min-width: 0;
+}
+
+.tf-settings .tf-param {
+  border: 0;
+  padding: var(--tf-space-1) 0;
 }
 
 .tf-param[data-invalid="true"] {
@@ -1192,7 +1342,10 @@
   border-color: var(--tf-computed);
 }
 
+/* 24 px high, the smallest target that WCAG 2.5.8 allows, without changing the line height. */
 .tf-code .tf-term-link {
+  min-height: 24px;
+  margin-block: -1px;
   padding: 0 1px;
   border: 0;
   border-bottom: 1px dotted var(--tf-computed);

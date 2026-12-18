@@ -21,8 +21,13 @@ export interface RunBarProps {
   readonly seed?: number;
   readonly status: RunStatus;
   readonly runLabel?: string;
+  /** The run button starts something new, so it also works after the last step. */
+  readonly runAtEnd?: boolean;
+  readonly resetLabel?: string;
   readonly locked?: boolean;
   readonly lockedReason?: string;
+  /** Id of a text outside the bar that gives the reason. Then the bar does not show it itself. */
+  readonly lockedReasonId?: string;
   readonly statusSummary?: string;
   readonly onRun: () => void;
   readonly onPause: () => void;
@@ -40,8 +45,11 @@ export function RunBar({
   seed,
   status,
   runLabel,
+  runAtEnd = false,
+  resetLabel,
   locked = false,
   lockedReason,
+  lockedReasonId,
   statusSummary,
   onRun,
   onPause,
@@ -52,7 +60,8 @@ export function RunBar({
 }: RunBarProps) {
   const t = STRINGS[locale];
   const seedId = useId();
-  const lockId = useId();
+  const ownLockId = useId();
+  const lockId = lockedReasonId ?? ownLockId;
   const isBusy = status === "running" || status === "computing-slow";
   const atEnd =
     step >= totalSteps ||
@@ -127,9 +136,9 @@ export function RunBar({
           <button
             ref={runBtnRef}
             type="button"
-            className="tf-btn tf-btn--touch tf-btn--primary"
-            disabled={locked || atEnd || status === "interrupted"}
-            aria-describedby={locked && lockedReason ? lockId : undefined}
+            className={`tf-btn tf-btn--touch ${runAtEnd ? "" : "tf-btn--primary"}`}
+            disabled={locked || (atEnd && !runAtEnd) || status === "interrupted"}
+            aria-describedby={locked && (lockedReason || lockedReasonId) ? lockId : undefined}
             onClick={() => {
               pendingFocusActionRef.current = "run";
               onRun();
@@ -143,7 +152,7 @@ export function RunBar({
           type="button"
           className="tf-btn tf-btn--touch"
           disabled={locked || isBusy || atEnd || status === "interrupted"}
-          aria-describedby={locked && lockedReason ? lockId : undefined}
+          aria-describedby={locked && (lockedReason || lockedReasonId) ? lockId : undefined}
           onClick={() => {
             pendingFocusActionRef.current = "step";
             onStep();
@@ -173,7 +182,7 @@ export function RunBar({
             onReset();
           }}
         >
-          {t.resetExperiment}
+          {resetLabel ?? t.resetExperiment}
         </button>
       </div>
 
@@ -213,9 +222,6 @@ export function RunBar({
           <span>
             {t.computingNotice} ({stepText})
           </span>
-          <button type="button" className="tf-btn" onClick={onPause}>
-            {t.stop}
-          </button>
         </div>
       ) : null}
 

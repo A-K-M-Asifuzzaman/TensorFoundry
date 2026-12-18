@@ -18,5 +18,6 @@ const primaryFont =
 <Page title={title} lang={lang} bodyClass="tf-app" wrapMain={false}>
   {description ? <meta slot="head" name="description" content={description} /> : null}
   <link slot="head" rel="preload" as="font" href={primaryFont} type="font/woff2" crossorigin />
+  <script slot="head" is:inline src="/lesson-saved.js"></script>
   <slot />
 </Page>
