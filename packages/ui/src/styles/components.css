@@ -810,6 +810,11 @@
   gap: var(--tf-space-2);
 }
 
+/* The question has its own row; whether the mode buttons fit beside it would depend on the font. */
+.tf-gate__header > div {
+  flex: 1 1 100%;
+}
+
 .tf-gate__eyebrow {
   display: block;
   font-size: var(--tf-text-chart);
@@ -860,6 +865,23 @@
   border-inline-start: 3px solid var(--tf-computed);
   background-color: var(--tf-computed-surface);
   font-weight: 600;
+}
+
+/*
+ * Bangla wraps differently in the fallback and the web font. The question and each choice keep room
+ * for two lines, so the font that arrives late does not move the page (CLS, QR-01).
+ */
+:lang(bn) .tf-gate__header .tf-subheading {
+  min-height: 2lh;
+}
+
+:lang(bn) .tf-gate .tf-radio-item {
+  min-height: calc(2lh + 2 * var(--tf-space-2) + 2px);
+  align-items: center;
+}
+
+:lang(bn) .tf-gate .tf-radio-item input {
+  margin-top: 0;
 }
 
 .tf-radio-item input[type="radio"],

@@ -894,9 +894,12 @@
     font-size: 1.25rem;
     line-height: 1.75rem;
   }
+}
 
+@media (max-width: 767px), (max-width: 1279px) and (min-height: 481px) {
   /* Always the same rows, whatever the width of the text: a font that arrives late must not move
-   * the page (CLS). Row 1: panel button, name and code. Row 2: the heading. Row 3: theme, language. */
+   * the page (CLS). Row 1: panel button, name and code. Row 2: the heading. Row 3: theme, language.
+   * Also on tablets, where a wider title pushed the buttons onto a new row. */
   .tf-workspace--lesson .tf-workspace__bar {
     flex-direction: column;
     align-items: stretch;
@@ -923,7 +926,9 @@
   .tf-workspace--lesson .tf-workspace__bar .tf-topbar__nav {
     flex-wrap: nowrap;
   }
+}
 
+@media (max-width: 767px) {
   .tf-workspace--lesson .tf-lesson-reading-band {
     padding-inline: var(--tf-space-2);
   }

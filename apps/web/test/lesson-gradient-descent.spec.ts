@@ -221,15 +221,15 @@ test.describe("Layout, CLS, keyboard, fonts", () => {
     }
   });
 
-  test("M4 (A7): delayed-font CLS stays <= 0.10 across 325, 348, 360, 390, 412, 535, 768, 888, 896, 1024, and 1280 px in EN and BN", async ({
+  test("M4 (A7): delayed-font CLS stays <= 0.10 at 16 widths from 325 to 1280 px in EN and BN", async ({
     browser,
     baseURL,
     browserName,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const widths =
       browserName === "chromium"
-        ? [325, 348, 360, 390, 412, 535, 768, 888, 896, 1024, 1280]
+        ? [325, 348, 360, 390, 412, 440, 535, 640, 768, 820, 888, 896, 1000, 1020, 1024, 1280]
         : [360, 768];
     for (const route of [EN_LESSON, BN_LESSON]) {
       for (const width of widths) {
