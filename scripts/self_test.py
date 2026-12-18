@@ -714,6 +714,7 @@ def gate_cases(tmp: Path) -> None:
         "check",
         "unit",
         "reference",
+        "browser-packages",
         "browser",
         "build",
         "secrets",
