@@ -16,14 +16,32 @@ Every public laboratory lesson follows a strict four-layer split:
    ```
 4. **Pure numerical kernel (`packages/kernels`):** Never duplicate numerical formulas, update rules, or convergence classification in `apps/web/` or `packages/ui/`. Every displayed metric, trajectory coordinate, and run summary must come from `@tensorfoundry/runtime`'s `Session` over the Web Worker and carry an explicit provenance badge (`Computed` / `গণনাকৃত`).
 
-## 2. Prediction-Without-Fatigue and Honest Disclosure
+## 2. The learning cycle and what a run says about its prediction
 
-Every interactive laboratory enforces the learning contract from [07-LABORATORY-ENGINE.md](planning/07-LABORATORY-ENGINE.md):
+The cycle is a pure state machine in `apps/web/src/lib/attempt-machine.ts`. The page, the stage strip, the comparison table and the exported record all read the same attempt, so they cannot disagree.
 
-- **Hypothesis keying:** Compute the active hypothesis key using `hypothesis(...)` from `@tensorfoundry/runtime` over the scientifically meaningful parameters (for `PL-04`: `surface`, `x0`, `y0`, `lr`). Exclude `steps` and `seed` from the hypothesis key so changing the seed, adjusting step count, or pressing `Reset experiment` does not force a repeated prediction.
-- **No early answer leaks (R1):** Outcomes, behaviour classifications, `ComparisonTable` entries, and `HintLadder` full solutions remain locked until a predicted run reaches a genuine terminal state (`completed`, `limited`, `failed`, or `stopped`). Starting a run or single-stepping must never reveal final outcomes.
-- **Draft isolation (R2) and edit lock:** Keep unsaved prediction drafts strictly scoped to the active `hypothesisKey`. While editing a saved prediction, keep `Run` locked; re-clicking the already-active surface or preset must be a no-op and must never unlock `Run`.
-- **Free exploration:** After a learner records predictions for at least three distinct hypotheses, expose the optional `Free exploration` toggle and persist only non-PII lesson flags via `apps/web/src/lib/lesson-state.ts`.
+- **A prediction belongs to a hypothesis** (document 07): surface, start and learning rate, keyed with `hypothesis(...)` from `@tensorfoundry/runtime`. Steps, the seed, repeating a run and loading the same settings from a file keep it. It can be changed until the first step is shown and never afterwards.
+- **A result that was seen fixes the hypothesis.** If its result was seen with a prediction, that prediction comes back locked. If it was seen without one (exploration), every later run of it is exploration. Nothing written down after a result can be recorded as a prediction.
+- **`mode` is what happened**, not the state of a switch: `prediction` if a prediction was saved before the run, otherwise `exploration`. The exploration switch only decides how the next attempt starts.
+- **A finished attempt is a record.** Its snapshot holds every computed row; nothing replaces or removes it. Only its question can still be answered, and a correct answer is final.
+- **Exercises and exploration open only through evidence:** some attempt with a prediction, at least two steps (or a run that had to end sooner) and the true explanation (`isFullCycle`). There is no stored "unlocked" flag.
+- **Reload.** `lesson-state.ts` stores what the learner did (settings, prediction, steps seen, chosen answer, and which hypotheses were seen), never a result or an unlock. On loading, each finished run is computed again and goes through the state machine as the first time, one run per task so that a phone stays responsive. Broken, old, contradictory or incomplete entries are left out. Typed text is not stored. This protects against a wrong state, not against cheating: whoever edits storage can store a correct answer.
+- **Records.** Reading a `tf-experiment/1` file changes nothing and shows neither its result nor its prediction. "Try these settings myself" starts a normal attempt with the file's settings; the file's claim is compared only after the learner's own run of the same settings. Client-side code cannot keep an answer secret from someone who reads the file itself.
+
+## 2a. What is true about a run (truth model)
+
+`apps/web/src/lib/truth-model.ts` decides which sentences about a finished run are true; `explanation-engine.ts` only writes them. The prediction choices are judged by their definitions shown next to them ("much shorter": the last step is at most a tenth of the first; "zigzag": one part of the gradient changes sign in three steps in a row). A choice is called right only if it is true for these steps, wrong only if it is false, and otherwise "these steps neither confirm nor refute it".
+
+| Surface | One step | Sentences (answer when) |
+|---|---|---|
+| Quadratic | y ← (1 − 25η) y, x ← (1 − η) x | still (∇f = 0); y-idle (y₀ = 0); y-smooth (0 < 1 − 25η < 1); y-once (= 0); y-flip-shrink (−1 < · < 0); y-flip-keep (= −1); y-flip-grow (< −1) |
+| Saddle | y ← (1 + η) y, x ← (1 − η) x | still; ridge-in (y₀ = 0); away (y₀ ≠ 0); both-shrink and x-flip are false for every allowed setting and only offered as wrong |
+| Two minima | x ← (1 − η(x² − 1)) x | still; ridge (x₀ = 0); then the first step decides: same-side (x keeps its sign), lands (x₁ = 0), jump-keep (x₁ = −x₀), jump-over (\|x₁\| < \|x₀\|), jump-grow |
+| Valley | no constant factor | still; then what the last ten steps before \|∂f/∂y\| < 10⁻⁹ did: one-side (no crossing of the floor), cross-some, cross-shrink or cross-keep (sizes compared with the four digits shown; within 10⁻³ both are accepted as not false); overflow if a number left float64 |
+
+The decimal thresholds are exact: 0.04 and 0.08 are compared within 10⁻¹² because 25 · 0.04 is not exactly 1 in float64. The sentences on the first three surfaces hold for a run of any length, because the factor follows from the formula; no asymptotic claim is made about the valley.
+
+**Independent reference.** `reference/tf_reference/statements.py` reads every sentence literally ("in every step" looks at 500 steps) on a run with 60 decimal digits, in exact decimal η and start. `reference/generate_fixtures.py` writes `reference/fixtures/pl-04-sentences.json`: 1,095 runs (critical starts × 12 rates × 5 and 60 steps, plus 100 random runs per surface). `apps/web/test/unit/truth.test.ts` requires for every run, in both languages: the accepted answer is true, every offered alternative is false, at least three choices, the same choices and answer in English and Bangla, and the prediction verdict agrees with the reference. Runs in the valley where 16 instead of 60 digits change the end point by more than 10⁻⁵ are chaotic: there the page describes its own float64 run, and the reference leaves them out (1 of 1,096). Two further sweeps with 2,500 random runs per surface each (seeds 777 and 778; 10,666 runs kept, 30 left out as chaotic in each) found no wrong explanation and one prediction verdict at the edge of the 10⁻⁵ tolerance for "keeps its size", in a run near the onset of chaos.
 
 ## 3. Long-Run Visualization, Downsampling, and Accessibility
 
@@ -48,12 +66,17 @@ Use the script-isolated lesson layouts in `apps/web/src/layouts/`:
 
 ## 6. Experiment Record Export and Untrusted Import (`tf-experiment/1`)
 
-- Use `writeRecord` and `importRecord` from `@tensorfoundry/runtime` for JSON export and import.
-- Treat every imported file or pasted JSON string as untrusted: reject files exceeding `MAX_RECORD_BYTES` (1 MB), duplicate JSON keys, prototype-pollution keys (`__proto__`, `constructor`, `prototype`), and out-of-range parameters.
-- Never display an imported record's `result.summary` until the learner records a prediction and recomputes the run locally. Records targeting another `kernelVersion` must be shown read-only without executing.
+- Use `writeRecord` and `readRecord` from `@tensorfoundry/runtime`. Every file or pasted text is untrusted: files over `MAX_RECORD_BYTES` (1 MB), duplicate keys, prototype-pollution keys (`__proto__`, `constructor`, `prototype`), unknown fields and out-of-range settings are refused with the name of the field, in the language of the page.
+- Reading a record shows its settings only; see section 2. Records of another `kernelVersion` can only be read.
+
+## 6a. Contour lines
+
+`apps/web/src/lib/contour-geometry.ts` solves the level sets instead of interpolating on a grid. On every surface f(x, y) = c is quadratic in y, so for each x the corners of a line are computed from the formula and lie on the level set up to float64 rounding (relative 10⁻¹⁵), at any distance from the origin and through the crossing of two branches at a saddle. The visible domain is the sampled domain: lines are cut where they leave the frame, never moved or clamped.
+
+**Error bound.** Between two corners the page draws a straight piece. Each piece is halved until the middle of the curve is at most `LEVEL_TOLERANCE_PX` = 0.1 px from the chord (at most 12 halvings, starting from 24 pieces spaced by cos so that the square-root ends of a branch are sampled densely). Where the curvature is nearly constant along a piece, the largest distance between chord and curve is the distance at the middle, so the drawn line is within 0.1 px plus the rounding of the path to 0.01 px. This is checked, not only argued: `contour-geometry.test.ts` samples every piece densely and requires at most 0.25 px from the level set for all four surfaces, standard and expanded views, saddle levels just above, at and below 0, and the audit counterexample (−40 on the saddle preset after 150 steps, which the audited version drew at −440). In the browser, `lesson-integrity.spec.ts` reads the drawn paths, converts pixels back with the numbers at the axes, and requires every corner of nine views to be within 0.6 px of its level (the extra half pixel is the uncertainty of reading the scale from rounded labels).
 
 ## 7. Checklist Before Opening a Lesson PR
 
 1. Add the route to `ISLAND_PAGES` in `scripts/check_build.ts` and verify gzip JS `<= 300,000 B` (`QR-04`).
-2. Add three-browser Playwright tests (`chromium`, `firefox`, `webkit`) verifying live worker computation, exact numerical parity with the accepted kernel at intermediate and final steps, prediction-without-fatigue, HTTP security headers, font budgets, mobile CLS `<= 0.10`, zero overflow (`320`, `360`, `640 px`), no-JS reading fallback, and zero `axe-core` WCAG 2.2 AA violations in light and dark themes.
+2. Add three-browser Playwright tests (gesture, reload, import and keyboard tests for every stage, as in `apps/web/test/lesson-integrity.spec.ts`; `chromium`, `firefox`, `webkit`) verifying live worker computation, exact numerical parity with the accepted kernel at intermediate and final steps, prediction-without-fatigue, HTTP security headers, font budgets, mobile CLS `<= 0.10`, zero overflow (`320`, `360`, `640 px`), no-JS reading fallback, and zero `axe-core` WCAG 2.2 AA violations in light and dark themes.
 3. Run the complete validation suite: `pnpm check`, `pnpm test`, `pnpm test:reference`, `pnpm build`, `pnpm test:e2e`, `pnpm check:deps`, `pnpm check:secrets`, and `pnpm self-test`.
