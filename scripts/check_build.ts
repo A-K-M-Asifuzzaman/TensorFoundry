@@ -86,6 +86,11 @@ const CLIENT_RUNTIME = /^_astro\/client\.[\w-]+\.js$/;
 const ASTRO_ASSET = /^_astro\/[\w.-]+\.(?:js|css)$/;
 const FORBIDDEN_ASSET = /^_astro\/lab\.worker-/;
 const MAX_ISLAND_JS_GZIP = 300_000;
+/**
+ * Plain scripts that must run before the first drawing, which an Astro module cannot (it is deferred).
+ * Each is named here, allowed only if a lesson page loads it, and counted in that page's budget.
+ */
+const PAGE_SCRIPTS = new Set(["lesson-saved.js"]);
 
 interface HtmlElement {
   readonly tag: string;
@@ -565,6 +570,13 @@ for (const page of ISLAND_PAGES) {
   routeHeaders.push({ route, csp: buildHttpCsp(csp ?? null) });
 
   const { js, css } = collectAstroAssets(html, elements);
+  for (const el of elements) {
+    const src = el.tag === "script" ? (el.attrs.get("src") ?? "").replace(/^\//, "") : "";
+    if (PAGE_SCRIPTS.has(src)) {
+      js.add(src);
+      referencedAssets.add(src);
+    }
+  }
   let jsGzip = 0;
   for (const f of js) {
     if (!fileSet.has(f)) problems.push(`out/${page} references missing script: out/${f}`);
@@ -656,7 +668,7 @@ for (const f of files) {
     if (clientRuntimeCount > 1) problems.push(`unexpected duplicate runtime file: out/${f}`);
     continue;
   }
-  if (ASTRO_ASSET.test(f) && referencedAssets.has(f)) continue;
+  if ((ASTRO_ASSET.test(f) || PAGE_SCRIPTS.has(f)) && referencedAssets.has(f)) continue;
   problems.push(`unexpected file: out/${f}`);
 }
 
