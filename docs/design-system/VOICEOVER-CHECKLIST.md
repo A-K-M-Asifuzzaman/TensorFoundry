@@ -31,37 +31,31 @@
 - [ ] On `/no-such-page/`, `Page not found` and `Go to the start page` announce clearly and pressing `Enter` returns to `/`.
 
 ### B. Live English L05 / PL-04 Lesson (`http://127.0.0.1:4173/en/lessons/gradient-descent/`)
-- [ ] **Skip link & initial reading order:** First `Tab` reaches *"Skip to main content"*; activating moves focus to `<main>`. Loading the page starts cleanly at the top (does not jump down to `Run controls`). VoiceOver reads the heading (`L05 · PL-04 · Gradient descent on surfaces`), `Computed` badge, and collapsible `Lesson brief, testable misconception & Hessian background (MA-05)` `<details>` summary in natural order; expanding it exposes the learning objective (`MA-05`), non-spoiler testable hypothesis, and Hessian derivation.
-- [ ] **Landmarks (Rotor `VO + U` → Landmarks):** Header, Concept path navigation (explicitly labelled `Illustrative`), Main, Scientific learning cycle stepper (`1. Predict … 5. Transfer`), Run controls region, and Guidance aside are all clearly named and distinguishable with zero duplicate landmark labels.
-- [ ] **No early answer disclosure:** Before predicting, presets read neutrally (`Quadratic · η = 0.07`, `Quadratic · η = 0.04`, `Quadratic · η = 0.085`, `Valley · η = 0.039 (500)`, `Saddle · (5, 0.001)`, `Two minima · (−0.2, 1)`), no final loss or threshold (`0.04`, `0.08`, `1/L`, `2/L`) is spoken even when expanding pre-run hints, transfer exercises are locked, and `Show full solution` is absent.
-- [ ] **Prediction Gate, immutability & focus preservation:**
-  - [ ] Before predicting, `Run 20 steps` announces as disabled with its reason (*"Save your prediction for this configuration before running."*).
-  - [ ] Saving a prediction (`Choose`, `Draw`, `Type`, or `I don't know yet`) moves focus to a meaningful control without dropping to `document.body`.
-  - [ ] Opening `Edit prediction` before running re-locks `Run 20 steps`, and re-selecting the active surface/preset keeps `Run` locked.
-  - [ ] After running, `Edit prediction` is gone and VoiceOver reads the immutability notice (*"Original prediction is preserved after observing results and cannot be rewritten retroactively."*) plus *"New prediction attempt (resets to step 0)"*.
-- [ ] **Live Web Worker run, `aria-live` announcement & scrubbing:**
-  - [ ] Activating `Run 20 steps` announces completion via the live status region (steps, final loss `0.6860`, observed behaviour) and updates `State inspector` (`1.1712`, `0.0032`, `0.6860`).
-  - [ ] Moving `Scrub computed step` to `10` updates the inspector to `2.4199`, `0.0563`, `2.9676` while keeping the `Observe, compare & explain` panel, `Show full solution`, and `Export JSON` available.
-- [ ] **Charts & accessible tables:**
-  - [ ] Both `Loss vs. step` and `2D path (x, y)` `<svg role="img">` elements read their titles and plain-language summaries, and switch cleanly to semantic `<table>` views via `Table view`.
-  - [ ] On the 500-step `Valley · η = 0.039 (500)` run, confirm step `500` appears in the `2D path` table view.
-- [ ] **Observe, compare & explain + Transfer exercises:**
-  - [ ] The `Observe, compare & explain` panel announces your original prediction, the computed outcome, deterministic comparison feedback, the mechanism question, and the optional reflection field cleanly (never doubled `"Correct. Correct."`).
-  - [ ] Transfer exercises and `Free exploration mode` stay locked after a 1-step run or a wrong explanation check, and unlock only after completing a full predicted cycle (`Predict → Run >= 2 steps → Correct Explain`).
-- [ ] **Native MathML & linked code:**
-  - [ ] The equation region reads BOTH the active surface formula and the gradient-descent update rule via its plain-language spoken alternative; raw LaTeX stays collapsed behind `Show LaTeX` until requested.
-  - [ ] Focusing `η: learning rate` previews highlights across equation, code, and chart; pressing `Enter` pins it; pressing `Escape` clears it; `Copy LaTeX` announces `"Copied"`.
-  - [ ] `Reference step (Python)` announces the read-only code cleanly and highlights the active algorithm line per surface.
-- [ ] **Experiment record import/export (`tf-experiment/1`):**
-  - [ ] Exporting JSON does **not** dump raw JSON into an `aria-live` `<output>` region.
-  - [ ] Submitting malformed or duplicate-key JSON announces an immediate error alert; importing a valid record announces that its stored summary stays hidden until you predict and recompute, and displays it as an unverified claim afterward.
-- [ ] **Tablet Modal Drawer (`768 px`) & Mobile Portrait (`360 × 800`):**
-  - [ ] At `768 px`, `Concept path` opens a native modal `<dialog>`, moves focus into the dialog, closes on `Escape`, and restores focus to the trigger.
-  - [ ] At `360 × 800`, stepping forward (`Tab`) and backward (`Shift + Tab`) keeps every focused control visible and unobscured.
+
+Texts below are those of P04-C03. If what VoiceOver says differs in meaning, record it as a defect.
+
+- [ ] **Start and reading order:** the first `Tab` reaches *"Skip to main content"*. The page starts at the top. VoiceOver reads the heading *"Gradient descent on surfaces"*, then the folded *"About this lesson: goal, question, method"*. Opening it gives goal, misconception and method, and no numbers that answer the question.
+- [ ] **Landmarks (Rotor `VO + U`):** header, concept path, main, *"Steps of this lesson"* and the guidance column are named, with no two landmarks of the same name.
+- [ ] **Steps of this lesson:** the five steps *Predict, Run, Observe, Explain, Transfer* are reached with `Tab` at every window size; completed ones say *"Completed"*, unopened ones *"not open yet"*. `Enter` on a step moves to its part of the page and VoiceOver reads it.
+- [ ] **No early answer:** before a prediction, the examples read neutrally (*"Quadratic · η = 0.07"*, *"Valley · η = 0.039 (500)"*, *"Saddle · (5, 0.001)"*, *"Two minima · (−0.2, 1)"*), the two pre-run hints give no limit such as 0.04, 0.08 or 2/L, the exercises are not open and there is no full solution. The theory at the end of the page says *"read it after your first run"*; opening it early is the learner's choice.
+- [ ] **Prediction:**
+  - [ ] Before saving, the run button says it is unavailable and why: *"Save a prediction first. Then you can run."*
+  - [ ] After saving (choose, draw, type or *"I don't know yet"*), focus lands on a useful control, never on the page body.
+  - [ ] After the first step is shown, the prediction cannot be edited, and VoiceOver reads *"You have seen a result for this surface, start and learning rate, so this prediction stays. For a new one, change one of them."* and the button *"Go to the settings"*.
+- [ ] **Run and looking back:**
+  - [ ] After *Run*, the status region announces *"Run finished: 20 steps, final loss 0.6860."* and what the steps did. The values table reads x 1.1712, y 0.0032, loss 0.6860.
+  - [ ] Setting *"Look at step"* to 10 shows 2.4199, 0.0563, 2.9676 and keeps the explanation and export.
+- [ ] **The chart changes nothing by itself:** activating the path chart, or swiping on it, starts nothing and removes nothing. *"Move start point"* opens a ring that says *"Start point. Arrow keys move it, Enter uses it, Escape cancels."*; arrow keys move it, `Escape` returns focus to *"Move start point"* with nothing changed, and *"Use this start"* starts a new attempt while *"Your runs"* still lists the finished one.
+- [ ] **Charts and tables:** *"Path (x, y)"* and *"Loss by step"* read their titles and summaries; *"Table view"* gives a real table. On *"Valley · η = 0.039 (500)"* the last row is step 500.
+- [ ] **Compare and explain:** VoiceOver reads the result, *"Your prediction and the result"*, the question and its choices, and after *"Check explanation"* one verdict (never twice). A wrong choice gets a hint, not the answer. Exercises and *"Free exploration"* open only after a predicted run of at least two steps with the correct explanation, also after reloading the page.
+- [ ] **Formula and code:** the equation reads the surface and the update rule in words; `Show LaTeX` reveals the source on request; focusing *"η: learning rate"* highlights it in formula, code and chart; `Copy LaTeX` announces *"Copied"*; the Python step is read-only and the highlighted line follows the step.
+- [ ] **Records (`tf-experiment/1`):** *"Export this run (JSON)"* saves a file and puts no JSON into a live region. *"Read record"* on a file announces its settings and that its result and prediction are not shown; nothing else on the page changes. *"Try these settings myself"* announces *"The settings of the record are loaded. Your own prediction comes first, then your run."* A broken file gives one error alert that names the field.
+- [ ] **Sizes:** at 768 px the concept path opens as a dialog, takes focus, closes with `Escape` and returns focus. At 360 × 800 and with the phone held sideways (640 × 360), `Tab` and `Shift + Tab` never put focus under the pinned run bar.
 
 ### C. Live Bangla L05 / PL-04 Lesson (`http://127.0.0.1:4173/bn/lessons/gradient-descent/`)
 - [ ] Verify `<html lang="bn">` switches VoiceOver to a Bengali voice (if installed in *System Settings → Accessibility → Spoken Content → System Voice*) or reads Bengali prose cleanly without Latin fallback codes.
-- [ ] Confirm `হিসাবকৃত`, `পূর্ব-হিসাবকৃত`, `অনুমানের কালি`, `অনুমান সংরক্ষণ`, `পর্যবেক্ষণ, তুলনা ও ব্যাখ্যা`, `প্রয়োগমূলক অনুশীলন`, `ধাপ ২০ / ২০`, `০.৬৮৬০`, `আলোক` / `অন্ধকার`, and localized runtime/import errors read naturally with zero untranslated English labels.
+- [ ] Confirm `হিসাবকৃত`, `পূর্ব-হিসাবকৃত`, `আপনার অনুমান`, `তুলনা ও ব্যাখ্যা`, `এই পাঠের ধাপ`, `শুরুর বিন্দু সরান`, `আপনার রানগুলো`, `ধাপ ২০ / ২০`, `০.৬৮৬০`, `আলোক` / `অন্ধকার`, and the import errors (also for a record of another kernel version) read naturally, with English only in technical names such as `PL-04` and field paths.
+- [ ] Repeat the B items *Prediction*, *The chart changes nothing by itself* and *Records* in Bangla.
 - [ ] Confirm both MathML equations (surface formula + update rule) read their natural Bangla spoken alternative.
 - [ ] Confirm the `English` switch link carries `lang="en"` and navigates cleanly to `/en/lessons/gradient-descent/`.
 
