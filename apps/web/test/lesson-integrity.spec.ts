@@ -92,15 +92,23 @@ test.describe("1. Explanations and grading", () => {
           .locator("input[type=radio]")
           .evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value));
         expect(offered, where).toContain(right);
+        const hints: string[] = [];
         for (const wrong of refused) {
           if (!offered.includes(wrong)) continue;
           await lab.answer(wrong);
-          await expect(lab.explain.locator(".tf-notice--warning").last(), where).toBeVisible();
+          const warning = lab.explain.locator(".tf-notice--warning").last();
+          await expect(warning, where).toBeVisible();
+          hints.push(await warning.locator(".tf-notice__text").innerText());
           await expect(lab.exercises, `${where} must not open the exercises`).toHaveCount(0);
         }
         await lab.answer(right);
-        await expect(lab.explain.locator(".tf-notice--success").last(), where).toBeVisible();
+        const success = lab.explain.locator(".tf-notice--success").last();
+        await expect(success, where).toBeVisible();
         await expect(lab.exercises, where).toHaveCount(2);
+        // A wrong choice gets a way to find out, never the reason that the right one gets.
+        const reason = await success.locator(".tf-notice__text").innerText();
+        for (const hint of hints)
+          expect(hint, `${where}: a wrong choice showed the reason`).not.toContain(reason);
       }
     });
   }

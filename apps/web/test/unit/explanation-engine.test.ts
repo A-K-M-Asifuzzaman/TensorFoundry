@@ -56,7 +56,10 @@ describe("Texts about a finished run", () => {
         const flat = said({ ...DEFAULT, y0: 0, lr });
         assert.ok(close(flat, 1 - lr), `${locale} y0 = 0, ${lr}: ${flat}`);
         const saddle = said({ ...DEFAULT, surface: "saddle", lr });
-        assert.ok(close(saddle, 1 - lr) && close(saddle, 1 + lr), `${locale} saddle ${lr}: ${saddle}`);
+        assert.ok(
+          close(saddle, 1 - lr) && close(saddle, 1 + lr),
+          `${locale} saddle ${lr}: ${saddle}`,
+        );
       }
     }
   });
@@ -291,7 +294,8 @@ describe("Limits and numbers in the fixed texts", () => {
     const en = [...texts(LESSON_COPY.en)].filter(hint).filter(([, t]) => t.includes("2/L = 0.08"));
     const bn = [...texts(LESSON_COPY.bn)].filter(hint).filter(([, t]) => t.includes("২/L = ০.০৮"));
     assert.ok(en.length > 0 && bn.length === en.length);
-    for (const [, t] of en) assert.match(t, /2\/L = 0\.08[^.]*(diverg|grow)|(diverg|grow)[^.]*2\/L = 0\.08/);
+    for (const [, t] of en)
+      assert.match(t, /2\/L = 0\.08[^.]*(diverg|grow)|(diverg|grow)[^.]*2\/L = 0\.08/);
     for (const [, t] of bn) assert.match(t, /২\/L = ০\.০৮ হলে মান বড়/);
   });
 
@@ -303,7 +307,10 @@ describe("Limits and numbers in the fixed texts", () => {
       // The spoken form of a formula is written in words in Bangla, and so is "toward 0" (শূন্যের দিকে).
       if (other === undefined || /locale|spoken/.test(path)) continue;
       if (path === ".surfaces.saddle.hints.2") continue;
-      const sorted = (t: string) => numbers(t).filter((n) => n !== "-").sort();
+      const sorted = (t: string) =>
+        numbers(t)
+          .filter((n) => n !== "-")
+          .sort();
       assert.deepEqual(sorted(other), sorted(en), path);
       compared++;
     }
