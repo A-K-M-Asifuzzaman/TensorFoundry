@@ -161,7 +161,19 @@ jobs:
   # required check as passed.
   gate:
     if: always()
-    needs: [check, unit, reference, browser-packages, browser, build, secrets, dependencies, codeql, self-test]
+    needs:
+      [
+        check,
+        unit,
+        reference,
+        browser-packages,
+        browser,
+        build,
+        secrets,
+        dependencies,
+        codeql,
+        self-test,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
