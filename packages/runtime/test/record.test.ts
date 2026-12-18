@@ -239,6 +239,28 @@ describe("an import is refused, and the field is named", () => {
     expect(problem(`"${"é".repeat(MAX_RECORD_BYTES / 2)}"`)).toBe("file");
   });
 
+  it("nested deeper than four levels, before anything else is read (N42)", () => {
+    const message = (text: string) => {
+      try {
+        readRecord(text, KERNELS);
+      } catch (e) {
+        if (e instanceof RecordError) return `${e.field}: ${e.message}`;
+        throw e;
+      }
+      return "accepted";
+    };
+    // Four levels (record, config, a, b) reach the check of the fields, not the depth guard.
+    expect(message(change("config.nested", { a: 1 }))).not.toMatch(/nested too deeply/);
+    for (const depth of [5, 6, 40, 41]) {
+      let value: unknown = 1;
+      for (let i = 0; i < depth - 2; i++) value = { a: value };
+      expect(message(change("config.nested", value)), `depth ${depth}`).toMatch(
+        /^file: .*is nested too deeply/,
+      );
+    }
+    expect(message("[".repeat(5) + "]".repeat(5))).toMatch(/^file: .*is nested too deeply/);
+  });
+
   it("too many fields", () => {
     const many = Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`f${i}`, i]));
     expect(problem(change("config", many))).toBe("config");

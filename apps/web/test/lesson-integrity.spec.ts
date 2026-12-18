@@ -439,6 +439,27 @@ test.describe("2b. Labels at the edges of the domain (R04-07)", () => {
   });
 });
 
+test.describe("2c. Names and states for assistive technology (N37, N38)", () => {
+  for (const lang of LANGS) {
+    test(`${lang}: the settings are a named region, and the chosen surface is the pressed one`, async ({
+      page,
+    }) => {
+      await new Lab(page).open(lang);
+      const name = lang === "en" ? "Set up the experiment" : "পরীক্ষা সাজান";
+      const settings = page.getByRole("region", { name, exact: true });
+      await expect(settings).toHaveCount(1);
+      const surfaces = settings.locator(".tf-segmented").first().getByRole("button");
+      await expect(surfaces).toHaveCount(4);
+      for (let i = 0; i < 4; i++) {
+        await surfaces.nth(i).click();
+        for (let j = 0; j < 4; j++) {
+          await expect(surfaces.nth(j)).toHaveAttribute("aria-pressed", String(i === j));
+        }
+      }
+    });
+  }
+});
+
 test.describe("3. The chart changes nothing by accident", () => {
   test("clicks, double clicks and drags leave a finished run as it is", async ({ page }) => {
     const lab = await new Lab(page).open();
