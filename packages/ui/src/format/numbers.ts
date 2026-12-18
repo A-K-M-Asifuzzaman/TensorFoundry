@@ -239,7 +239,15 @@ export function finiteExtent(values: readonly number[]): readonly [number, numbe
  * A series with more than `maxPoints` finite values is thinned. At most `maxPoints` are returned, no
  * line is drawn across a gap, and the lowest and the highest value of the series are always among
  * them. A run keeps its ends and the lowest and highest value of each of its parts as far as its
- * share allows. Only if there are more runs than `maxPoints` are whole runs left out.
+ * share allows.
+ *
+ * When capacity runs out, this is the order of priority. Each run needs one point, and a run that
+ * holds the lowest or the highest value of the series needs one point for each of them. If the runs
+ * need more than `maxPoints` in all, whole runs are left out: the runs with the two extremes are
+ * always kept, and of the others `maxPoints - 2` are kept, evenly spread. This can happen with fewer
+ * runs than `maxPoints`: 5,000 runs of two values each, with both extremes in the first, need 5,001
+ * points, so at the cap of 5,000 one run is left out (R04-11). A PL-04 trace has at most 501 values
+ * and never comes near this.
  */
 export function splitFiniteSegments(
   points: readonly DataPoint[],

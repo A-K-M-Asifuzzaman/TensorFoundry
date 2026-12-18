@@ -273,7 +273,7 @@ Before (P04-C02, committed earlier) and after, same state: a 20-step run of the 
 | Phone 360 | ![](screenshots/p04-en-mobile-360-light.png) | ![](screenshots/p04-c03-en-mobile-360-light.png) |
 | Sideways 640 × 360 | ![](screenshots/p04-en-landscape-640x360-light.png) | ![](screenshots/p04-c03-en-landscape-640x360-light.png) |
 
-What changed for the learner: the stage strip is the order of the work and leads to each part; the run bar holds the next action ("Explain the result", "Go to the exercises") and the reason when running is not possible; the question names its own steps and choices are full sentences of the mechanism; feedback separates what was computed from why; finished runs are listed and never lost. Not done: nothing decorative was added.
+What changed for the learner: the stage strip is the order of the work and leads to each part; the run bar holds the next action ("Explain the result", "Go to the exercises") and the reason when running is not possible; the question names its own steps and choices are full sentences of the mechanism; feedback separates what was computed from why; finished runs are listed. (Corrected in P04-C04, R04-11: "never lost" overstated it. This browser keeps the newest runs and the first full cycle, and what was predicted for an older run stays locked; see the retention rule in P04-C04.) Not done: nothing decorative was added.
 
 The gallery was taken at b32d964 and later; later commits change tests and saved-work timing only, nothing drawn.
 
