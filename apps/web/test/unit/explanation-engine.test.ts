@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { gradientDescent } from "@tensorfoundry/kernels";
+import { type GradientDescentConfig, gradientDescent } from "@tensorfoundry/kernels";
 import { readRecord } from "@tensorfoundry/runtime";
 import type { PredictionSubmission } from "@tensorfoundry/ui";
 import { LESSON_COPY } from "../../src/content/gradient-descent-lesson.ts";
@@ -42,6 +42,22 @@ describe("Texts about a finished run", () => {
       const sorted = (text: string) => numbers(text).sort();
       assert.deepEqual(sorted(of("bn").correctFeedback), sorted(of("en").correctFeedback));
       assert.deepEqual(sorted(of("bn").prompt), sorted(of("en").prompt));
+    }
+  });
+
+  it("give the factors of one step from the formula: 1 - eta for x, 1 - 25 eta and 1 + eta for y", () => {
+    for (const lr of [0.01, 0.07, 0.09]) {
+      for (const locale of ["en", "bn"] as const) {
+        const said = (config: GradientDescentConfig) =>
+          numbers(buildMechanismChallenge(finished(config), locale).correctFeedback).map(Number);
+        const close = (list: number[], v: number) => list.some((n) => Math.abs(n - v) < 6e-5);
+        const bowl = said({ ...DEFAULT, lr });
+        assert.ok(close(bowl, 1 - lr) && close(bowl, 1 - 25 * lr), `${locale} bowl ${lr}: ${bowl}`);
+        const flat = said({ ...DEFAULT, y0: 0, lr });
+        assert.ok(close(flat, 1 - lr), `${locale} y0 = 0, ${lr}: ${flat}`);
+        const saddle = said({ ...DEFAULT, surface: "saddle", lr });
+        assert.ok(close(saddle, 1 - lr) && close(saddle, 1 + lr), `${locale} saddle ${lr}: ${saddle}`);
+      }
     }
   });
 
@@ -236,5 +252,61 @@ describe("Messages of the record reader", () => {
       }
       assert.ok(en.endsWith(".") && bn.endsWith("।"), en);
     }
+  });
+});
+
+/** Every string of the lesson, with its path, in the order of the English copy. */
+function* texts(value: unknown, path = ""): Generator<[string, string]> {
+  if (typeof value === "string") yield [path, value];
+  else if (value && typeof value === "object") {
+    for (const [key, inner] of Object.entries(value)) yield* texts(inner, `${path}.${key}`);
+  }
+}
+
+describe("Limits and numbers in the fixed texts", () => {
+  it("every 1/L and 2/L is right for the L it is about, in both languages", () => {
+    let checked = 0;
+    for (const locale of ["en", "bn"] as const) {
+      for (const [path, raw] of texts(LESSON_COPY[locale])) {
+        const text = latin(raw);
+        // The quadratic bowl is the only surface whose hints do not state L: there L = 25.
+        const stated = text.match(/(?<![/\w])L [=≈] (\d+(?:\.\d+)?)/);
+        const L = stated ? Number(stated[1]) : 25;
+        for (const [, k, value] of text.matchAll(/([12])\/L [=≈] (\d+(?:\.\d+)?)/g)) {
+          const shown = value as string;
+          const half = 0.5 * 10 ** -(shown.split(".")[1]?.length ?? 0);
+          assert.ok(
+            Math.abs(Number(shown) - Number(k) / L) <= half + 1e-12,
+            `${locale}${path}: ${k}/L = ${shown}, but L = ${L}`,
+          );
+          checked++;
+        }
+      }
+    }
+    assert.ok(checked >= 10, `${checked} limits checked`);
+  });
+
+  it("the limit 2/L of the bowl is where the steps start to grow, in both languages", () => {
+    const hint = ([path]: [string, string]) => path.includes(".hints.");
+    const en = [...texts(LESSON_COPY.en)].filter(hint).filter(([, t]) => t.includes("2/L = 0.08"));
+    const bn = [...texts(LESSON_COPY.bn)].filter(hint).filter(([, t]) => t.includes("২/L = ০.০৮"));
+    assert.ok(en.length > 0 && bn.length === en.length);
+    for (const [, t] of en) assert.match(t, /2\/L = 0\.08[^.]*(diverg|grow)|(diverg|grow)[^.]*2\/L = 0\.08/);
+    for (const [, t] of bn) assert.match(t, /২\/L = ০\.০৮ হলে মান বড়/);
+  });
+
+  it("English and Bangla texts state the same numbers", () => {
+    const bn = new Map(texts(LESSON_COPY.bn));
+    let compared = 0;
+    for (const [path, en] of texts(LESSON_COPY.en)) {
+      const other = bn.get(path);
+      // The spoken form of a formula is written in words in Bangla, and so is "toward 0" (শূন্যের দিকে).
+      if (other === undefined || /locale|spoken/.test(path)) continue;
+      if (path === ".surfaces.saddle.hints.2") continue;
+      const sorted = (t: string) => numbers(t).filter((n) => n !== "-").sort();
+      assert.deepEqual(sorted(other), sorted(en), path);
+      compared++;
+    }
+    assert.ok(compared > 100, `${compared} texts compared`);
   });
 });

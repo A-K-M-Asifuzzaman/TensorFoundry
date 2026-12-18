@@ -17,9 +17,11 @@ import {
   getActiveStageIndex,
   hypothesisKeyOf,
   type ImportedClaim,
+  toRuntimePrediction,
 } from "../../src/lib/attempt-machine.ts";
+import { computeMaxDrawnGap } from "../../src/lib/explanation-engine.ts";
 import { parseLessonState, replay, serializeLessonState } from "../../src/lib/lesson-state.ts";
-import { act, choice, cycle, DEFAULT, runToEnd, unsure } from "./helpers.ts";
+import { act, choice, cycle, DEFAULT, finished, runToEnd, unsure } from "./helpers.ts";
 
 const fresh = () => createInitialStore(DEFAULT, 42);
 const predict = (id: string) => ({ type: "SAVE_PREDICTION", submission: choice(id) }) as const;
@@ -294,5 +296,26 @@ describe("Random sequences of 18 kinds of actions", () => {
     ]) {
       assert.ok(reached.has(state), `never reached: ${state}, only ${[...reached]}`);
     }
+  });
+});
+
+describe("What a record keeps", () => {
+  it("keeps the confidence that was given, from 1 to 5", () => {
+    for (const confidence of [1, 2, 3, 4, 5]) {
+      assert.equal(toRuntimePrediction({ ...choice("grows"), confidence }).confidence, confidence);
+    }
+    assert.equal(toRuntimePrediction({ ...choice("grows"), confidence: 0 }).confidence, 1);
+    assert.equal(toRuntimePrediction({ ...choice("grows"), confidence: 9 }).confidence, 5);
+    assert.equal(toRuntimePrediction({ ...choice("grows"), confidence: 2.6 }).confidence, 3);
+  });
+
+  it("ends the loss of a run that overflowed with a gap, never with 0", () => {
+    // x is multiplied by 1 - 0.1 (x^2 - 1) = -8.9 in the first step and grows until it overflows.
+    const snap = finished({ surface: "two-minima", x0: 10, y0: 1, lr: 0.1, steps: 150 });
+    assert.equal(snap.end, "failed");
+    const last = snap.fullLossSeries.at(-1);
+    assert.deepEqual(last, { x: snap.finalStep + 1, y: null });
+    // A point drawn at that step has nothing to be compared with.
+    assert.equal(computeMaxDrawnGap([{ x: snap.finalStep + 1, y: 0 }], snap.fullLossSeries), null);
   });
 });
