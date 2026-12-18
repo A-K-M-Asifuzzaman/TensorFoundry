@@ -231,6 +231,7 @@ test.describe("Layout, CLS, keyboard, fonts", () => {
       browserName === "chromium"
         ? [325, 348, 360, 390, 412, 440, 535, 640, 768, 820, 888, 896, 1000, 1020, 1024, 1280]
         : [360, 768];
+    const worst: Record<string, [number, number]> = {};
     for (const route of [EN_LESSON, BN_LESSON]) {
       for (const width of widths) {
         const ctx = await browser.newContext({
@@ -281,10 +282,14 @@ test.describe("Layout, CLS, keyboard, fonts", () => {
             cls,
             `${route} at ${width}px delayed-font CLS=${cls}: ${moved}`,
           ).toBeLessThanOrEqual(0.1);
+          if (cls >= (worst[route]?.[0] ?? -1)) worst[route] = [cls, width];
         }
         await ctx.close();
       }
     }
+    // The measured values, for the record of the run (the limit above is what passes or fails).
+    for (const [route, [cls, width]] of Object.entries(worst))
+      console.log(`CLS worst ${route}: ${cls.toFixed(4)} at ${width} px`);
   });
 
   test("N1: keyboard Tab and Shift+Tab traversal never fully obscures focused controls at 360x800, 640x360, and 1280x800", async ({
