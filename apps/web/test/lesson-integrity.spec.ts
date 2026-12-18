@@ -133,6 +133,13 @@ test.describe("1. Explanations and grading", () => {
       const y = (-0.75) ** n;
       return { x, y, loss: (x * x + 25 * y * y) / 2 };
     };
+    // Screen readers hear the result once: steps and the final loss of the closed form.
+    const said = page.locator('.tf-sr-only[aria-live="polite"]', { hasText: "Run finished" });
+    await expect(said).toContainText("Run finished: 20 steps, final loss");
+    const loss = toNumber(
+      ((await said.innerText()).match(/final loss ([^.]+\.\d+)/) ?? [])[1] ?? "",
+    );
+    expect(loss, "announced final loss").toBeCloseTo(at(20).loss, 3);
     const seek = page.locator(".tf-seek-bar input");
     for (const n of [20, 13, 2, 1, 0]) {
       await seek.fill(String(n));
