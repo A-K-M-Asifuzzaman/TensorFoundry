@@ -7,11 +7,13 @@ Everything is precomputed by the code in tf_reference. A test fails if a file is
 
 import json
 import sys
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 from random import Random
 
 from tf_reference import gradient_descent as gd
+from tf_reference import statements
 from tf_reference.rng import streams
 
 FOLDER = Path(__file__).parent / "fixtures"
@@ -114,6 +116,48 @@ def rng_streams() -> dict[str, object]:
     return {"label": NOTE, "seeds": seeds}
 
 
+# Starts and rates where an answer changes, for each surface.
+STARTS = {
+    "quadratic": ["5 1", "0 1", "5 0", "0 0", "-3 -2", "10 0.001"],
+    "valley": ["1 1", "-1 1", "1.05 1.05", "-0.5 0.5", "0 0", "2 4", "0.9 0.9", "3 -3"],
+    "saddle": ["1 0", "0 0", "0 1", "1 0.001", "-4 -0.5"],
+    "two-minima": ["0 0", "1 0", "-1 0", "1 3", "0 2", "0.05 0", "9 1", "-9 0", "6 2", "0.001 5"],
+}
+RATES = ["0.001", "0.0125", "0.025", "0.03", "0.0394", "0.04", "0.041", "0.055", "0.07", "0.08"]
+RATES += ["0.081", "0.1"]
+RANDOM_RUNS = 100  # for each surface
+
+
+def sentences() -> dict[str, object]:
+    """Which sentences are true for a run. Read by the tests of the explanations on the website."""
+    random = Random(SEED)  # noqa: S311 - test configurations
+    rows, unsure = [], 0
+    for surface, starts in STARTS.items():
+        settings: list[tuple[str, str, str, int]] = [
+            (x, y, lr, n) for x, y in map(str.split, starts) for lr in RATES for n in (5, 60)
+        ]
+        for _ in range(RANDOM_RUNS):
+            reach = random.choice([2, 10])
+            x, y = (f"{random.uniform(-reach, reach):.2f}" for _ in range(2))
+            steps = random.choice([2, 5, 20, 100, 500])
+            settings.append((x, y, f"{random.uniform(0.001, 0.1):.4f}", steps))
+        for x, y, lr, steps in settings:
+            start = (surface, Decimal(x), Decimal(y), Decimal(lr), steps)
+            if surface == "valley" and statements.rounding_decides(*start):
+                unsure += 1
+                continue
+            answers = [statements.explanations(*start), statements.predictions(*start)]
+            true = [" ".join(k for k, holds in a.items() if holds) for a in answers]
+            rows.append([surface, float(x), float(y), float(lr), steps, *true])
+    return {
+        "label": NOTE,
+        "seed": SEED,
+        "columns": ["surface", "x0", "y0", "lr", "steps", "explanations", "predictions"],
+        "leftOutBecauseChaotic": unsure,
+        "rows": rows,
+    }
+
+
 def text(data: dict[str, object]) -> str:
     """JSON with one row or object on a line, so that a change can be read in a diff."""
     return json.dumps(data).replace("], [", "],\n[").replace("}, ", "},\n") + "\n"
@@ -122,6 +166,7 @@ def text(data: dict[str, object]) -> str:
 def files() -> dict[str, str]:
     return {
         "pl-04.json": text(gradient_descent()),
+        "pl-04-sentences.json": text(sentences()),
         "rng-streams.json": text(rng_streams()),
     }
 
