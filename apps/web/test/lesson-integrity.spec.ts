@@ -255,7 +255,7 @@ test.describe("3. The chart changes nothing by accident", () => {
   test("clicks, double clicks and drags leave a finished run as it is", async ({ page }) => {
     const lab = await new Lab(page).open();
     await finish(lab);
-    const before = await lab.settled();
+    const before = await lab.evidence();
     await lab.svg.scrollIntoViewIfNeeded();
     const box = (await lab.svg.boundingBox()) as {
       x: number;
@@ -286,7 +286,7 @@ test.describe("3. The chart changes nothing by accident", () => {
     await lab.predict("grows");
     await page.locator(".tf-runbar__controls button").nth(1).click();
     await expect(page.locator(".tf-runbar__step")).toContainText("1 / 20");
-    const before = await lab.settled();
+    const before = await lab.evidence();
     await lab.svg.click({ position: { x: 150, y: 90 } });
     expect(await lab.settled()).toEqual(before);
   });
@@ -296,7 +296,7 @@ test.describe("3. The chart changes nothing by accident", () => {
   }) => {
     const lab = await new Lab(page).open();
     await finish(lab);
-    const before = await lab.settled();
+    const before = await lab.evidence();
     const move = page.locator(".tf-move-start button").first();
     const ring = page.locator(".tf-start-ring");
 
@@ -364,7 +364,7 @@ test.describe("3. The chart changes nothing by accident", () => {
     }) => {
       const lab = await new Lab(page).open();
       await finish(lab);
-      const before = await lab.settled();
+      const before = await lab.evidence();
       await lab.svg.tap({ position: { x: 150, y: 90 } });
       expect(await lab.settled()).toEqual(before);
       await page.locator(".tf-move-start button").first().tap();
@@ -426,7 +426,7 @@ test.describe("3. The chart changes nothing by accident", () => {
       const page = await context.newPage();
       const lab = await new Lab(page).open();
       await finish(lab);
-      const before = await lab.settled();
+      const before = await lab.evidence();
       await lab.svg.evaluate((svg) => {
         const box = svg.getBoundingClientRect();
         for (const [dx, dy, end] of [
@@ -469,7 +469,7 @@ test.describe("3. The chart changes nothing by accident", () => {
       const lab = await new Lab(page).open(lang);
       await finish(lab);
       await lab.svg.scrollIntoViewIfNeeded();
-      const before = await lab.settled();
+      const before = await lab.evidence();
       const cdp = await context.newCDPSession(page);
       const touch = (type: string, touchPoints: { x: number; y: number }[]) =>
         cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints });
@@ -583,6 +583,27 @@ test.describe("5. Reload", () => {
     page
       .locator(".tf-stage-pill")
       .evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.stageState));
+
+  test("a step is saved as seen in the same frame in which it is shown", async ({ page }) => {
+    const lab = await new Lab(page).open();
+    await lab.predict("grows");
+    // Read the saved work at the moment "1 / 20" enters the page: a reload then must not forget it.
+    const savedWhenShown = page.evaluate(
+      () =>
+        new Promise<string | null>((resolve) => {
+          new MutationObserver((_, observer) => {
+            const shown = document.querySelector(".tf-runbar__step")?.textContent ?? "";
+            if (!/(^|\D)1 \/ 20/.test(shown)) return;
+            observer.disconnect();
+            resolve(localStorage.getItem("tf-lesson/pl-04/2"));
+          }).observe(document.body, { subtree: true, childList: true, characterData: true });
+        }),
+    );
+    await page.locator(".tf-runbar__controls button").nth(1).click();
+    const saved = JSON.parse((await savedWhenShown) ?? "{}");
+    expect(saved.seen, "the hypothesis is saved as seen, with its prediction").toHaveLength(1);
+    expect(saved.seen[0].prediction.choiceId).toBe("grows");
+  });
 
   test("keeps each stage, twice, and opens nothing", async ({ page }) => {
     const lab = await new Lab(page).open();
@@ -712,7 +733,7 @@ test.describe("6. Records of earlier runs", () => {
       const { lab, text } = await makeRecord(page);
       expect(text).toMatch(TELLS);
       await lab.open(lang);
-      const before = await lab.settled();
+      const before = await lab.evidence();
       for (const how of ["file", "text"]) {
         if (how === "text") await lab.paste(text);
         else {
@@ -778,7 +799,7 @@ test.describe("6. Records of earlier runs", () => {
     await lab.predict("shrinks");
     await page.locator(".tf-runbar__controls button").nth(1).click();
     await expect(page.locator(".tf-runbar__step")).toContainText("1 / 20");
-    const before = await lab.settled();
+    const before = await lab.evidence();
     await lab.paste(text);
     expect(await lab.settled()).toEqual(before);
     await page.locator(".tf-record-panel .tf-notice button").last().click();

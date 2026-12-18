@@ -33,6 +33,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -206,7 +207,8 @@ export function GradientDescentLessonLab({
       left = true;
     };
   }, [locale]);
-  useEffect(() => {
+  // Before the browser paints: a step that can be seen is already saved as seen (no reload gap).
+  useLayoutEffect(() => {
     if (restored) saveLessonState(store);
   }, [restored, store]);
 
@@ -224,7 +226,8 @@ export function GradientDescentLessonLab({
   const runAfterReset = useRef(false);
 
   // What the worker reports goes to the state machine, which ignores it if it is about another run.
-  useEffect(() => {
+  // A layout effect, so that a step is recorded as seen in the same frame in which it is drawn.
+  useLayoutEffect(() => {
     if (!isOurs || finished) return;
     if (store.awaitingWorkerReset) {
       if (view.status !== "ready" || view.furthest !== 0) return;

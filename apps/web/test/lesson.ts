@@ -138,7 +138,9 @@ export class Lab {
   }
 
   /** Everything that a finished run shows. It must be the same before and after a gesture. */
-  /** The evidence once it has stopped changing: two reads 300 ms apart agree (at most 5 s). */
+  /** The evidence after an action, once two reads 300 ms apart agree (at most 5 s), so that a
+   * change the action makes a little later is still seen. Not for the reading before the action:
+   * the page saves a step in the frame that shows it, so that reading needs no wait. */
   async settled() {
     let last = JSON.stringify(await this.evidence());
     for (let i = 0; i < 16; i++) {
