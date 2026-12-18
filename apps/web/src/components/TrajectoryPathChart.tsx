@@ -137,6 +137,23 @@ export function TrajectoryPathChart({
       })
       .join(" ");
 
+  // A contour label that the path runs through is left out; its line stays.
+  const pathPx = useMemo(
+    () => finitePts.map((p) => mapDataToSvg(p.x, p.y, bounds, innerW, innerH, PAD_L, PAD_T)),
+    [finitePts, bounds, innerW, innerH],
+  );
+  const onPath = (x: number, y: number) =>
+    pathPx.some((q, i) => {
+      const r = pathPx[i - 1] ?? q;
+      const dx = q.sx - r.sx;
+      const dy = q.sy - r.sy;
+      const t = Math.max(
+        0,
+        Math.min(1, ((x - r.sx) * dx + (y - r.sy) * dy) / (dx * dx + dy * dy || 1)),
+      );
+      return Math.hypot(x - r.sx - t * dx, y - r.sy - t * dy) < 12;
+    });
+
   const activePt =
     finitePts.find((p) => p.step === activeStep) ?? finitePts[finitePts.length - 1] ?? null;
 
@@ -368,7 +385,9 @@ export function TrajectoryPathChart({
                 {contourField.levels.map((lvl) => (
                   <g key={`lvl-${lvl.level}`}>
                     <path className="tf-path-contour" data-level={lvl.level} d={lvl.pathD} />
-                    {lvl.labelX !== null && lvl.labelY !== null ? (
+                    {lvl.labelX !== null &&
+                    lvl.labelY !== null &&
+                    !onPath(lvl.labelX, lvl.labelY) ? (
                       <text
                         className="tf-path-contour-label"
                         x={lvl.labelX}
