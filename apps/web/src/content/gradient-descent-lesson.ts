@@ -519,7 +519,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
       retryWorkerBtn: "Try again",
       precomputedFallbackTitle: "An example that was computed earlier",
       precomputedFallbackNote:
-        "Precomputed (PL-04 v1.1.0, quadratic bowl, start (5, 1), η = 0.09, seed 0; checked by scripts/verify_lesson_examples.py). Loss at steps 0 to 4: 25.0000 → 29.8825 → 39.0894 → 54.7821 → 80.3840.",
+        "Precomputed (PL-04 v1.1.0, quadratic bowl, start (5, 1), η = 0.09, seed 0, written 2026-12-17; checked by scripts/verify_lesson_examples.py). Loss at steps 0 to 4: 25.0000 → 29.8825 → 39.0894 → 54.7821 → 80.3840.",
       lossChartTitle: "Loss by step",
       freeExploreLabel: "Free exploration",
       freeExploreHelp:
@@ -847,7 +847,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
       retryWorkerBtn: "আবার চেষ্টা করুন",
       precomputedFallbackTitle: "আগে হিসাব করা একটি উদাহরণ",
       precomputedFallbackNote:
-        "পূর্ব-হিসাবকৃত (PL-04 v1.1.0, দ্বিঘাত বাটি, শুরু (৫, ১), η = ০.০৯, বীজ ০; scripts/verify_lesson_examples.py দিয়ে যাচাই করা)। ০ থেকে ৪ ধাপে ক্ষতি: ২৫.০০০০ → ২৯.৮৮২৫ → ৩৯.০৮৯৪ → ৫৪.৭৮২১ → ৮০.৩৮৪০।",
+        "পূর্ব-হিসাবকৃত (PL-04 v1.1.0, দ্বিঘাত বাটি, শুরু (৫, ১), η = ০.০৯, বীজ ০, লেখা হয়েছে ২০২৬-১২-১৭; scripts/verify_lesson_examples.py দিয়ে যাচাই করা)। ০ থেকে ৪ ধাপে ক্ষতি: ২৫.০০০০ → ২৯.৮৮২৫ → ৩৯.০৮৯৪ → ৫৪.৭৮২১ → ৮০.৩৮৪০।",
       lossChartTitle: "ধাপে ধাপে ক্ষতি",
       freeExploreLabel: "মুক্ত অনুসন্ধান",
       freeExploreHelp:
