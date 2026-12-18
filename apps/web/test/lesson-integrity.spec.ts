@@ -1021,12 +1021,30 @@ test.describe("The page at every size, also after the run", () => {
           await page.waitForTimeout(300);
           // The run bar is pinned over the page on a phone held sideways. Axe counts a button under it
           // as too small; whether pinned parts hide focused controls is tested in "N1" instead.
+          // Which control is under the pinned bar depends only on how far the page is scrolled, so
+          // the page is checked with the pinned bar hidden and then the bar on its own.
           await page.evaluate(() => scrollTo(0, 0));
-          const { violations } = await new AxeBuilder({ page })
-            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
-            .analyze();
+          const axe = () =>
+            new AxeBuilder({ page }).withTags([
+              "wcag2a",
+              "wcag2aa",
+              "wcag21a",
+              "wcag21aa",
+              "wcag22aa",
+              "best-practice",
+            ]);
+          const bar = page.locator(".tf-workspace__runbar-slot");
+          const pinned = await bar.evaluate((e) =>
+            ["sticky", "fixed"].includes(getComputedStyle(e).position),
+          );
+          if (pinned) await bar.evaluate((e) => ((e as HTMLElement).style.visibility = "hidden"));
+          const { violations } = await axe().analyze();
+          if (pinned) await bar.evaluate((e) => ((e as HTMLElement).style.visibility = ""));
+          const onBar = pinned
+            ? (await axe().include(".tf-workspace__runbar-slot").analyze()).violations
+            : [];
           expect(
-            violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`),
+            [...violations, ...onBar].map((v) => `${v.id}: ${v.nodes[0]?.html}`),
             `${lang} ${when}`,
           ).toEqual([]);
           const bad = await page.evaluate(

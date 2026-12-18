@@ -308,6 +308,7 @@ test.describe("Layout, CLS, keyboard, fonts", () => {
           .locator(sel)
           .first()
           .evaluate((el) => {
+            if (getComputedStyle(el).display === "none") return true; // a side panel from 1280 px
             const r = el.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             return hit !== null && (hit === el || el.contains(hit));
