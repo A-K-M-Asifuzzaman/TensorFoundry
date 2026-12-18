@@ -129,7 +129,7 @@ need = [
     "docs/phases/P00-ACCEPTANCE.md",
 ]
 report([f for f in need if not (ROOT / f).is_file()], "governance files exist", len(need))
-check(len(list((ROOT / "docs/adr").glob("0*.md"))) == 11, "11 decision records")
+check(len(list((ROOT / "docs/adr").glob("0*.md"))) == 12, "12 decision records")
 
 # ---- Concept graph (document 05)
 rows = re.findall(r"^\| ([A-Z]{2}-\d\d) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$", doc(5), re.M)
