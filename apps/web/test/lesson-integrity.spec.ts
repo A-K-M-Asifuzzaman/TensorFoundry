@@ -330,6 +330,115 @@ const finish = async (lab: Lab) => {
   await expect(lab.exercises).toHaveCount(2);
 };
 
+test.describe("2b. Labels at the edges of the domain (R04-07)", () => {
+  /** Every label of both charts: its text, and how far it reaches past its chart, in px. */
+  const labels = (page: Page) =>
+    page.locator("svg text.tf-chart-label, svg text.tf-path-contour-label").evaluateAll((all) => {
+      // The ink of the glyphs, from the baseline and the font of the text: its box is the em box,
+      // which in Bangla fonts is twice as tall as the digits. Rotated text keeps its box.
+      const ctx = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+      const ink = (e: SVGTextElement, r: DOMRect) => {
+        const ctm = e.getScreenCTM();
+        if (!ctm || e.hasAttribute("transform")) return [r.left, r.top, r.right, r.bottom];
+        const cs = getComputedStyle(e);
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const m = ctx.measureText(e.textContent ?? "");
+        const base = ctm.f + ctm.d * Number(e.getAttribute("y"));
+        return [
+          r.left,
+          base - m.actualBoundingBoxAscent,
+          r.right,
+          base + m.actualBoundingBoxDescent,
+        ];
+      };
+      return all.map((e) => {
+        const svg = (e as SVGTextElement).ownerSVGElement as SVGSVGElement;
+        const outer = svg.getBoundingClientRect();
+        const r = e.getBoundingClientRect();
+        return {
+          text: e.textContent ?? "",
+          axis: `${svg.classList}:${(e as SVGTextElement).dataset.axis ?? e.getAttribute("text-anchor")}`,
+          contour: e.classList.contains("tf-path-contour-label"),
+          box: ink(e as SVGTextElement, r),
+          past: Math.max(
+            outer.left - r.left,
+            r.right - outer.right,
+            outer.top - r.top,
+            r.bottom - outer.bottom,
+          ),
+        };
+      });
+    });
+
+  for (const lang of LANGS) {
+    test(`${lang}: extreme values keep their sign and digits, and stay inside the chart`, async ({
+      page,
+    }) => {
+      const lab = await new Lab(page).open(lang);
+      await lab.cycle();
+      await lab.exploring.check();
+      for (const view of [
+        { surface: "valley" as const, x0: -10, y0: -10, lr: 0.085, steps: 3 },
+        { surface: "quadratic" as const, x0: 5, y0: 1, lr: 0.07, steps: 20 },
+        { surface: "saddle" as const, x0: 5, y0: 0.001, lr: 0.1, steps: 60 },
+      ]) {
+        await lab.set(view);
+        await lab.runButton.click();
+        await expect(page.locator(".tf-run-next button, .tf-run-next p:not([id])")).toBeVisible({
+          timeout: 15_000,
+        });
+        const all = await labels(page);
+        expect(all.length, JSON.stringify(view)).toBeGreaterThan(8);
+        for (const { text, past } of all) {
+          // Tolerance 1 px: anti-aliasing of the glyph edge, not a clipped character.
+          expect(past, `${text} reaches ${past.toFixed(1)} px past its chart`).toBeLessThanOrEqual(
+            1,
+          );
+          if (/[0-9০-৯]/.test(text)) expect(Number.isFinite(toNumber(text)), text).toBe(true);
+        }
+        // No label covers another, so each stays readable (ink boxes; 1 px for anti-aliasing).
+        for (const [i, p] of all.entries()) {
+          for (const q of all.slice(i + 1)) {
+            const [a, b] = [p.box, q.box];
+            const w = Math.min(a[2] ?? 0, b[2] ?? 0) - Math.max(a[0] ?? 0, b[0] ?? 0);
+            const h = Math.min(a[3] ?? 0, b[3] ?? 0) - Math.max(a[1] ?? 0, b[1] ?? 0);
+            if (!p.contour && !q.contour) {
+              expect(
+                Math.min(w, h),
+                `${p.text} ${p.axis} ${p.box} covers ${q.text} ${q.axis} ${q.box}`,
+              ).toBeLessThanOrEqual(3);
+            }
+          }
+        }
+        const axes = Object.groupBy(
+          all.filter((l) => !l.contour && /^[−\d০-৯.e]+$/.test(l.text)),
+          (l) => l.axis,
+        );
+        for (const [axis, ticks = []] of Object.entries(axes)) {
+          const values = ticks.map((l) => toNumber(l.text));
+          expect(new Set(values).size, `${axis} ticks are distinct`).toBe(values.length);
+        }
+      }
+    });
+  }
+
+  test("the draft start names the exact start that would be used", async ({ page }) => {
+    const lab = await new Lab(page).open();
+    await lab.cycle();
+    await lab.exploring.check();
+    await lab.set({ surface: "saddle", x0: 5, y0: 0.001, lr: 0.1, steps: 60 });
+    await page.locator(".tf-move-start button").first().click();
+    const ring = page.locator(".tf-start-ring");
+    await expect(ring).toHaveAttribute("aria-label", /\(5, 0\.001\)/);
+    await expect(page.locator(".tf-move-start")).toContainText("y₀ = 0.001");
+    await lab.open("bn");
+    await lab.exploring.check();
+    await lab.set({ surface: "saddle", x0: 5, y0: 0.001, lr: 0.1, steps: 60 });
+    await page.locator(".tf-move-start button").first().click();
+    await expect(ring).toHaveAttribute("aria-label", /\(৫, ০\.০০১\)/);
+  });
+});
+
 test.describe("3. The chart changes nothing by accident", () => {
   test("clicks, double clicks and drags leave a finished run as it is", async ({ page }) => {
     const lab = await new Lab(page).open();

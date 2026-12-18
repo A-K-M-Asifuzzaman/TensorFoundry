@@ -1,5 +1,5 @@
 import type { Surface } from "@tensorfoundry/kernels";
-import { formatNumber, type Locale, toLocaleDigits } from "@tensorfoundry/ui";
+import { formatNumber, formatTick, type Locale, toLocaleDigits } from "@tensorfoundry/ui";
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { LESSON_COPY } from "../content/gradient-descent-lesson.ts";
 import {
@@ -33,7 +33,10 @@ export interface TrajectoryPathChartProps {
 
 const DEFAULT_W = 540;
 export const PLOT_HEIGHT = 280;
-const PAD_L = 52;
+/** The least room left of the plot; more when the numbers at the y axis are long (R04-07). */
+const PAD_L_MIN = 52;
+/** A generous width of one character of a tick label at 13 px, in either script. */
+const CHAR_PX = 8;
 const PAD_R = 20;
 const PAD_T = 18;
 const PAD_B = 42;
@@ -49,12 +52,9 @@ const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowDown: [0, -1],
 };
 
-function formatCompactTick(val: number, locale: Locale): string {
-  const clean = Math.abs(val) < 1e-12 ? 0 : val;
-  const rounded = Number(clean.toFixed(2));
-  const raw = Object.is(rounded, -0) ? "0" : String(rounded).replace("-", "−");
-  return toLocaleDigits(raw, locale);
-}
+/** A tick of an axis, exact and distinct from its neighbours; scientific far from 0 (R04-07). */
+const tickLabel = (v: number, ticks: readonly number[], locale: Locale) =>
+  formatTick(v, locale, ticks.length > 1 ? Math.abs((ticks[1] ?? 0) - (ticks[0] ?? 0)) : undefined);
 
 /**
  * The path of the point over the contour lines of the surface.
@@ -116,31 +116,36 @@ export function TrajectoryPathChart({
   );
 
   const bounds = useMemo(() => computeSurfaceBounds(surface, finitePts), [surface, finitePts]);
+  const padL = Math.max(
+    PAD_L_MIN,
+    14 +
+      CHAR_PX * Math.max(...bounds.yTicks.map((t) => tickLabel(t, bounds.yTicks, locale).length)),
+  );
   const markers = SURFACE_MARKERS[surface];
-  const innerW = Math.max(60, svgWidth - PAD_L - PAD_R);
+  const innerW = Math.max(60, svgWidth - padL - PAD_R);
   const innerH = Math.max(60, PLOT_HEIGHT - PAD_T - PAD_B);
 
-  const mapX = (x: number) => mapDataToSvg(x, 0, bounds, innerW, innerH, PAD_L, PAD_T).sx;
-  const mapY = (y: number) => mapDataToSvg(0, y, bounds, innerW, innerH, PAD_L, PAD_T).sy;
+  const mapX = (x: number) => mapDataToSvg(x, 0, bounds, innerW, innerH, padL, PAD_T).sx;
+  const mapY = (y: number) => mapDataToSvg(0, y, bounds, innerW, innerH, padL, PAD_T).sy;
 
   const contourField = useMemo(
-    () => computeContours(surface, bounds, innerW, innerH, PAD_L, PAD_T),
-    [surface, bounds, innerW, innerH],
+    () => computeContours(surface, bounds, innerW, innerH, padL, PAD_T),
+    [surface, bounds, innerW, innerH, padL],
   );
 
   const lineTo = (last: number) =>
     finitePts
       .filter((p) => p.step <= last)
       .map((p, i) => {
-        const { sx, sy } = mapDataToSvg(p.x, p.y, bounds, innerW, innerH, PAD_L, PAD_T);
+        const { sx, sy } = mapDataToSvg(p.x, p.y, bounds, innerW, innerH, padL, PAD_T);
         return `${i === 0 ? "M" : "L"}${sx.toFixed(2)},${sy.toFixed(2)}`;
       })
       .join(" ");
 
   // A contour label that the path runs through is left out; its line stays.
   const pathPx = useMemo(
-    () => finitePts.map((p) => mapDataToSvg(p.x, p.y, bounds, innerW, innerH, PAD_L, PAD_T)),
-    [finitePts, bounds, innerW, innerH],
+    () => finitePts.map((p) => mapDataToSvg(p.x, p.y, bounds, innerW, innerH, padL, PAD_T)),
+    [finitePts, bounds, innerW, innerH, padL],
   );
   const onPath = (x: number, y: number) =>
     pathPx.some((q, i) => {
@@ -158,8 +163,8 @@ export function TrajectoryPathChart({
     finitePts.find((p) => p.step === activeStep) ?? finitePts[finitePts.length - 1] ?? null;
 
   const arrow = useMemo(
-    () => computeDescentArrow(activePt, activeGrad, bounds, innerW, innerH, PAD_L, PAD_T, 30),
-    [activePt, activeGrad, bounds, innerW, innerH],
+    () => computeDescentArrow(activePt, activeGrad, bounds, innerW, innerH, padL, PAD_T, 30),
+    [activePt, activeGrad, bounds, innerW, innerH, padL],
   );
 
   const start = finitePts[0] ?? { x: 0, y: 0 };
@@ -181,7 +186,7 @@ export function TrajectoryPathChart({
     if (!rect || rect.width <= 0) return;
     const sx = ((clientX - rect.left) / rect.width) * svgWidth;
     const sy = ((clientY - rect.top) / rect.height) * PLOT_HEIGHT;
-    const { x, y } = mapSvgToData(sx, sy, bounds, innerW, innerH, PAD_L, PAD_T);
+    const { x, y } = mapSvgToData(sx, sy, bounds, innerW, innerH, padL, PAD_T);
     setDraft(allowed(x, y));
   };
   const leave = () => {
@@ -332,7 +337,7 @@ export function TrajectoryPathChart({
               {/* Subtle plot surface frame */}
               <rect
                 className="tf-path-surface-bg"
-                x={PAD_L}
+                x={padL}
                 y={PAD_T}
                 width={innerW}
                 height={innerH}
@@ -343,21 +348,21 @@ export function TrajectoryPathChart({
                 const cy = mapY(yt);
                 return (
                   <g key={`y-${yt}`}>
-                    <line
-                      className="tf-chart-grid"
-                      x1={PAD_L}
-                      x2={PAD_L + innerW}
-                      y1={cy}
-                      y2={cy}
-                    />
-                    <text className="tf-chart-label" x={PAD_L - 8} y={cy + 4} textAnchor="end">
-                      {formatCompactTick(yt, locale)}
+                    <line className="tf-chart-grid" x1={padL} x2={padL + innerW} y1={cy} y2={cy} />
+                    <text
+                      className="tf-chart-label"
+                      data-axis="y"
+                      x={padL - 8}
+                      y={cy + 4}
+                      textAnchor="end"
+                    >
+                      {tickLabel(yt, bounds.yTicks, locale)}
                     </text>
                   </g>
                 );
               })}
 
-              {bounds.xTicks.map((xt) => {
+              {bounds.xTicks.map((xt, i, all) => {
                 const cx = mapX(xt);
                 return (
                   <g key={`x-${xt}`}>
@@ -368,13 +373,15 @@ export function TrajectoryPathChart({
                       y1={PAD_T + innerH}
                       y2={PAD_T + innerH + 5}
                     />
+                    {/* The numbers at the ends point inwards, away from the y axis and the edge. */}
                     <text
                       className="tf-chart-label"
+                      data-axis="x"
                       x={cx}
                       y={PAD_T + innerH + 19}
-                      textAnchor="middle"
+                      textAnchor={i === 0 ? "start" : i === all.length - 1 ? "end" : "middle"}
                     >
-                      {formatCompactTick(xt, locale)}
+                      {tickLabel(xt, bounds.xTicks, locale)}
                     </text>
                   </g>
                 );
@@ -394,7 +401,7 @@ export function TrajectoryPathChart({
                         y={lvl.labelY}
                         textAnchor="middle"
                       >
-                        {formatCompactTick(lvl.level, locale)}
+                        {formatTick(lvl.level, locale)}
                       </text>
                     ) : null}
                   </g>
@@ -404,23 +411,17 @@ export function TrajectoryPathChart({
               {/* Axes */}
               <line
                 className="tf-chart-axis"
-                x1={PAD_L}
-                x2={PAD_L + innerW}
+                x1={padL}
+                x2={padL + innerW}
                 y1={PAD_T + innerH}
                 y2={PAD_T + innerH}
               />
-              <line
-                className="tf-chart-axis"
-                x1={PAD_L}
-                x2={PAD_L}
-                y1={PAD_T}
-                y2={PAD_T + innerH}
-              />
+              <line className="tf-chart-axis" x1={padL} x2={padL} y1={PAD_T} y2={PAD_T + innerH} />
 
               {/* Axis titles with WCAG AA ink contrast in both light & dark modes (A8) */}
               <text
                 className="tf-chart-label tf-chart-label--ink"
-                x={PAD_L + innerW / 2}
+                x={padL + innerW / 2}
                 y={PLOT_HEIGHT - 6}
                 textAnchor="middle"
                 fontWeight="600"
@@ -446,7 +447,7 @@ export function TrajectoryPathChart({
                   bounds,
                   innerW,
                   innerH,
-                  PAD_L,
+                  padL,
                   PAD_T,
                 );
                 const label = bn ? m.labelBn : m.labelEn;
@@ -506,7 +507,7 @@ export function TrajectoryPathChart({
                   className="tf-start-ring"
                   role="button"
                   tabIndex={0}
-                  aria-label={`${t.moveHandle} (${formatCompactTick(draft.x, locale)}, ${formatCompactTick(draft.y, locale)})`}
+                  aria-label={`${t.moveHandle} (${formatTick(draft.x, locale)}, ${formatTick(draft.y, locale)})`}
                   {...hold}
                 >
                   <circle
@@ -576,8 +577,7 @@ export function TrajectoryPathChart({
                     {t.moveHelp} {finished ? t.moveKeeps : ""}
                   </p>
                   <output className="tf-tabular">
-                    x₀ = {formatCompactTick(draft.x, locale)}, y₀ ={" "}
-                    {formatCompactTick(draft.y, locale)}
+                    x₀ = {formatTick(draft.x, locale)}, y₀ = {formatTick(draft.y, locale)}
                   </output>
                   <button
                     type="button"

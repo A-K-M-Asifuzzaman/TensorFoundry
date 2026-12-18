@@ -44,7 +44,7 @@ export const toNumber = (text: string) =>
   Number(
     text
       .replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)))
-      .replace("−", "-")
+      .replaceAll("−", "-")
       .replaceAll(",", ""),
   );
 
@@ -178,7 +178,7 @@ export class Lab {
         text: t.textContent ?? "",
         x: Number(t.getAttribute("x")),
         y: Number(t.getAttribute("y")) - 4, // the baseline is 4 px below the tick
-        axis: t.getAttribute("text-anchor") === "middle" ? "x" : "y",
+        axis: (t as SVGTextElement).dataset.axis === "x" ? "x" : "y",
       })),
     );
     const line = (axis: "x" | "y") => {
