@@ -14,7 +14,8 @@ const ALL = process.env.MUT_SET === "extra" ? EXTRA : KNOWN;
 // MUT_WT: the worktree; TF_E2E_PORT (passed on) keeps its test servers apart from other runs.
 const R = process.env.MUT_WT;
 if (!R) throw new Error("set MUT_WT to a separate git worktree of the commit under test");
-const only = process.argv[2] ? new RegExp(`^(${process.argv[2]})$`) : null;
+// Ids to run, separated by | or a comma: compared as strings, never made into a pattern.
+const only = process.argv[2] ? new Set(process.argv[2].split(/[|,]/)) : null;
 const sh = (c, t = 900000) =>
   spawnSync("sh", ["-c", c], {
     cwd: R,
@@ -65,7 +66,7 @@ const log = (l) => {
 };
 if (!only) log(go("control"));
 for (const [id, sev, what, f, a, b] of ALL) {
-  if (only && !only.test(id)) continue;
+  if (only && !only.has(id)) continue;
   const q = `${R}/${f}`;
   const o = fs.readFileSync(q, "utf8");
   const t = typeof a === "string" ? o.replace(a, () => b) : o.replace(a, b);
