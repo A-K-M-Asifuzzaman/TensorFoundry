@@ -100,6 +100,29 @@ describe("Texts about a finished run", () => {
       assert.doesNotMatch(latin(wrongFeedback), /0\.75|alternat|flip/);
     }
   });
+
+  it("say that the run stopped on a number too large only when it did (R04-02)", () => {
+    // Two minima from (5, 1) with eta 0.1: the steps grow; two steps end on schedule, ten overflow.
+    const grows = { ...DEFAULT, surface: "two-minima", x0: 5, y0: 1, lr: 0.1 } as const;
+    const stopped = { en: "and the run stopped there", bn: "রান সেখানেই থেমেছে" };
+    const scheduled = { en: "This run ended after its steps", bn: "নির্ধারিত ধাপ শেষ করে থেমেছে" };
+    for (const [steps, end] of [
+      [2, "completed"],
+      [10, "failed"],
+    ] as const) {
+      const snap = finished({ ...grows, steps });
+      assert.equal(snap.end, end);
+      for (const locale of ["en", "bn"] as const) {
+        const text = buildMechanismChallenge(snap, locale).correctFeedback;
+        assert.equal(
+          text.includes(stopped[locale]),
+          end === "failed",
+          `${locale} ${steps}: ${text}`,
+        );
+        assert.equal(text.includes(scheduled[locale]), end === "completed", `${locale}: ${text}`);
+      }
+    }
+  });
 });
 
 describe("Comparison with the prediction", () => {
