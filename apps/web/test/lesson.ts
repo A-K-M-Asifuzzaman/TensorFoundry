@@ -138,6 +138,18 @@ export class Lab {
   }
 
   /** Everything that a finished run shows. It must be the same before and after a gesture. */
+  /** The evidence once it has stopped changing: two reads 300 ms apart agree (at most 5 s). */
+  async settled() {
+    let last = JSON.stringify(await this.evidence());
+    for (let i = 0; i < 16; i++) {
+      await this.page.waitForTimeout(300);
+      const now = JSON.stringify(await this.evidence());
+      if (now === last) break;
+      last = now;
+    }
+    return JSON.parse(last) as Awaited<ReturnType<Lab["evidence"]>>;
+  }
+
   async evidence() {
     return this.page.evaluate(() => {
       const text = (s: string) =>

@@ -242,14 +242,24 @@ test.describe("Layout, CLS, keyboard, fonts", () => {
           await routeReq.continue();
         });
         await page.addInitScript(() => {
-          const w = window as unknown as { __tfCls?: number };
+          const w = window as unknown as { __tfCls?: number; __tfMoved?: string[] };
           w.__tfCls = 0;
+          w.__tfMoved = [];
           try {
             new PerformanceObserver((list) => {
               for (const entry of list.getEntries()) {
-                const shift = entry as unknown as { value?: number; hadRecentInput?: boolean };
+                const shift = entry as unknown as {
+                  value?: number;
+                  hadRecentInput?: boolean;
+                  sources?: { node?: Element | null }[];
+                };
                 if (!shift.hadRecentInput && typeof shift.value === "number") {
                   w.__tfCls = (w.__tfCls ?? 0) + shift.value;
+                  // What moved, so that a failure on another system can be understood.
+                  for (const source of shift.sources ?? []) {
+                    const name = source.node?.getAttribute?.("class") ?? source.node?.nodeName;
+                    if (name) w.__tfMoved?.push(`${name} (${shift.value.toFixed(3)})`);
+                  }
                 }
               }
             }).observe({ type: "layout-shift", buffered: true });
@@ -263,10 +273,14 @@ test.describe("Layout, CLS, keyboard, fonts", () => {
         await page.waitForTimeout(250);
         await expect(page.locator("h1")).toBeVisible();
         if (browserName === "chromium") {
-          const cls = await page.evaluate(
-            () => (window as unknown as { __tfCls?: number }).__tfCls ?? 0,
-          );
-          expect(cls, `${route} at ${width}px delayed-font CLS=${cls}`).toBeLessThanOrEqual(0.1);
+          const { cls, moved } = await page.evaluate(() => {
+            const w = window as unknown as { __tfCls?: number; __tfMoved?: string[] };
+            return { cls: w.__tfCls ?? 0, moved: (w.__tfMoved ?? []).slice(0, 6).join("; ") };
+          });
+          expect(
+            cls,
+            `${route} at ${width}px delayed-font CLS=${cls}: ${moved}`,
+          ).toBeLessThanOrEqual(0.1);
         }
         await ctx.close();
       }

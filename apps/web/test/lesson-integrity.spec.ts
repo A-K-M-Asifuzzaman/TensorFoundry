@@ -247,7 +247,7 @@ test.describe("3. The chart changes nothing by accident", () => {
   test("clicks, double clicks and drags leave a finished run as it is", async ({ page }) => {
     const lab = await new Lab(page).open();
     await finish(lab);
-    const before = await lab.evidence();
+    const before = await lab.settled();
     await lab.svg.scrollIntoViewIfNeeded();
     const box = (await lab.svg.boundingBox()) as {
       x: number;
@@ -268,7 +268,7 @@ test.describe("3. The chart changes nothing by accident", () => {
       await page.mouse.move(x + 60, y + 30, { steps: 5 });
       await page.mouse.up();
     }
-    expect(await lab.evidence()).toEqual(before);
+    expect(await lab.settled()).toEqual(before);
   });
 
   test("a saved prediction and a half-finished run survive clicks on the chart", async ({
@@ -278,9 +278,9 @@ test.describe("3. The chart changes nothing by accident", () => {
     await lab.predict("grows");
     await page.locator(".tf-runbar__controls button").nth(1).click();
     await expect(page.locator(".tf-runbar__step")).toContainText("1 / 20");
-    const before = await lab.evidence();
+    const before = await lab.settled();
     await lab.svg.click({ position: { x: 150, y: 90 } });
-    expect(await lab.evidence()).toEqual(before);
+    expect(await lab.settled()).toEqual(before);
   });
 
   test("the start point moves on request: mouse, keyboard, cancel, and the old run stays", async ({
@@ -288,7 +288,7 @@ test.describe("3. The chart changes nothing by accident", () => {
   }) => {
     const lab = await new Lab(page).open();
     await finish(lab);
-    const before = await lab.evidence();
+    const before = await lab.settled();
     const move = page.locator(".tf-move-start button").first();
     const ring = page.locator(".tf-start-ring");
 
@@ -301,9 +301,9 @@ test.describe("3. The chart changes nothing by accident", () => {
     await expect(move).toBeFocused();
     await move.click();
     await lab.svg.click({ position: { x: 150, y: 90 } });
-    expect(await lab.evidence()).toEqual(before);
+    expect(await lab.settled()).toEqual(before);
     await page.locator(".tf-move-start button").last().click();
-    expect(await lab.evidence()).toEqual(before);
+    expect(await lab.settled()).toEqual(before);
 
     // Drag the ring 60 px to the left and 40 px down, then use it.
     const { x, y } = await lab.scale();
@@ -329,7 +329,7 @@ test.describe("3. The chart changes nothing by accident", () => {
     await expect(page.locator(".tf-gate input[type=radio]").first()).toBeVisible();
     await expect(page.locator(".tf-runs__list button")).toHaveCount(1);
     await page.locator(".tf-runs__list button").first().click();
-    const again = await lab.evidence();
+    const again = await lab.settled();
     expect(again.explain).toEqual(before.explain);
     expect(again.prediction).toEqual(before.prediction);
     expect(again.exercises).toBe(2);
@@ -356,15 +356,15 @@ test.describe("3. The chart changes nothing by accident", () => {
     }) => {
       const lab = await new Lab(page).open();
       await finish(lab);
-      const before = await lab.evidence();
+      const before = await lab.settled();
       await lab.svg.tap({ position: { x: 150, y: 90 } });
-      expect(await lab.evidence()).toEqual(before);
+      expect(await lab.settled()).toEqual(before);
       await page.locator(".tf-move-start button").first().tap();
       const text = page.locator(".tf-move-start output");
       const was = await text.innerText();
       await lab.svg.tap({ position: { x: 150, y: 90 } });
       await expect(text).not.toHaveText(was);
-      expect(await lab.evidence()).toEqual(before);
+      expect(await lab.settled()).toEqual(before);
     });
 
     test("a pointer that the browser takes away, or a second finger, puts the ring back", async ({
@@ -418,7 +418,7 @@ test.describe("3. The chart changes nothing by accident", () => {
       const page = await context.newPage();
       const lab = await new Lab(page).open();
       await finish(lab);
-      const before = await lab.evidence();
+      const before = await lab.settled();
       await lab.svg.evaluate((svg) => {
         const box = svg.getBoundingClientRect();
         for (const [dx, dy, end] of [
@@ -442,7 +442,7 @@ test.describe("3. The chart changes nothing by accident", () => {
         }
       });
       // A click after a swipe is what a buggy browser could send; a finished run must ignore it too.
-      expect(await lab.evidence()).toEqual(before);
+      expect(await lab.settled()).toEqual(before);
       await context.close();
       return;
     }
@@ -461,7 +461,7 @@ test.describe("3. The chart changes nothing by accident", () => {
       const lab = await new Lab(page).open(lang);
       await finish(lab);
       await lab.svg.scrollIntoViewIfNeeded();
-      const before = await lab.evidence();
+      const before = await lab.settled();
       const cdp = await context.newCDPSession(page);
       const touch = (type: string, touchPoints: { x: number; y: number }[]) =>
         cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints });
@@ -496,7 +496,7 @@ test.describe("3. The chart changes nothing by accident", () => {
       await swipe(-120, 0);
       await swipe(0, -80, 2);
       for (let i = 0; i < 4; i++) await swipe(10, i % 2 ? -50 : 50);
-      expect(await lab.evidence()).toEqual(before);
+      expect(await lab.settled()).toEqual(before);
       // The scroll back must not throw the reader hundreds of pixels away.
       expect(Math.abs((await top()) - from)).toBeLessThan(400);
       await context.close();
@@ -704,7 +704,7 @@ test.describe("6. Records of earlier runs", () => {
       const { lab, text } = await makeRecord(page);
       expect(text).toMatch(TELLS);
       await lab.open(lang);
-      const before = await lab.evidence();
+      const before = await lab.settled();
       for (const how of ["file", "text"]) {
         if (how === "text") await lab.paste(text);
         else {
@@ -726,7 +726,7 @@ test.describe("6. Records of earlier runs", () => {
             ].map((e) => (e as HTMLInputElement).value),
         );
         expect(page_).not.toMatch(TELLS);
-        expect(await lab.evidence()).toEqual(before);
+        expect(await lab.settled()).toEqual(before);
         await page.locator(".tf-record-panel .tf-notice button").last().click();
       }
     });
@@ -770,9 +770,9 @@ test.describe("6. Records of earlier runs", () => {
     await lab.predict("shrinks");
     await page.locator(".tf-runbar__controls button").nth(1).click();
     await expect(page.locator(".tf-runbar__step")).toContainText("1 / 20");
-    const before = await lab.evidence();
+    const before = await lab.settled();
     await lab.paste(text);
-    expect(await lab.evidence()).toEqual(before);
+    expect(await lab.settled()).toEqual(before);
     await page.locator(".tf-record-panel .tf-notice button").last().click();
     await lab.run();
     expect((await lab.exported()).record).toMatchObject({
