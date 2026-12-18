@@ -101,7 +101,11 @@ export function TransferExercises({
       <h2 className="tf-subheading" id="l05-transfer-heading">
         {copy.transferHeading}
       </h2>
-      <p className="tf-muted">{unlocked ? copy.transferIntro : copy.transferLockedNote}</p>
+      <p className="tf-muted">
+        {unlocked
+          ? `${copy.transferIntro} ${copy.labels.exercisesNotSaved}`
+          : copy.transferLockedNote}
+      </p>
       {unlocked ? (
         <div className="tf-transfer-grid">
           {copy.transferQuestions.map((q) => (

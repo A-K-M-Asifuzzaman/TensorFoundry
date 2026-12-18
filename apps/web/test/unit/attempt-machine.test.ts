@@ -20,14 +20,30 @@ import {
   toRuntimePrediction,
 } from "../../src/lib/attempt-machine.ts";
 import { computeMaxDrawnGap } from "../../src/lib/explanation-engine.ts";
-import { parseLessonState, replay, serializeLessonState } from "../../src/lib/lesson-state.ts";
-import { act, choice, cycle, DEFAULT, finished, runToEnd, unsure } from "./helpers.ts";
+import {
+  act,
+  choice,
+  cycle,
+  DEFAULT,
+  finished,
+  parse,
+  replay,
+  runToEnd,
+  serialize,
+  unsure,
+} from "./helpers.ts";
 
 const fresh = () => createInitialStore(DEFAULT, 42);
 const predict = (id: string) => ({ type: "SAVE_PREDICTION", submission: choice(id) }) as const;
 const configure = (change: Partial<GradientDescentConfig>) =>
   ({ type: "UPDATE_CONFIG", config: { ...DEFAULT, ...change } }) as const;
-const claim: ImportedClaim = { configKey: "x", summary: { loss: 1 }, steps: 20, end: "completed" };
+const claim: ImportedClaim = {
+  configKey: "x",
+  summary: { loss: 1 },
+  steps: 20,
+  end: "completed",
+  dataset: "quadratic",
+};
 const record = (snap: CompletedRunSnapshot) =>
   buildExperimentRecordFromSnapshot(
     snap,
@@ -227,7 +243,7 @@ describe("Random sequences of 18 kinds of actions", () => {
         const before = s;
         if (pick === 17) {
           // Reload: everything goes through the storage format.
-          s = parseLessonState(serializeLessonState(s), "en") ?? s;
+          s = parse(serialize(s)) ?? s;
         } else {
           for (const action of actions[pick] as AttemptAction[]) {
             const was = s;

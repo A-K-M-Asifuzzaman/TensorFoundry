@@ -769,6 +769,35 @@
   animation: tf-show 0s 4s forwards;
 }
 
+/* Says why the laboratory is not drawn yet. Fixed, so that it moves nothing when it goes. */
+.tf-restoring {
+  display: none;
+}
+
+[data-lesson-saved] .tf-restoring {
+  display: block;
+  position: fixed;
+  inset-inline: var(--tf-space-4);
+  inset-block-end: var(--tf-space-4);
+  z-index: var(--tf-z-notice);
+  margin: 0 auto;
+  max-inline-size: 32rem;
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border: 1px solid var(--tf-rule);
+  border-radius: var(--tf-radius-surface);
+  background: var(--tf-panel);
+  color: var(--tf-ink);
+  box-shadow: var(--tf-shadow-floating);
+  text-align: center;
+  animation: tf-hide 0s 4s forwards;
+}
+
+@keyframes tf-hide {
+  to {
+    visibility: hidden;
+  }
+}
+
 /* One chart at a time where two would not fit. */
 @media (max-width: 1279px) {
   .tf-live-visual-stack[data-chart="loss"] .tf-chart-slot--path,

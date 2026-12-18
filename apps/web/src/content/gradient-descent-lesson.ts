@@ -185,6 +185,21 @@ export interface LessonCopy {
     readonly recordClose: string;
     readonly claimSame: string;
     readonly claimDiffers: string;
+    /** Names of the fields of a record that can differ from the run computed here. */
+    readonly claimFields: Readonly<Record<"end" | "steps" | "dataset" | "summary", string>>;
+    readonly claimRecordWord: string;
+    readonly claimComputedWord: string;
+    readonly restoringTitle: string;
+    readonly restoringNote: string;
+    readonly restoreReportTitle: string;
+    readonly restoreUncomputed: (n: number) => string;
+    readonly restoreRefused: (n: number) => string;
+    readonly unsavedNote: string;
+    readonly retentionNote: string;
+    readonly settledElsewhereTitle: string;
+    readonly settledElsewherePredicted: string;
+    readonly settledElsewhereExplore: string;
+    readonly exercisesNotSaved: string;
   };
 }
 
@@ -610,9 +625,36 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
       recordStarted:
         "The settings of the record are loaded. Your own prediction comes first, then your run.",
       recordClose: "Close record",
-      claimSame: "The record gives the same result as your run.",
+      claimSame:
+        "The record gives the same result as your run: the same end, number of steps, surface and summary values.",
       claimDiffers:
-        "The record gives a different result from your run. Your run was computed here, so use that one.",
+        "The record gives a different result from your run. Your run was computed here, so use that one. These parts differ:",
+      claimFields: {
+        end: "how the run ended",
+        steps: "number of steps",
+        dataset: "surface named in the record",
+        summary: "summary value",
+      },
+      claimRecordWord: "record",
+      claimComputedWord: "computed here",
+      restoringTitle: "Putting back your saved work",
+      restoringNote:
+        "The runs saved in this browser are being computed again. The laboratory is ready in a moment.",
+      restoreReportTitle: "Some saved work is not shown",
+      restoreUncomputed: (n) =>
+        `${n} saved ${n === 1 ? "run" : "runs"} could not be computed again, because the computation did not start. ${n === 1 ? "It stays" : "They stay"} saved and ${n === 1 ? "comes" : "come"} back when the page can compute again.`,
+      restoreRefused: (n) =>
+        `${n} saved ${n === 1 ? "run was" : "runs were"} left out, because ${n === 1 ? "it contradicts" : "they contradict"} earlier work, such as a second prediction for settings whose result had already been seen.`,
+      unsavedNote: "This browser did not keep your work, so a reload starts from the beginning.",
+      retentionNote:
+        "This browser keeps your newest 12 runs and your first complete cycle. Older runs are dropped, but what you predicted for their settings stays locked.",
+      settledElsewhereTitle: "Already run in another tab",
+      settledElsewherePredicted:
+        "These settings were run first in another tab of this browser. The prediction made there before that run is kept and cannot be changed; the one from this tab was not used.",
+      settledElsewhereExplore:
+        "These settings were run first in another tab of this browser, without a prediction. A run of them here is exploration.",
+      exercisesNotSaved:
+        "Your answers to the exercises are not saved: they start empty after a reload.",
     },
   },
   bn: {
@@ -935,8 +977,33 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
       recordStart: "এই সেটিংস দিয়ে নিজে চেষ্টা করি",
       recordStarted: "রেকর্ডের সেটিংস বসানো হয়েছে। আগে আপনার নিজের অনুমান, তারপর আপনার রান।",
       recordClose: "রেকর্ড বন্ধ করুন",
-      claimSame: "রেকর্ডের ফলাফল আপনার রানের সাথে মেলে।",
-      claimDiffers: "রেকর্ডের ফলাফল আপনার রানের থেকে আলাদা। আপনার রান এখানেই হিসাব করা, তাই সেটিই ধরুন।",
+      claimSame: "রেকর্ডের ফলাফল আপনার রানের সাথে মেলে: একই সমাপ্তি, একই ধাপসংখ্যা, একই পৃষ্ঠ ও একই সারাংশের মান।",
+      claimDiffers:
+        "রেকর্ডের ফলাফল আপনার রানের থেকে আলাদা। আপনার রান এখানেই হিসাব করা, তাই সেটিই ধরুন। এই অংশগুলো আলাদা:",
+      claimFields: {
+        end: "রান কীভাবে শেষ হয়েছে",
+        steps: "ধাপের সংখ্যা",
+        dataset: "রেকর্ডে উল্লেখ করা পৃষ্ঠ",
+        summary: "সারাংশের মান",
+      },
+      claimRecordWord: "রেকর্ড",
+      claimComputedWord: "এখানে হিসাব",
+      restoringTitle: "আপনার সংরক্ষিত কাজ ফিরিয়ে আনা হচ্ছে",
+      restoringNote: "এই ব্রাউজারে সংরক্ষিত রানগুলো আবার হিসাব করা হচ্ছে। একটু পরেই ল্যাবটি প্রস্তুত হবে।",
+      restoreReportTitle: "কিছু সংরক্ষিত কাজ দেখানো হচ্ছে না",
+      restoreUncomputed: (n) =>
+        `${toLocaleDigits(String(n), "bn")}টি সংরক্ষিত রান আবার হিসাব করা যায়নি, কারণ গণনা চালু হয়নি। সেগুলো সংরক্ষিত থাকছে এবং গণনা আবার চালু হলে ফিরে আসবে।`,
+      restoreRefused: (n) =>
+        `${toLocaleDigits(String(n), "bn")}টি সংরক্ষিত রান বাদ দেওয়া হয়েছে, কারণ সেগুলো আগের কাজের সাথে মেলে না, যেমন এমন সেটিংসের দ্বিতীয় অনুমান যার ফলাফল আগেই দেখা হয়েছিল।`,
+      unsavedNote: "এই ব্রাউজার আপনার কাজ সংরক্ষণ করেনি, তাই পুনরায় লোড করলে শুরু থেকে শুরু হবে।",
+      retentionNote:
+        "এই ব্রাউজার আপনার সবচেয়ে নতুন ১২টি রান ও প্রথম সম্পূর্ণ চক্রটি রাখে। পুরোনো রান বাদ যায়, তবে সেগুলোর সেটিংসের জন্য আপনার অনুমান লক করা থাকে।",
+      settledElsewhereTitle: "অন্য একটি ট্যাবে আগেই চালানো হয়েছে",
+      settledElsewherePredicted:
+        "এই সেটিংস এই ব্রাউজারের অন্য একটি ট্যাবে আগে চালানো হয়েছে। সেই রানের আগে সেখানে দেওয়া অনুমানটিই রাখা হয়েছে এবং তা বদলানো যাবে না; এই ট্যাবের অনুমানটি ব্যবহার করা হয়নি।",
+      settledElsewhereExplore:
+        "এই সেটিংস এই ব্রাউজারের অন্য একটি ট্যাবে আগে, কোনো অনুমান ছাড়াই চালানো হয়েছে। এখানে এর রান মুক্ত অনুসন্ধান।",
+      exercisesNotSaved: "অনুশীলনের উত্তর সংরক্ষিত হয় না: পুনরায় লোড করলে সেগুলো খালি থাকে।",
     },
   },
 };

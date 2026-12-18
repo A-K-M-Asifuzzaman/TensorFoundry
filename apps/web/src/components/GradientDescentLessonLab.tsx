@@ -5,7 +5,7 @@ import {
   RANGES,
   SURFACES,
 } from "@tensorfoundry/kernels";
-import { can, confirms } from "@tensorfoundry/runtime";
+import { can } from "@tensorfoundry/runtime";
 import { EMPTY, Session, type SessionView, type WorkerLike } from "@tensorfoundry/runtime/client";
 import {
   ChartFrame,
@@ -47,6 +47,7 @@ import {
   canRevealSolution,
   canUnlockExploration,
   canUnlockTransfer,
+  compareClaim,
   configKeyOf,
   createInitialStore,
   getActiveStageIndex,
@@ -55,13 +56,22 @@ import {
   makeResult,
   reduceAttemptStore,
 } from "../lib/attempt-machine.ts";
+import { drawLimit, drawSteps as stepsToDraw } from "../lib/drawing.ts";
 import {
   buildMechanismChallenge,
   buildScopedSolution,
   evaluatePrediction,
   localizeRuntimeError,
 } from "../lib/explanation-engine.ts";
-import { loadLessonState, saveLessonState } from "../lib/lesson-state.ts";
+import {
+  currentLedger,
+  loadLessonState,
+  type RestoreReport,
+  readLedger,
+  STORAGE_KEY,
+  saveLessonState,
+} from "../lib/lesson-state.ts";
+import { workerReplay } from "../lib/worker-replay.ts";
 import { RecordPanel } from "./RecordPanel.tsx";
 import { SurfaceMath } from "./SurfaceMath.tsx";
 import { type PathPoint, PLOT_HEIGHT, TrajectoryPathChart } from "./TrajectoryPathChart.tsx";
@@ -112,6 +122,27 @@ function goTo(id: (typeof STAGE_TARGETS)[number] | "settings"): void {
 }
 
 const noop = () => () => {};
+
+/**
+ * An id for this tab that a reload keeps (sessionStorage) and another tab does not share. The
+ * attempts of this tab start with it, so that the work of two tabs never collides. Not secret; it
+ * only names a tab.
+ */
+function tabId(): string {
+  const make = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+  try {
+    const known = window.sessionStorage.getItem("tf-lesson/tab");
+    if (known && /^[0-9a-f]{8}$/.test(known)) return known;
+    const id = make();
+    window.sessionStorage.setItem("tf-lesson/tab", id);
+    return id;
+  } catch {
+    return make();
+  }
+}
 
 /** Bundler-recognized single-expression module worker factory (docs/astro-integration.md). */
 function createPl04Worker(): WorkerLike {
@@ -182,9 +213,11 @@ export function GradientDescentLessonLab({
   const [session, view] = useLiveSession();
   const id = useId();
 
-  // Everything about the learner's attempts is decided in this state machine.
+  // Everything about the learner's attempts is decided in this state machine. On the server
+  // there is no tab, and nothing is restored there.
+  const [tab] = useState(() => (typeof window === "undefined" ? "server" : tabId()));
   const [store, dispatch] = useReducer(reduceAttemptStore, undefined, () =>
-    createInitialStore(DEFAULT_CONFIG, DEFAULT_SEED),
+    createInitialStore(DEFAULT_CONFIG, DEFAULT_SEED, `${tab}-`),
   );
   const { active } = store;
   const { config, seed, completed } = active;
@@ -193,24 +226,44 @@ export function GradientDescentLessonLab({
   /** The step that is looked at in a finished run. Null: its last step. */
   const [inspected, setInspected] = useState<{ attempt: string; step: number } | null>(null);
   const [restored, setRestored] = useState(false);
+  const [report, setReport] = useState<RestoreReport | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
 
-  // Work from before a reload or a change of language. Saved only after it was read.
+  // Work from before a reload or a change of language. Its finished runs are computed again by a
+  // worker of their own (ADR-0002). Saved only after it was read.
   useEffect(() => {
     let left = false;
-    void loadLessonState(locale).then((saved) => {
+    const replay = workerReplay(createPl04Worker);
+    void loadLessonState(locale, `${tab}-`, replay.compute, () => left).then((saved) => {
+      replay.dispose();
       if (left) return;
-      if (saved) dispatch({ type: "RESTORE", store: saved });
+      if (saved?.store) dispatch({ type: "RESTORE", store: saved.store });
+      const ledger = currentLedger(locale);
+      if (ledger) dispatch(ledger);
+      if (saved && (saved.report.refused > 0 || saved.report.uncomputed > 0))
+        setReport(saved.report);
       setRestored(true);
       document.documentElement.removeAttribute("data-lesson-saved");
     });
     return () => {
       left = true;
+      replay.dispose();
     };
-  }, [locale]);
+  }, [locale, tab]);
   // Before the browser paints: a step that can be seen is already saved as seen (no reload gap).
   useLayoutEffect(() => {
-    if (restored) saveLessonState(store);
+    if (restored) setUnsaved(!saveLessonState(store));
   }, [restored, store]);
+  // What another tab of this browser has seen since, as soon as it says so.
+  useEffect(() => {
+    const listen = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY) return;
+      const ledger = readLedger(e.newValue, locale);
+      if (ledger) dispatch(ledger);
+    };
+    window.addEventListener("storage", listen);
+    return () => window.removeEventListener("storage", listen);
+  }, [locale]);
 
   // A new attempt, or a change of its settings, starts the worker at step 0. A finished run does
   // not need the worker any more.
@@ -288,13 +341,24 @@ export function GradientDescentLessonLab({
   const locked = isPredictionLockedAfterObservation(active);
   const transferOpen = canUnlockTransfer(store);
 
+  /**
+   * Before a run, and before a prediction is saved: what other tabs have seen until now. If another
+   * tab ran these settings first, the attempt takes over what was decided there and does not run.
+   */
+  const settle = (): boolean => {
+    const ledger = currentLedger(locale);
+    if (!ledger) return true;
+    const after = reduceAttemptStore(store, ledger);
+    dispatch(ledger);
+    return after.active === store.active;
+  };
   const run = () => {
     if (finished) {
       runAfterReset.current = true;
       dispatch({ type: "REPEAT_RUN" });
       return;
     }
-    if (!canRun) return;
+    if (!canRun || !settle()) return;
     dispatch({ type: "MARK_RUN_STARTED" });
     session?.run();
   };
@@ -329,11 +393,7 @@ export function GradientDescentLessonLab({
       ];
 
   const prediction = active.originalPrediction;
-  const startLoss = loss[0]?.y ?? 25;
-  const drawSteps = useMemo(
-    () => [...new Set([0, 0.25, 0.5, 0.75, 1].map((part) => Math.round(part * config.steps)))],
-    [config.steps],
-  );
+  const drawSteps = useMemo(() => stepsToDraw(config.steps), [config.steps]);
 
   const challenge = useMemo(
     () => (completed ? buildMechanismChallenge(completed, locale) : null),
@@ -517,7 +577,7 @@ export function GradientDescentLessonLab({
         onPause={() => (can(view.status, "pause") ? session?.pause() : session?.cancel())}
         onStep={() => {
           if (finished) look(step + 1);
-          else if (canRun) {
+          else if (canRun && settle()) {
             dispatch({ type: "MARK_RUN_STARTED" });
             session?.step(1);
           }
@@ -535,6 +595,26 @@ export function GradientDescentLessonLab({
       tabIndex={-1}
       aria-label={t.stageLabels[0]}
     >
+      {store.settledElsewhere ? (
+        <Notice
+          kind="warning"
+          title={t.settledElsewhereTitle}
+          message={prediction ? t.settledElsewherePredicted : t.settledElsewhereExplore}
+        />
+      ) : null}
+      {report ? (
+        <Notice
+          kind="warning"
+          title={t.restoreReportTitle}
+          message={[
+            report.uncomputed ? t.restoreUncomputed(report.uncomputed) : "",
+            report.refused ? t.restoreRefused(report.refused) : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        />
+      ) : null}
+      {unsaved ? <Notice kind="info" title={t.recordTitle} message={t.unsavedNote} /> : null}
       {locked && !prediction ? (
         <div className="tf-gate">
           <span className="tf-gate__eyebrow">{t.modeExplorationLabel}</span>
@@ -558,7 +638,7 @@ export function GradientDescentLessonLab({
           choices={copy.predictionChoices}
           choicesNote={copy.predictionNote}
           initialDrawPoints={INITIAL_DRAW_POINTS}
-          drawMaxY={Math.max(10, Math.ceil(Math.max(28, Math.abs(startLoss) * 1.4)))}
+          drawMaxY={drawLimit(config)}
           drawSteps={drawSteps}
           submitted={prediction}
           lockedAfterObservation={locked}
@@ -566,7 +646,10 @@ export function GradientDescentLessonLab({
           onStartNewAttempt={() => goTo("settings")}
           newAttemptLabel={t.newAttemptBtn}
           onEditingChange={(editing) => dispatch({ type: "SET_EDITING_DRAFT", editing })}
-          onSubmit={(submission) => dispatch({ type: "SAVE_PREDICTION", submission })}
+          onSubmit={(submission) => {
+            settle();
+            dispatch({ type: "SAVE_PREDICTION", submission });
+          }}
         />
       )}
       {canUnlockExploration(store) ? (
@@ -869,13 +952,33 @@ export function GradientDescentLessonLab({
                   : {})}
               />
             ) : null}
-            {claim && claim.configKey === active.configKey ? (
-              <Notice
-                kind="info"
-                title={t.importedClaimHeading}
-                message={confirms(claim.summary, completed.summary) ? t.claimSame : t.claimDiffers}
-              />
-            ) : null}
+            {claim && claim.configKey === active.configKey
+              ? (() => {
+                  const differs = compareClaim(claim, completed);
+                  const name = (f: string) =>
+                    f.startsWith("summary.")
+                      ? `${t.claimFields.summary} ${f.slice(8)}`
+                      : t.claimFields[f as "end" | "steps" | "dataset"];
+                  return (
+                    <Notice
+                      kind={differs.length ? "warning" : "success"}
+                      title={t.importedClaimHeading}
+                      message={differs.length ? t.claimDiffers : t.claimSame}
+                    >
+                      {differs.length ? (
+                        <ul className="tf-claim-list">
+                          {differs.map((d) => (
+                            <li key={d.field}>
+                              {name(d.field)}: {t.claimRecordWord} {digits(d.record)},{" "}
+                              {t.claimComputedWord} {digits(d.computed)}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </Notice>
+                  );
+                })()
+              : null}
             {correct ? (
               <label className="tf-draw-point-field" htmlFor={`${id}-reflection`}>
                 <span>{t.explainReflectionLabel}</span>
@@ -1029,7 +1132,7 @@ export function GradientDescentLessonLab({
             {t.runsTitle}
           </h2>
           <p className="tf-muted">
-            {t.runsNote} {history.length === 1 ? t.compareWaitNote : ""}
+            {t.runsNote} {history.length === 1 ? t.compareWaitNote : ""} {t.retentionNote}
           </p>
           <ul className="tf-runs__list">
             {[...history, ...(store.parked ? [store.parked] : [])].map((a, i) => (

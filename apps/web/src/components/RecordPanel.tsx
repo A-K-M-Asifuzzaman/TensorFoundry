@@ -84,7 +84,7 @@ export function RecordPanel({ copy, finished, describe, onStart }: RecordPanelPr
     const config = record.config as unknown as GradientDescentConfig;
     const { steps, end, summary } = record.result;
     const configKey = configKeyOf(config, record.seed);
-    onStart(config, record.seed, { configKey, steps, end, summary });
+    onStart(config, record.seed, { configKey, steps, end, summary, dataset: record.dataset.id });
     setRead(null);
     setStarted(true);
     heading.current?.focus();

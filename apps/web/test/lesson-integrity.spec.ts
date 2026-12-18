@@ -674,14 +674,14 @@ test.describe("5. Reload", () => {
             const shown = document.querySelector(".tf-runbar__step")?.textContent ?? "";
             if (!/(^|\D)1 \/ 20/.test(shown)) return;
             observer.disconnect();
-            resolve(localStorage.getItem("tf-lesson/pl-04/2"));
+            resolve(localStorage.getItem("tf-lesson/pl-04/3"));
           }).observe(document.body, { subtree: true, childList: true, characterData: true });
         }),
     );
     await page.locator(".tf-runbar__controls button").nth(1).click();
     const saved = JSON.parse((await savedWhenShown) ?? "{}");
-    expect(saved.seen, "the hypothesis is saved as seen, with its prediction").toHaveLength(1);
-    expect(saved.seen[0].prediction.choiceId).toBe("grows");
+    expect(saved.ledger, "the hypothesis is saved as seen, with its prediction").toHaveLength(1);
+    expect(saved.ledger[0].prediction.choiceId).toBe("grows");
   });
 
   test("keeps each stage, twice, and opens nothing", async ({ page }) => {
@@ -746,6 +746,49 @@ test.describe("5. Reload", () => {
     await expect(lab.explain.locator(".tf-notice--success")).toBeVisible();
   });
 
+  test("two tabs never overwrite each other's prediction or finished cycle (R04-03)", async ({
+    page,
+  }) => {
+    const a = await new Lab(page).open();
+    const b = await new Lab(await page.context().newPage()).open();
+    await b.predict("grows"); // saved in B before anything was run
+    await a.cycle("y-flip-shrink", "oscillates-shrinks");
+    // B learns of A's result: A's prediction is the one that stays, and B cannot change it.
+    await expect(b.page.locator("body")).toContainText("Already run in another tab");
+    await expect(b.gate).toContainText("The steps zigzag, and the zigzag dies down");
+    await expect(b.gate.getByRole("button", { name: "Edit prediction" })).toHaveCount(0);
+    await b.run();
+    expect((await b.exported()).record.prediction.value).toBe("oscillates-shrinks");
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(a.exercises).toHaveCount(2);
+    await expect(a.gate).toContainText("The steps zigzag, and the zigzag dies down");
+    await expect(
+      a.explain.locator(".tf-notice--success", { hasText: "Yes, that explains it" }),
+    ).toBeVisible();
+  });
+
+  test("saved runs are computed again in a worker; without one they are kept, not shown (R04-09)", async ({
+    page,
+  }) => {
+    const lab = await new Lab(page).open();
+    await lab.cycle();
+    let requests = 0;
+    let block = true;
+    await page.route("**/pl04.worker*", (route) => {
+      requests++;
+      return block ? route.abort("failed") : route.continue();
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.locator("body")).toContainText("Some saved work is not shown");
+    expect(requests, "the saved runs asked for a worker").toBeGreaterThan(0);
+    await expect(lab.exercises).toHaveCount(0);
+    await expect(page.locator(".tf-runs__list button")).toHaveCount(0);
+    block = false;
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(lab.exercises).toHaveCount(2);
+    await expect(page.locator(".tf-runs__list button")).toHaveCount(1);
+  });
+
   test("broken, old or contradictory saved work opens nothing and stops nothing", async ({
     page,
   }) => {
@@ -755,20 +798,30 @@ test.describe("5. Reload", () => {
     await lab.set({ steps: 1 });
     await lab.predict("unsure");
     await lab.run();
-    const key = "tf-lesson/pl-04/2";
+    const key = "tf-lesson/pl-04/3";
     const good = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), key)) as string);
-    const first = good.attempts[0];
+    const first = good.entries[0];
+    const views = good.views.map((v: object) => ({ ...v, exploring: true }));
+    const entry = (change: object) =>
+      JSON.stringify({ ...good, views, entries: [{ ...first, ...change }] });
     const states = [
       "{broken",
-      JSON.stringify({ ...good, unlocked: true, exploring: true }),
-      JSON.stringify({ ...good, version: 1 }),
+      JSON.stringify({ ...good, views, unlocked: true, completedFullCycle: true }),
+      JSON.stringify({ ...good, version: 2 }),
       JSON.stringify({ ...good, kernel: "1.0.0" }),
-      JSON.stringify({ ...good, attempts: [{ ...first, seen: 20, answer: "y-flip-shrink" }] }),
-      JSON.stringify({
-        ...good,
-        attempts: [{ ...first, prediction: null, answer: "y-flip-shrink" }],
+      entry({ seen: 20, answer: "y-flip-shrink" }),
+      entry({ prediction: null, answer: "y-flip-shrink" }),
+      entry({ config: { ...first.config, lr: 99 } }),
+      entry({
+        prediction: {
+          ...first.prediction,
+          mode: "draw",
+          points: [
+            [-10, -50],
+            [1.5, 1e9],
+          ],
+        },
       }),
-      JSON.stringify({ ...good, attempts: [{ ...first, config: { ...first.config, lr: 99 } }] }),
     ];
     for (const state of states) {
       await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [key, state]);
@@ -868,7 +921,36 @@ test.describe("6. Records of earlier runs", () => {
     await lab.predict("grows");
     await lab.run();
     await expect(lab.explain).toContainText("gives a different result");
-    await expect(page.locator("body")).not.toContainText("123.456");
+    // The false value is named once, as the record's, next to the value computed here (R04-04).
+    const list = lab.explain.locator(".tf-claim-list");
+    await expect(list).toContainText("record 123.456");
+    await expect(list).toContainText("computed here 0.68597");
+    const elsewhere = await page.evaluate(() => {
+      const copy = document.body.cloneNode(true) as HTMLElement;
+      copy.querySelector(".tf-claim-list")?.remove();
+      return copy.textContent ?? "";
+    });
+    expect(elsewhere).not.toContain("123.456");
+    // The comparison stays after a reload.
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(lab.explain.locator(".tf-claim-list")).toContainText("record 123.456");
+  });
+
+  test("a record that claims another end or step count is not confirmed (R04-04)", async ({
+    page,
+  }) => {
+    const { lab, record } = await makeRecord(page);
+    await page.reload({ waitUntil: "networkidle" });
+    record.result.end = "limited";
+    record.result.steps = 3;
+    await lab.paste(JSON.stringify(record));
+    await page.locator(".tf-record-panel .tf-notice button").first().click();
+    await lab.predict("grows");
+    await lab.run();
+    await expect(lab.explain).toContainText("gives a different result");
+    await expect(lab.explain).not.toContainText("gives the same result");
+    const list = lab.explain.locator(".tf-claim-list li");
+    await expect(list).toHaveCount(2);
   });
 
   test("does not touch a running attempt or a finished one", async ({ page }) => {

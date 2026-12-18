@@ -20,6 +20,9 @@ import { judge, type StepEvidence, stepEvidence } from "./truth-model.ts";
  *    exploration. So nothing that was written down afterwards can be called a prediction.
  * 5. Exercises and exploration are open if `isFullCycle` holds for some attempt. Nothing stores "is
  *    unlocked", so nothing can set it: not a reload, not an import, not a switch.
+ * 6. Other tabs of the same browser share what was seen (MERGE_LEDGER). A hypothesis that another
+ *    tab ran first keeps the prediction made there before its run, or none; an attempt here that has
+ *    shown no step yet takes that over, and says so.
  */
 
 export type AttemptPhase =
@@ -91,9 +94,45 @@ export interface ImportedClaim {
   readonly summary: Readonly<Record<string, number | string | null>>;
   readonly steps: number;
   readonly end: string;
+  /** The surface that the file names as its dataset; it must be the surface of its settings. */
+  readonly dataset: string;
+}
+
+/** What a file says about its run, against the same run computed here. */
+export interface ClaimField {
+  readonly field: "end" | "steps" | "dataset" | `summary.${string}`;
+  readonly record: string;
+  readonly computed: string;
+}
+
+/**
+ * Every result that a record asserts, compared with the run computed from its settings: how the
+ * run ended, how many steps it has, which surface it names, and each value of its summary. A field
+ * that only one of them has is a difference too. Equal numbers may differ by rounding (1e-9).
+ */
+export function compareClaim(claim: ImportedClaim, run: RunResult): readonly ClaimField[] {
+  const text = (v: unknown) => (v === undefined ? "—" : String(v));
+  const out: ClaimField[] = [];
+  if (claim.end !== run.end) out.push({ field: "end", record: claim.end, computed: run.end });
+  if (claim.steps !== run.finalStep)
+    out.push({ field: "steps", record: String(claim.steps), computed: String(run.finalStep) });
+  if (claim.dataset !== run.config.surface)
+    out.push({ field: "dataset", record: claim.dataset, computed: run.config.surface });
+  for (const key of new Set([...Object.keys(claim.summary), ...Object.keys(run.summary)])) {
+    const a = Object.hasOwn(claim.summary, key) ? claim.summary[key] : undefined;
+    const b = Object.hasOwn(run.summary, key) ? run.summary[key] : undefined;
+    const same =
+      typeof a === "number" && typeof b === "number"
+        ? Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b)) + 1e-300
+        : a === b;
+    if (!same) out.push({ field: `summary.${key}`, record: text(a), computed: text(b) });
+  }
+  return out;
 }
 
 export interface AttemptStore {
+  /** Start of every attempt id: one for each tab, so that ids from several tabs never collide. */
+  readonly tab: string;
   readonly nextAttemptSeq: number;
   readonly active: ExperimentAttempt;
   /** All finished attempts in the order of their runs. Nothing is removed or replaced by another. */
@@ -110,6 +149,36 @@ export interface AttemptStore {
   readonly awaitingWorkerReset: boolean;
   /** What an imported file says about its run. Shown only beside a finished run of the same kind. */
   readonly importedClaim: ImportedClaim | null;
+  /**
+   * Hypotheses that were seen, but whose prediction is no longer kept (a digest of their keys), and
+   * whether even that list ran full. Such a hypothesis can only be explored, never predicted again.
+   */
+  readonly forgotten: ReadonlySet<string>;
+  readonly saturated: boolean;
+  /** Another tab ran the settings of the active attempt first, and its prediction was taken over. */
+  readonly settledElsewhere: boolean;
+}
+
+/** A short digest of a hypothesis key (FNV-1a, 32 bits). A collision can only lock, never open. */
+export function digestOf(key: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+/** What is known about a hypothesis: its prediction, if any, and whether its result was seen. */
+function knownOf(
+  store: Pick<AttemptStore, "predictions" | "forgotten" | "saturated">,
+  hypKey: string,
+): { readonly submission: PredictionSubmission | null; readonly seen: boolean } | undefined {
+  const known = store.predictions[hypKey];
+  if (known) return known;
+  return store.saturated || store.forgotten.has(digestOf(hypKey))
+    ? { submission: null, seen: true }
+    : undefined;
 }
 
 export function hypothesisKeyOf(cfg: GradientDescentConfig): string {
@@ -193,17 +262,20 @@ const NO_EXPLANATION: ExplanationProgress = {
 
 /** A new attempt. It takes over a known prediction for its hypothesis, unless exploring. */
 function mint(
-  store: Pick<AttemptStore, "nextAttemptSeq" | "predictions" | "exploring">,
+  store: Pick<
+    AttemptStore,
+    "tab" | "nextAttemptSeq" | "predictions" | "exploring" | "forgotten" | "saturated"
+  >,
   config: GradientDescentConfig,
   seed: number,
 ): ExperimentAttempt {
   const hypKey = hypothesisKeyOf(config);
-  const known = store.predictions[hypKey];
+  const known = knownOf(store, hypKey);
   const prediction = store.exploring ? null : (known?.submission ?? null);
   const seen = known?.seen ?? false;
   const mode = store.exploring || (seen && !prediction) ? "exploration" : "prediction";
   return {
-    attemptId: `attempt-${store.nextAttemptSeq}`,
+    attemptId: `${store.tab}${store.nextAttemptSeq}`,
     config,
     seed,
     hypKey,
@@ -233,12 +305,24 @@ export function next(
     nextAttemptSeq: store.nextAttemptSeq + 1,
     parked: null,
     awaitingWorkerReset: true,
+    settledElsewhere: false,
     active: mint(base, config, seed),
   };
 }
 
-export function createInitialStore(config: GradientDescentConfig, seed: number): AttemptStore {
-  const empty = { nextAttemptSeq: 1, predictions: {}, exploring: false };
+export function createInitialStore(
+  config: GradientDescentConfig,
+  seed: number,
+  tab = "attempt-",
+): AttemptStore {
+  const empty = {
+    tab,
+    nextAttemptSeq: 1,
+    predictions: {},
+    exploring: false,
+    forgotten: new Set<string>(),
+    saturated: false,
+  };
   return {
     ...empty,
     nextAttemptSeq: 2,
@@ -247,6 +331,7 @@ export function createInitialStore(config: GradientDescentConfig, seed: number):
     parked: null,
     awaitingWorkerReset: false,
     importedClaim: null,
+    settledElsewhere: false,
   };
 }
 
@@ -330,7 +415,14 @@ export type AttemptAction =
       readonly seed: number;
       readonly claim: ImportedClaim;
     }
-  | { readonly type: "RESTORE"; readonly store: AttemptStore };
+  | { readonly type: "RESTORE"; readonly store: AttemptStore }
+  | {
+      readonly type: "MERGE_LEDGER";
+      /** Hypotheses whose result another tab has seen, with the prediction made before it. */
+      readonly seen: Readonly<Record<string, PredictionSubmission | null>>;
+      readonly forgotten: readonly string[];
+      readonly saturated: boolean;
+    };
 
 /** Changes the answer to the question of a finished attempt, here and in the list. */
 function explain(store: AttemptStore, change: Partial<ExplanationProgress>): AttemptStore {
@@ -508,6 +600,34 @@ export function reduceAttemptStore(store: AttemptStore, action: AttemptAction): 
     case "RESTORE": {
       const fresh = active.phase === "draft" && store.completedAttempts.length === 0;
       return fresh ? action.store : store;
+    }
+
+    // What another tab saw is a fact here too. Nothing that this tab saw first is changed.
+    case "MERGE_LEDGER": {
+      const added = Object.entries(action.seen).filter(([k]) => !store.predictions[k]?.seen);
+      const forgotten = action.forgotten.filter((d) => !store.forgotten.has(d));
+      const saturated = action.saturated && !store.saturated;
+      if (added.length === 0 && forgotten.length === 0 && !saturated) return store;
+      const predictions = { ...store.predictions };
+      for (const [key, submission] of added) predictions[key] = { submission, seen: true };
+      const merged: AttemptStore = {
+        ...store,
+        predictions,
+        forgotten: forgotten.length ? new Set([...store.forgotten, ...forgotten]) : store.forgotten,
+        saturated: store.saturated || action.saturated,
+      };
+      const untouched = !active.carried && active.observedSteps === 0 && active.completed === null;
+      if (!untouched || !knownOf(merged, active.hypKey)?.seen || active.phase === "running")
+        return merged;
+      const again = mint(merged, active.config, active.seed);
+      const changed =
+        JSON.stringify(again.originalPrediction) !== JSON.stringify(active.originalPrediction) ||
+        again.mode !== active.mode;
+      return {
+        ...merged,
+        active: { ...again, attemptId: active.attemptId },
+        settledElsewhere: merged.settledElsewhere || changed,
+      };
     }
   }
 }
