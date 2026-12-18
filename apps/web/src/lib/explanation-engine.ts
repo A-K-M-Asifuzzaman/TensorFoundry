@@ -1,5 +1,4 @@
-import type { Behaviour, GradientDescentConfig } from "@tensorfoundry/kernels";
-import { evaluate } from "@tensorfoundry/kernels";
+import type { GradientDescentConfig } from "@tensorfoundry/kernels";
 import {
   type DataPoint,
   formatNumber,
@@ -12,6 +11,8 @@ import {
   choicesFor,
   floorCrossings,
   judge,
+  PREDICTIONS,
+  type PredictionId,
   type Run,
   type StatementId,
   steepest,
@@ -83,31 +84,18 @@ export function computeMaxDrawnGap(
   return worst;
 }
 
-/** Length of the gradient at the end, as a part of its length at the start. 0 if it started at 0. */
-export function gradientRatio(snap: CompletedRunSnapshot): number {
-  const length = (p: { readonly x: number; readonly y: number } | undefined) => {
-    if (!p) return 0;
-    const { gx, gy } = evaluate(snap.config.surface, p.x, p.y);
-    return Math.hypot(gx, gy);
-  };
-  const first = length(snap.path[0]);
-  return first === 0 ? 0 : length(snap.path.at(-1)) / first;
-}
-
 /**
- * Compares a saved choice with the run. A choice is only called wrong if these steps refute it.
- * "The steps get longer" is compared with the steps themselves, because a run can grow first and
- * then keep swinging, and then both words describe it.
+ * Compares a saved choice with the executed steps (truth-model.ts, stepEvidence). A choice is only
+ * called wrong if these steps refute it, and only fitting if they show it. Two can both fit: a run
+ * can get longer and then keep swinging.
  */
 function choiceVerdict(
   choice: string | undefined,
   snap: CompletedRunSnapshot,
 ): "supported" | "contradicted" | "insufficient_evidence" {
-  const behaviour: Behaviour = snap.behaviour;
-  if (choice === behaviour) return "supported";
-  if (choice === "grows" && gradientRatio(snap) > 1 + 1e-6) return "supported";
-  if (choice === "stationary") return "contradicted";
-  return behaviour === "undecided" ? "insufficient_evidence" : "contradicted";
+  if (!PREDICTIONS.includes(choice as PredictionId)) return "insufficient_evidence";
+  const holds = snap.evidence.truth[choice as PredictionId];
+  return holds === true ? "supported" : holds === false ? "contradicted" : "insufficient_evidence";
 }
 
 export function evaluatePrediction(
@@ -156,14 +144,14 @@ export function evaluatePrediction(
           : `You predicted “${orig.summary}”. These ${steps} steps show: “${behaviourLabel}”. The question below is about the reason.`,
       };
     }
-    const ratio = percent(gradientRatio(snap), locale);
-    const why = snap.hiddenWarning
+    const ratio = percent(snap.evidence.ratio ?? 0, locale);
+    const why = snap.evidence.hidden
       ? bn
-        ? "ধাপগুলো ছোট হয়েছে, কিন্তু এই η-তে তার একটি অংশ ছোট হয় না।"
-        : "The steps became short, but at this η one part of them does not shrink."
+        ? "ধাপগুলো ছোট হয়েছে, কিন্তু এই η-তে পরের ধাপের একটি অংশ ছোট হয় না।"
+        : "The steps became short, but at this η one part of the next steps does not shrink."
       : bn
-        ? `গ্রেডিয়েন্টের দৈর্ঘ্য এখন শুরুর ${ratio}%; “অনেক ছোট” বলতে ১০% বা তার কম বোঝায়।`
-        : `The gradient now has ${ratio}% of its first length; “much shorter” means 10% or less.`;
+        ? `শেষ ধাপের দৈর্ঘ্য ছিল প্রথম ধাপের ${ratio}%; “অনেক ছোট” বলতে ১০% বা তার কম বোঝায়।`
+        : `The last step was ${ratio}% as long as the first; “much shorter” means 10% or less.`;
     const next =
       snap.finalStep < 500
         ? bn
@@ -278,6 +266,10 @@ export const LABELS: Record<StatementId, { readonly en: string; readonly bn: str
   "one-side": {
     en: "The path stayed on one side of the floor: ∂f/∂y kept its sign",
     bn: "পথটি তলদেশের এক পাশেই ছিল: ∂f/∂y-এর চিহ্ন বদলায়নি",
+  },
+  floor: {
+    en: "At one or more of these points the path was on the floor itself: ∂f/∂y was 0 there",
+    bn: "এই বিন্দুগুলোর অন্তত একটিতে পথটি ঠিক তলদেশের ওপর ছিল: সেখানে ∂f/∂y শূন্য ছিল",
   },
   "cross-shrink": {
     en: "Every one of these steps crossed the floor, and |∂f/∂y| was smaller after them than before",
@@ -421,21 +413,26 @@ function reasonFor(run: Run, locale: Locale): string {
                   bn: "|x| আরও বড় হলেই কেবল গুণকটি ০ হতে পারত, আর |x| কখনো শুরুর চেয়ে বড় হয় না, তাই গুণকটি ধনাত্মকই থাকে।",
                 },
         lands: {
-          en: "At x = 0, ∂f/∂x is zero, so x stays there. Any other start nearby would miss this point.",
-          bn: "x = ০ হলে ∂f/∂x শূন্য, তাই x সেখানেই থাকে। কাছাকাছি অন্য কোনো শুরু এই বিন্দুতে পড়ত না।",
+          en: "At x = 0, ∂f/∂x is zero, so x stays there. Any other x₀ nearby would miss this point; y₀ plays no part, because x moves independently of y.",
+          bn: "x = ০ হলে ∂f/∂x শূন্য, তাই x সেখানেই থাকে। কাছাকাছি অন্য কোনো x₀ এই বিন্দুতে পড়ত না; y₀-এর কোনো ভূমিকা নেই, কারণ x-এর চলন y-এর ওপর নির্ভর করে না।",
         },
         "jump-over": {
           en: "Far from the minima the gradient grows like x³, so the step is longer than the way to x = 0.",
           bn: "ন্যূনতম থেকে দূরে গ্রেডিয়েন্ট x³-এর মতো বাড়ে, তাই ধাপটি x = ০ পর্যন্ত দূরত্বের চেয়ে বড়।",
         },
         "jump-keep": {
-          en: "The next step starts at the same distance from 0, so it has the same factor. The smallest change of the start would end this.",
-          bn: "পরের ধাপ শূন্য থেকে একই দূরত্বে শুরু হয়, তাই গুণকও একই। শুরুর সামান্যতম পরিবর্তনেই এটি ভেঙে যেত।",
+          en: "The next step starts at the same distance from 0, so it has the same factor. The smallest change of x₀ would end this; a change of y₀ would not, because x moves independently of y.",
+          bn: "পরের ধাপ শূন্য থেকে একই দূরত্বে শুরু হয়, তাই গুণকও একই। x₀-এর সামান্যতম পরিবর্তনেই এটি ভেঙে যেত; y₀ বদলালে যেত না, কারণ x-এর চলন y-এর ওপর নির্ভর করে না।",
         },
-        "jump-grow": {
-          en: "After each step |x| is larger and the factor lower still, so the run ends when a number becomes too large.",
-          bn: "প্রতি ধাপের পর |x| আরও বড় এবং গুণক আরও কম হয়, তাই চলতে থাকলে কোনো সংখ্যা সীমা ছাড়িয়ে রান থামে।",
-        },
+        "jump-grow": run.overflow
+          ? {
+              en: "After each step |x| is larger and the factor lower still, so the steps grew until a number became too large for the computer, and the run stopped there.",
+              bn: "প্রতি ধাপের পর |x| আরও বড় এবং গুণক আরও কম হয়, তাই ধাপগুলো বাড়তে বাড়তে একটি সংখ্যা কম্পিউটারের সীমা ছাড়িয়ে যায়, এবং রান সেখানেই থেমেছে।",
+            }
+          : {
+              en: "After each step |x| is larger and the factor lower still. This run ended after its steps; if it went on, a number would at some point become too large for the computer and the run would stop.",
+              bn: "প্রতি ধাপের পর |x| আরও বড় এবং গুণক আরও কম হয়। এই রান তার নির্ধারিত ধাপ শেষ করে থেমেছে; আরও চললে একসময় কোনো সংখ্যা কম্পিউটারের সীমা ছাড়িয়ে যেত এবং রান থামত।",
+            },
       };
       return bn
         ? `প্রথম ধাপে গুণকটি ১ − η(x₀² − ১) = ${num(m)}। ${detail[answer]?.bn}`
@@ -447,9 +444,16 @@ function reasonFor(run: Run, locale: Locale): string {
       const all = toLocaleDigits(String(seen.to - seen.from + 1), locale);
       const last = path.at(-1) as Run["path"][number];
       const L = steepest("valley", last.x, last.y);
+      const zero = toLocaleDigits(String(seen.touches), locale);
+      const touched =
+        seen.touches === 0
+          ? ""
+          : bn
+            ? ` এবং ${zero}টি বিন্দুতে ∂f/∂y শূন্য ছিল, অর্থাৎ পথটি সেখানে তলদেশের ওপর ছিল`
+            : ` and was 0 at ${zero} of their points, where the path was on the floor itself`;
       const did = bn
-        ? `এই ${all}টি ধাপের ${count}টিতে ∂f/∂y-এর চিহ্ন বদলেছে; |∂f/∂y| ছিল ${num(seen.before)}, পরে ${num(seen.after)}।`
-        : `∂f/∂y changed its sign in ${count} of these ${all} steps; |∂f/∂y| was ${num(seen.before)} before them and ${num(seen.after)} after them.`;
+        ? `এই ${all}টি ধাপের ${count}টিতে ∂f/∂y-এর চিহ্ন বদলেছে${touched}; |∂f/∂y| ছিল ${num(seen.before)}, পরে ${num(seen.after)}।`
+        : `∂f/∂y changed its sign in ${count} of these ${all} steps${touched}; |∂f/∂y| was ${num(seen.before)} before them and ${num(seen.after)} after them.`;
       if (run.overflow || !Number.isFinite(lr * L)) {
         return bn
           ? `${did} দেয়ালের বক্রতা x²-এর সাথে বাড়ে। তাই দূরে গিয়ে পড়া ধাপের পরের ধাপ আরও বড় হয়, যতক্ষণ না সংখ্যা সীমা ছাড়ায়।`
@@ -519,7 +523,7 @@ export function describeRun(snap: CompletedRunSnapshot, locale: Locale): string 
   const { rose, steps } = lossSteps(snap.fullLossSeries);
   const r = toLocaleDigits(String(rose), locale);
   const trend =
-    snap.behaviour === "stationary"
+    snap.evidence.observed === "stationary"
       ? bn
         ? "ক্ষতি বদলায়নি।"
         : "The loss did not change."

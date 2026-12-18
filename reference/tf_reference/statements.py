@@ -49,6 +49,11 @@ def every(values: list[Decimal], holds: Callable[[Decimal, Decimal], bool]) -> b
     return all(holds(a, b) for a, b in pairwise(values))
 
 
+def side(slope: Decimal) -> int:
+    """-1 below the valley floor, 1 above it, 0 on it: a smaller slope may be a rounding error."""
+    return 0 if abs(slope) <= TINY else (1 if slope > 0 else -1)
+
+
 def window(rows: Rows) -> tuple[int, int]:
     """The valley question names the last ten steps before the slope across the floor is tiny."""
     last = next((t for t in range(len(rows) - 1, 0, -1) if abs(rows[t][4]) > TINY), len(rows) - 1)
@@ -104,28 +109,41 @@ def explanations(
         }
     first, last = window(rows)
     slopes = [rows[t][4] for t in range(first - 1, last + 1)]
-    crossed = sum(flipped(a, b) for a, b in pairwise(slopes))
+    sides = [side(s) for s in slopes]
+    # A step crosses the floor if it goes from one side to the other, not onto or off the floor.
+    crossed = sum(a * b < 0 for a, b in pairwise(sides))
+    crosses_all = crossed == len(sides) - 1
     before, after = abs(slopes[0]), abs(slopes[-1])
     same = abs(after - before) <= SEEN * before  # then neither "smaller" nor "not smaller" is false
     return {
         "still": still,
-        "one-side": crossed == 0,
-        "cross-shrink": crossed == len(slopes) - 1 and (after < before or same),
-        "cross-keep": crossed == len(slopes) - 1 and (after >= before or same),
-        "cross-some": 0 < crossed < len(slopes) - 1,
+        "one-side": len(set(sides)) == 1 and sides[0] != 0,
+        "floor": 0 in sides,
+        "cross-shrink": crosses_all and (after < before or same),
+        "cross-keep": crosses_all and (after >= before or same),
+        "cross-some": 0 < crossed < len(sides) - 1,
         "overflow": len(rows) - 1 < steps,
     }
 
 
 def predictions(surface: str, x0: Decimal, y0: Decimal, lr: Decimal, steps: int) -> dict[str, bool]:
-    """Truth of each sentence that can be predicted, with the definitions shown beside them."""
+    """Truth of each sentence that can be predicted, with the definitions shown beside them.
+
+    A step is the move from one computed point to the next; the gradient at the last point is not
+    a step that was taken. "Much shorter": the last step is at most a tenth as long as the first.
+    "Zigzag": the x or the y part of the step changes its sign three times in a row. A run that
+    stops because a number became too large took a next step that was longer than any number.
+    """
     rows = exact_run(surface, (x0, y0), lr, steps)
-    size = [(row[3] ** 2 + row[4] ** 2).sqrt() for row in rows]
-    still = size[0] == 0
-    short = not still and size[-1] <= size[0] / 10
+    still = rows[0][3] == rows[0][4] == 0
+    overflow = len(rows) - 1 < steps
+    moves = [(b[0] - a[0], b[1] - a[1]) for a, b in pairwise(rows)]
+    size = [(dx**2 + dy**2).sqrt() for dx, dy in moves]
+    long = len(size) >= 2
+    short = not still and not overflow and long and size[-1] <= size[0] / 10
     zigzag = kept = False
-    for axis in (3, 4):
-        values = [row[axis] for row in rows]
+    for axis in (0, 1):
+        values = [move[axis] for move in moves]
         turns = [flipped(a, b) for a, b in pairwise(values)]
         zigzag |= any(all(turns[i : i + 3]) for i in range(len(turns) - 2))
         tail = values[-4:]
@@ -137,5 +155,5 @@ def predictions(surface: str, x0: Decimal, y0: Decimal, lr: Decimal, steps: int)
         "shrinks": short and not zigzag,
         "oscillates-shrinks": short and zigzag and not kept,
         "cycles": kept,
-        "grows": not still and size[-1] > size[0],
+        "grows": not still and (overflow or (long and size[-1] > size[0])),
     }

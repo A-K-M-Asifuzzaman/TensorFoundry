@@ -439,7 +439,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
       { id: "stationary", label: "Nothing moves" },
     ],
     predictionNote:
-      "Much shorter: the last step is at most a tenth of the first. Zigzag: one part of the gradient changes its sign in three steps in a row.",
+      "Much shorter: the last step of the run is at most a tenth as long as the first. Zigzag: the x or the y part of the step changes its sign three times in a row.",
     behaviours: {
       shrinks: "The steps got much shorter, without a zigzag",
       "oscillates-shrinks": "The steps zigzagged, and the zigzag died down",
@@ -771,7 +771,7 @@ export const LESSON_COPY: Readonly<Record<Locale, LessonCopy>> = {
       { id: "stationary", label: "কিছুই নড়বে না" },
     ],
     predictionNote:
-      "অনেক ছোট: শেষ ধাপ প্রথম ধাপের দশ ভাগের এক ভাগ বা তার কম। এপাশ-ওপাশ দোলা: পরপর তিন ধাপে গ্রেডিয়েন্টের একটি অংশের চিহ্ন বদলায়।",
+      "অনেক ছোট: রানের শেষ ধাপের দৈর্ঘ্য প্রথম ধাপের দশ ভাগের এক ভাগ বা তার কম। এপাশ-ওপাশ দোলা: ধাপের x বা y অংশের চিহ্ন পরপর তিনবার বদলায়।",
     behaviours: {
       shrinks: "ধাপগুলো অনেক ছোট হয়ে এসেছে, এপাশ-ওপাশ না দুলে",
       "oscillates-shrinks": "ধাপগুলো এপাশ-ওপাশ দুলেছে, আর দোলন কমে এসেছে",

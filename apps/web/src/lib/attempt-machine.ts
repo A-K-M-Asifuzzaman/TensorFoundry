@@ -2,7 +2,7 @@ import type { Behaviour, GradientDescentConfig } from "@tensorfoundry/kernels";
 import type { ExperimentRecord, Prediction as RuntimePrediction } from "@tensorfoundry/runtime";
 import { hypothesis } from "@tensorfoundry/runtime";
 import type { DataPoint, PredictionSubmission } from "@tensorfoundry/ui";
-import { judge } from "./truth-model.ts";
+import { judge, type StepEvidence, stepEvidence } from "./truth-model.ts";
 
 /**
  * The learning cycle as a pure state machine. Panel, stage strip, comparison and export all read
@@ -38,9 +38,11 @@ export interface RunResult {
   readonly finalLoss: number | null;
   readonly finalX: number | null;
   readonly finalY: number | null;
+  /** The kernel's classification by the gradient at the last point. Kept for the record only. */
   readonly behaviour: Behaviour;
   readonly near: "minimum" | "saddle" | "none";
-  readonly hiddenWarning: boolean;
+  /** What the executed steps did. Everything that the lesson says or grades comes from here. */
+  readonly evidence: StepEvidence;
   readonly summary: Readonly<Record<string, number | string | null>>;
   /** Names and values of every metric of every step, one row per step. */
   readonly columns: readonly string[];
@@ -142,6 +144,7 @@ export function makeResult(run: {
   };
   const lossSeries: DataPoint[] = column("loss").map((y, x) => ({ x, y }));
   if (end === "failed") lossSeries.push({ x: furthest + 1, y: null });
+  const path = column("x").map((x, step) => ({ x, y: ys[step] as number }));
   return {
     config,
     seed,
@@ -154,11 +157,11 @@ export function makeResult(run: {
     finalY: number("y"),
     behaviour: (summary.behaviour ?? "undecided") as Behaviour,
     near: summary.near === "minimum" || summary.near === "saddle" ? summary.near : "none",
-    hiddenWarning: summary.hidden === "part-does-not-shrink",
+    evidence: stepEvidence({ config, path, overflow: end === "failed" }),
     summary,
     columns,
     rows,
-    path: column("x").map((x, step) => ({ x, y: ys[step] as number })),
+    path,
     fullLossSeries: lossSeries,
   };
 }
@@ -247,10 +250,13 @@ export function createInitialStore(config: GradientDescentConfig, seed: number):
   };
 }
 
-/** Enough steps to say something: two or more, or a run that had to end sooner. */
+/**
+ * Enough steps to say something: two or more, or a run that a number too large for the computer
+ * ended sooner. A start where nothing moves is no exception: the published rule asks for two steps.
+ */
 export function isSubstantiveRun(snap: CompletedRunSnapshot | null): boolean {
   if (!snap) return false;
-  return snap.finalStep >= 2 || snap.behaviour === "stationary" || snap.end === "failed";
+  return snap.finalStep >= 2 || snap.end === "failed";
 }
 
 /** Predicted, run and correctly explained. The only thing that opens exercises and exploration. */

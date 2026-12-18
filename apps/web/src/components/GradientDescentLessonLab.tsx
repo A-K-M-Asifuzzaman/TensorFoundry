@@ -342,7 +342,7 @@ export function GradientDescentLessonLab({
   const verdict = useMemo(
     () =>
       completed
-        ? evaluatePrediction(completed, copy.behaviours[completed.behaviour], locale)
+        ? evaluatePrediction(completed, copy.behaviours[completed.evidence.observed], locale)
         : null,
     [completed, copy, locale],
   );
@@ -366,8 +366,8 @@ export function GradientDescentLessonLab({
 
   const announcement = completed
     ? bn
-      ? `রান শেষ: ${digits(completed.finalStep)} ধাপ, শেষ ক্ষতি ${number(completed.finalLoss)}। ${copy.behaviours[completed.behaviour]}।`
-      : `Run finished: ${completed.finalStep} steps, final loss ${number(completed.finalLoss)}. ${copy.behaviours[completed.behaviour]}.`
+      ? `রান শেষ: ${digits(completed.finalStep)} ধাপ, শেষ ক্ষতি ${number(completed.finalLoss)}। ${copy.behaviours[completed.evidence.observed]}।`
+      : `Run finished: ${completed.finalStep} steps, final loss ${number(completed.finalLoss)}. ${copy.behaviours[completed.evidence.observed]}.`
     : "";
 
   const stageStrip = (
@@ -783,7 +783,7 @@ export function GradientDescentLessonLab({
           {
             key: "behaviour",
             label: t.behaviourLabel,
-            value: completed ? copy.behaviours[completed.behaviour] : t.behaviourHidden,
+            value: completed ? copy.behaviours[completed.evidence.observed] : t.behaviourHidden,
           },
           {
             key: "near",
@@ -812,8 +812,9 @@ export function GradientDescentLessonLab({
         {completed && isSubstantiveRun(completed) && challenge && verdict ? (
           <>
             <p className="tf-explain-result">
-              <strong>{t.explainObservedLabel}:</strong> {copy.behaviours[completed.behaviour]} (
-              {t.lossUnit}: <span className="tf-num">{number(completed.finalLoss)}</span>){" "}
+              <strong>{t.explainObservedLabel}:</strong>{" "}
+              {copy.behaviours[completed.evidence.observed]} ({t.lossUnit}:{" "}
+              <span className="tf-num">{number(completed.finalLoss)}</span>){" "}
               <span className="tf-badge tf-badge--computed" data-provenance="computed">
                 {t.computedBadge}
               </span>
@@ -823,7 +824,7 @@ export function GradientDescentLessonLab({
               title={t.explainCompareTitle}
               message={verdict.text}
             />
-            {completed.hiddenWarning ? (
+            {completed.evidence.hidden ? (
               <Notice kind="warning" title={t.hiddenWarningTitle} message={copy.hiddenWarning} />
             ) : null}
             <fieldset className="tf-fieldset-reset">
@@ -1073,7 +1074,11 @@ export function GradientDescentLessonLab({
               t.comparePredictionRow,
               (r) => r.originalPrediction?.summary ?? "—",
             ),
-            ...compare("behaviour", t.compareBehaviourRow, (r) => copy.behaviours[r.behaviour]),
+            ...compare(
+              "behaviour",
+              t.compareBehaviourRow,
+              (r) => copy.behaviours[r.evidence.observed],
+            ),
             ...compare("loss", t.lossUnit, (r) => number(r.finalLoss, 6)),
             ...compare("pos", "(x, y)", (r) => `(${number(r.finalX)}, ${number(r.finalY)})`),
           ]}

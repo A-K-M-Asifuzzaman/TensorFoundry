@@ -163,8 +163,11 @@ describe("Comparison with the prediction", () => {
   it("names the number that keeps a short run undecided", () => {
     const short = finished({ ...DEFAULT, steps: 5 }, choice("oscillates-shrinks"));
     const { text } = evaluatePrediction(short, "", "en");
+    // Step k moves by eta times the gradient at point k - 1, so the fifth step uses point 4: the
+    // gradient at point 5 belongs to a sixth step that was not taken.
     const size = (n: number) => Math.hypot(5 * 0.93 ** n, 25 * 0.75 ** n);
-    assert.ok(text.includes(`${Math.round((100 * size(5)) / size(0))}%`), text);
+    assert.ok(text.includes(`${Math.round((100 * size(4)) / size(0))}%`), text);
+    assert.ok(!text.includes(`${Math.round((100 * size(5)) / size(0))}%`), text);
   });
 });
 
