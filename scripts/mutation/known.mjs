@@ -500,4 +500,15 @@ export const EXTRA = [
     'onPause={() => (can(view.status, "pause") ? session?.pause() : session?.cancel())}',
     "onPause={() => session?.pause()}",
   ],
+  // H03 as written does not compile (ts2339 at action.seed), so it cannot be credited (P04-R04). This
+  // is the type-valid form that R04 used: the guard is true for every valid seed action, so a new
+  // seed keeps the old result, which is the fault that H03 means.
+  [
+    "H03v",
+    "major",
+    "changing the seed after a run keeps the old result under the new seed (type-valid form)",
+    "apps/web/src/lib/attempt-machine.ts",
+    "if (active.observedSteps === 0 && active.completed === null) {",
+    "if (Number.isInteger(action.seed)) {",
+  ],
 ];

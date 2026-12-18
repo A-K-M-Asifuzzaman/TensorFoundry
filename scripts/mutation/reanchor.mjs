@@ -10,9 +10,9 @@ const T = "apps/web/src/lib/truth-model.ts",
 export const REANCHOR = {
   R8: [
     X,
-    'return holds === true ? "supported" : holds === false ? "contradicted" : "insufficient_evidence";',
-    'return "supported";',
-    "the verdict is now read from the step evidence (740f753)",
+    "const holds = snap.evidence.truth[choice as PredictionId];",
+    'return "supported";\n  const holds = snap.evidence.truth[choice as PredictionId];',
+    "the verdict is now read from the step evidence (740f753); an early return, as at the baseline, so that it compiles",
   ],
   H05: [
     T,

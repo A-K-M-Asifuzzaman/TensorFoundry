@@ -33,6 +33,10 @@ const ESC = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 const clean = (s) => (s || "").replace(ESC, "");
 const first = (o, re) => (clean(o).match(re) || [])[1]?.slice(0, 140) ?? "";
 const go = (tag) => {
+  // First: a mutation that does not compile is not a fault the tests can be credited with (R04).
+  const tc = sh("pnpm -r typecheck");
+  if (tc.status)
+    return `INVALID? | ${tag} | typecheck | ${first(tc.stdout + tc.stderr, /(error (?:TS|ts\()[^\n]*)/)}`;
   const v = sh("uv run --locked python scripts/verify_lesson_examples.py");
   if (v.status)
     return `CAUGHT | ${tag} | verify_lesson_examples | ${first(v.stdout + v.stderr, /(FAIL[^\n]*)/)}`;
@@ -50,9 +54,6 @@ const go = (tag) => {
     const e = first(o, /((?:AssertionError|Error|TypeError)[^\n]*)/);
     return `CAUGHT | ${tag} | web unit | ${t[t.length - 1] ?? t[0] ?? ""} ⇒ ${e}`;
   }
-  const tc = sh("pnpm --filter @tensorfoundry/web typecheck");
-  if (tc.status)
-    return `INVALID? | ${tag} | typecheck | ${first(tc.stdout + tc.stderr, /(error TS[^\n]*)/)}`;
   const b = sh(
     "cd apps/web && pnpm exec astro build >/dev/null 2>&1 && node ../../scripts/security_headers.ts --write >/dev/null && pnpm exec playwright test lesson-gradient-descent lesson-integrity --project=chromium --reporter=line --max-failures=1",
   );
