@@ -904,12 +904,23 @@
 }
 
 .tf-input,
+.tf-select {
+  min-height: 36px;
+  max-width: 100%;
+  padding: var(--tf-space-1) var(--tf-space-2);
+  border: 1px solid var(--tf-rule);
+  border-radius: var(--tf-radius-control);
+  background-color: var(--tf-panel);
+  color: var(--tf-ink);
+  font-family: var(--tf-font-ui);
+  font-size: var(--tf-text-ui);
+  line-height: var(--tf-leading-ui);
+}
+
 /* WebKit keeps its own small menu button unless the appearance is reset; the arrow is drawn here. */
 .tf-select {
   appearance: none;
-  min-height: 36px;
-  max-width: 100%;
-  padding: var(--tf-space-1) calc(var(--tf-space-2) + 20px) var(--tf-space-1) var(--tf-space-2);
+  padding-right: calc(var(--tf-space-2) + 20px);
   background-image:
     linear-gradient(45deg, transparent 50%, var(--tf-ink-muted) 50%),
     linear-gradient(135deg, var(--tf-ink-muted) 50%, transparent 50%);
@@ -918,13 +929,6 @@
     right 10px center;
   background-size: 5px 5px;
   background-repeat: no-repeat;
-  border: 1px solid var(--tf-rule);
-  border-radius: var(--tf-radius-control);
-  background-color: var(--tf-panel);
-  color: var(--tf-ink);
-  font-family: var(--tf-font-ui);
-  font-size: var(--tf-text-ui);
-  line-height: var(--tf-leading-ui);
 }
 
 .tf-input--mono {
