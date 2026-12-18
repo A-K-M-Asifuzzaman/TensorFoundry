@@ -265,6 +265,35 @@ export function GradientDescentLessonLab({
     return () => window.removeEventListener("storage", listen);
   }, [locale]);
 
+  // A focused control is shown whole and never stays under the pinned run bar (R04-05, WCAG 2.4.11).
+  // Chromium does this with scroll-padding; Firefox and Safari ignore it when Tab moves the focus,
+  // and leave a control that is partly in view where it is.
+  useEffect(() => {
+    let frame = 0;
+    const keepClear = (e: FocusEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const el = e.target as Element | null;
+        const bar = document.querySelector(".tf-workspace__runbar-slot");
+        if (!(el instanceof Element) || !bar || bar.contains(el)) return;
+        if (getComputedStyle(bar).position !== "sticky") return;
+        const r = el.getBoundingClientRect();
+        const b = bar.getBoundingClientRect();
+        // ponytail: scrolls the document; a lesson layout that scrolls an inner box needs its own.
+        if (r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom) {
+          window.scrollBy(0, r.bottom - b.top + 8);
+        } else if (r.top < 0 && r.height < b.top) {
+          window.scrollBy(0, r.top - 8);
+        }
+      });
+    };
+    document.addEventListener("focusin", keepClear);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", keepClear);
+    };
+  }, []);
+
   // A new attempt, or a change of its settings, starts the worker at step 0. A finished run does
   // not need the worker any more.
   const { attemptId } = active;

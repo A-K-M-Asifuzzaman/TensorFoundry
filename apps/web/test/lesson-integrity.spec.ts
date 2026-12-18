@@ -1282,7 +1282,7 @@ test.describe("The page at every size, also after the run", () => {
                 const r = e.getBoundingClientRect();
                 if (!r.width) continue;
                 const main = e.matches(
-                  ".tf-btn--touch, .tf-stage-pill, .tf-param__slider, .tf-seek-bar input",
+                  ".tf-btn--touch, .tf-stage-pill, .tf-param__slider, .tf-seek-bar input, .tf-chart-choice button",
                 );
                 const need = small && main ? 44 : 24;
                 if (r.height < need - 0.5)
@@ -1295,7 +1295,8 @@ test.describe("The page at every size, also after the run", () => {
               }
               return out;
             },
-            viewport.width < 1000 && viewport.height > 480,
+            // Every size below 1000 px, sideways too (R04-12): main controls have 44 px.
+            viewport.width < 1000,
           );
           expect(bad, `${lang} ${when}`).toEqual([]);
         };
@@ -1327,18 +1328,92 @@ test.describe("The page at every size, also after the run", () => {
           height: chart.height,
           top: chart.top,
           bottom: chart.bottom,
-          barTop: bar.top,
+          right: chart.right,
+          barLeft: bar.left,
           barBottom: bar.bottom,
         };
       });
       expect(g.width).toBeGreaterThanOrEqual(300);
       expect(g.height).toBeGreaterThanOrEqual(280);
       expect(g.top).toBeGreaterThanOrEqual(-1);
-      expect(g.bottom).toBeLessThanOrEqual(g.barTop + 1);
+      expect(g.bottom).toBeLessThanOrEqual(361);
       expect(g.barBottom).toBeLessThanOrEqual(361);
+      // The bar is in the right half, beside the chart and never over it (document 13).
+      expect(g.barLeft).toBeGreaterThanOrEqual(g.right - 1);
       await expect(lab.runButton).toBeInViewport();
     }
   });
+
+  for (const lang of LANGS) {
+    test(`${lang}: sideways, after a full cycle every control is in view and nothing covers it (R04-05)`, async ({
+      page,
+      browserName,
+    }) => {
+      test.setTimeout(180_000);
+      await page.setViewportSize(LANDSCAPE);
+      const lab = await new Lab(page).open(lang);
+      await lab.cycle("y-flip-shrink", "shrinks");
+      await expect(lab.exercises).toHaveCount(2);
+      /** Is the focused control inside the view, with nothing drawn over it at 9 points? */
+      const covered = () =>
+        page.evaluate(async () => {
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const el = document.activeElement as HTMLElement | null;
+          if (!el || el === document.body || el.classList.contains("tf-skip-link")) return null;
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height) return null;
+          const name = `${el.tagName}.${el.className} "${(el.textContent ?? el.getAttribute("aria-label") ?? "").slice(0, 30)}"`;
+          if (r.height <= innerHeight && (r.top < -1 || r.bottom > innerHeight + 1))
+            return `${name} is outside the view (${Math.round(r.top)}..${Math.round(r.bottom)})`;
+          for (const fx of [0.15, 0.5, 0.85]) {
+            for (const fy of [0.15, 0.5, 0.85]) {
+              const x = r.left + r.width * fx;
+              const y = Math.min(innerHeight - 1, Math.max(0, r.top + r.height * fy));
+              const hit = document.elementFromPoint(x, y);
+              const own =
+                hit &&
+                (hit === el ||
+                  el.contains(hit) ||
+                  hit.contains(el) ||
+                  (hit.closest("label") as HTMLLabelElement | null)?.control === el);
+              if (!own)
+                return `${name} is covered at (${Math.round(x)}, ${Math.round(y)}) by ${hit?.getAttribute("class")}`;
+            }
+          }
+          return null;
+        });
+      const forward = browserName === "webkit" ? "Alt+Tab" : "Tab";
+      const back = browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
+      for (const chart of [0, 1]) {
+        await page.locator(".tf-chart-choice button").nth(chart).click();
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.locator("body").focus();
+        const seen = new Set<string>();
+        let last = "";
+        for (let i = 0; i < 220; i++) {
+          await page.keyboard.press(forward);
+          const problem = await covered();
+          expect(problem, `forward, chart ${chart}, Tab ${i + 1}`).toBeNull();
+          last = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80) ?? "");
+          if (seen.has(last)) continue;
+          seen.add(last);
+        }
+        expect(seen.size, "the walk reached the exercises").toBeGreaterThan(40);
+        for (let i = 0; i < 120; i++) {
+          await page.keyboard.press(back);
+          expect(await covered(), `back, chart ${chart}, Shift+Tab ${i + 1}`).toBeNull();
+        }
+        // A pointer reaches every answer of the exercises, after a jump to their stage too.
+        await page.locator(".tf-stage-pill").nth(4).click();
+        for (const radio of await lab.exercises.locator("input[type=radio]").all()) {
+          await radio.scrollIntoViewIfNeeded();
+          await radio.click({ trial: true, timeout: 2000 });
+          await radio.focus();
+          expect(await covered(), "an answer of the exercises").toBeNull();
+        }
+      }
+    });
+  }
 
   test("contours and labels have enough contrast as they are drawn", async ({ page }) => {
     for (const theme of ["light", "dark"] as const) {
