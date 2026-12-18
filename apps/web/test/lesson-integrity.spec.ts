@@ -143,9 +143,19 @@ test.describe("1. Explanations and grading", () => {
           ).trim(),
         );
       const want = at(n);
-      expect(await value(0)).toBeCloseTo(want.x, 4);
-      expect(await value(1)).toBeCloseTo(want.y, 4);
-      expect(await value(2)).toBeCloseTo(want.loss, 3);
+      expect(await value(0), `x at step ${n}`).toBeCloseTo(want.x, 4);
+      expect(await value(1), `y at step ${n}`).toBeCloseTo(want.y, 4);
+      expect(await value(2), `loss at step ${n}`).toBeCloseTo(want.loss, 3);
+      // Gradient (x, 25y) and the length of the step that led here: (−0.07 x, −1.75 y) of step n − 1.
+      expect(await value(3), `∂f/∂x at step ${n}`).toBeCloseTo(want.x, 3);
+      expect(await value(4), `∂f/∂y at step ${n}`).toBeCloseTo(25 * want.y, 3);
+      if (n > 0) {
+        const was = at(n - 1);
+        expect(await value(5), `‖Δp‖ at step ${n}`).toBeCloseTo(
+          Math.hypot(0.07 * was.x, 1.75 * was.y),
+          3,
+        );
+      }
       await expect(page.locator(".tf-runbar__step")).toContainText(`${n} / 20`);
       await expect(page.locator(".tf-path-chart .tf-chart-legend")).toContainText(`Step ${n}`);
     }
@@ -242,6 +252,68 @@ test.describe("2. Contours", () => {
         }
       }
       expect(seen).toBeGreaterThan(100);
+
+      // The legend names the spacing that the levels have.
+      const levels = lines.map((l) => l.level).sort((p, q) => p - q);
+      const gaps = levels.slice(1).map((v, i) => v - (levels[i] as number));
+      const even = gaps.every((g) => Math.abs(g - (gaps[0] as number)) <= 1e-6 * Math.abs(g));
+      await expect(page.locator(".tf-path-chart .tf-chart-legend")).toContainText(
+        even ? "Evenly spaced contours" : "Log-spaced contours",
+      );
+
+      // Each drawn minimum or saddle is one of the surface, worked out by hand, within half a pixel.
+      const TRUE: Record<string, { min: number[][]; saddle: number[][] }> = {
+        quadratic: { min: [[0, 0]], saddle: [] },
+        valley: { min: [[1, 1]], saddle: [] },
+        saddle: { min: [], saddle: [[0, 0]] },
+        "two-minima": {
+          min: [
+            [-1, 0],
+            [1, 0],
+          ],
+          saddle: [[0, 0]],
+        },
+      };
+      const marks = await lab.svg.evaluate((svg) => ({
+        min: [...svg.querySelectorAll("circle.tf-path-minimum")].map((c) => [
+          Number(c.getAttribute("cx")),
+          Number(c.getAttribute("cy")),
+        ]),
+        saddle: [...svg.querySelectorAll(".tf-path-saddle line:first-of-type")].map((l) => [
+          (Number(l.getAttribute("x1")) + Number(l.getAttribute("x2"))) / 2,
+          (Number(l.getAttribute("y1")) + Number(l.getAttribute("y2"))) / 2,
+        ]),
+      }));
+      for (const kind of ["min", "saddle"] as const) {
+        for (const [px, py] of marks[kind] as [number, number][]) {
+          const near = (TRUE[s.surface] as { min: number[][]; saddle: number[][] })[kind].some(
+            ([a, b]) =>
+              Math.abs((x.at(px) - (a as number)) / x.per) < 0.5 &&
+              Math.abs((y.at(py) - (b as number)) / y.per) < 0.5,
+          );
+          expect(near, `${JSON.stringify(s)}: a ${kind} drawn at (${x.at(px)}, ${y.at(py)})`).toBe(
+            true,
+          );
+        }
+      }
+      if (s.surface === "two-minima") expect(marks.saddle, "the saddle at (0, 0)").toHaveLength(1);
+
+      // The arrow of −∇f starts at the point of the step that is shown.
+      const [dot, tail] = await Promise.all([
+        lab.svg
+          .locator("circle.tf-point-computed")
+          .evaluate((c) => [c.getAttribute("cx"), c.getAttribute("cy")].map(Number)),
+        lab.svg
+          .locator(".tf-path-grad-arrow line")
+          .evaluate((l) => [l.getAttribute("x1"), l.getAttribute("y1")].map(Number)),
+      ]);
+      expect(
+        Math.hypot(
+          (dot[0] as number) - (tail[0] as number),
+          (dot[1] as number) - (tail[1] as number),
+        ),
+        `${JSON.stringify(s)}: arrow tail`,
+      ).toBeLessThan(0.01);
     }
   });
 });
