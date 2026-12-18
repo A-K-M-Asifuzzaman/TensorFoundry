@@ -302,6 +302,18 @@ test.describe("Layout, CLS, keyboard, fonts", () => {
       const ctx = await browser.newContext({ viewport: vp });
       const page = await ctx.newPage();
       await page.goto(`${baseURL}${EN_LESSON}`, { waitUntil: "networkidle" });
+      // The title and "Concept path" are drawn, not clipped away by their row.
+      for (const sel of ["h1", ".tf-workspace__drawer-trigger"]) {
+        const shown = await page
+          .locator(sel)
+          .first()
+          .evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return hit !== null && (hit === el || el.contains(hit));
+          });
+        expect(shown, `${sel} at ${vp.width}x${vp.height}`).toBe(true);
+      }
 
       const checkActiveFocus = async (dir: string) => {
         const check = await page.evaluate(async () => {

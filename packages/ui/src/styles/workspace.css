@@ -896,10 +896,11 @@
   }
 }
 
-@media (max-width: 767px), (max-width: 1279px) and (min-height: 481px) {
+@media (max-width: 639px), (max-width: 1279px) and (min-height: 481px) {
   /* Always the same rows, whatever the width of the text: a font that arrives late must not move
    * the page (CLS). Row 1: panel button, name and code. Row 2: the heading. Row 3: theme, language.
-   * Also on tablets, where a wider title pushed the buttons onto a new row. */
+   * Also on tablets, where a wider title pushed the buttons onto a new row. Not on a phone held
+   * sideways (height 480 px or less): there the header is one row, see below. */
   .tf-workspace--lesson .tf-workspace__bar {
     flex-direction: column;
     align-items: stretch;
