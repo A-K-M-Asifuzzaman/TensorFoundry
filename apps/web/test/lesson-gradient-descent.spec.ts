@@ -203,6 +203,37 @@ test.describe("When the worker fails", () => {
   });
 });
 
+test.describe("When the worker stops answering", () => {
+  test("after Pause, a second press stops the run, and Try again works", async ({ page }) => {
+    // The first worker goes silent once a run starts: Pause gets no answer. A new worker answers.
+    await page.addInitScript(`{
+      const Real = window.Worker;
+      let made = 0;
+      window.Worker = class extends Real {
+        constructor(...args) { super(...args); this.first = ++made === 1; this.silent = false; }
+        postMessage(message, ...rest) {
+          if (this.first && message && message.type === "run") this.silent = true;
+          super.postMessage(message, ...rest);
+        }
+        set onmessage(f) { super.onmessage = f && ((e) => (this.silent ? undefined : f(e))); }
+      };
+    }`);
+    const lab = await new Lab(page).open();
+    await lab.set({ surface: "valley", x0: -2, y0: 3, lr: 0.001, steps: 500 });
+    await lab.predict("shrinks");
+    await lab.runButton.click();
+    const pause = page.locator(".tf-runbar__controls button").first();
+    await expect(pause).toHaveText("Pause");
+    await pause.click(); // the worker does not answer
+    await pause.click(); // so this press stops the run
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 5_000 });
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(lab.runButton).toBeEnabled({ timeout: 10_000 });
+    await lab.runButton.click();
+    await expect(page.locator(".tf-runbar__step")).toContainText("500 / 500", { timeout: 10_000 });
+  });
+});
+
 test.describe("Layout, CLS, keyboard, fonts", () => {
   test("Run is on the first screen at 1280 x 800, and the prediction near the top on a tablet", async ({
     browser,
