@@ -206,7 +206,7 @@ export function evaluatePrediction(
   };
 }
 
-const LABELS: Record<StatementId, { readonly en: string; readonly bn: string }> = {
+export const LABELS: Record<StatementId, { readonly en: string; readonly bn: string }> = {
   still: {
     en: "Nothing moves, because the gradient at the start is exactly zero",
     bn: "কিছুই নড়ে না, কারণ শুরুর বিন্দুতে গ্রেডিয়েন্ট ঠিক শূন্য",

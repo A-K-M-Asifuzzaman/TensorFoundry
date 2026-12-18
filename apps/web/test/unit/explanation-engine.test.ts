@@ -10,6 +10,7 @@ import {
   computeMaxDrawnGap,
   describeRun,
   evaluatePrediction,
+  LABELS,
   localizeRuntimeError,
 } from "../../src/lib/explanation-engine.ts";
 import { choice, DEFAULT, finished, unsure } from "./helpers.ts";
@@ -315,5 +316,63 @@ describe("Limits and numbers in the fixed texts", () => {
       compared++;
     }
     assert.ok(compared > 100, `${compared} texts compared`);
+  });
+});
+
+/** The claims a sentence makes, by the words that make them in each language. */
+const CLAIMS: readonly (readonly [string, RegExp, RegExp])[] = [
+  ["keeps its sign", /keeps its sign|kept its sign/, /চিহ্ন একই থাকে|চিহ্ন বদলায়নি/],
+  ["changes its sign", /changes its sign|to the other side/, /চিহ্ন বদলায়(?!নি)|অন্য পাশে/],
+  ["smaller", /(?<!not )smaller|shorter|dies down/, /ছোট(?! হয়নি)|কমে আস/],
+  ["not smaller", /not smaller/, /ছোট হয়নি/],
+  ["larger", /larger|longer|grew/, /বড় হয়|লম্বা|বাড়তে/],
+  ["same size", /keeps its size|same distance|zigzag keeps its size/, /আকার একই|একই মাপে|সমান দূরের/],
+  ["zigzag", /zigzag/, /এপাশ-ওপাশ/],
+  ["stays 0", /stays 0/, /শূন্যই থাকে/],
+  ["saddle", /saddle/, /স্যাডল/],
+  ["minimum", /minimum/, /ন্যূনতম/],
+  ["nothing moves", /Nothing moves/, /কিছুই নড়/],
+];
+const claims = (text: string, lang: 1 | 2) =>
+  CLAIMS.filter((c) => (c[lang] as RegExp).test(text)).map((c) => c[0]);
+
+describe("English and Bangla make the same claims", () => {
+  it("in every sentence of the explanation and every prediction choice", () => {
+    const pairs: [string, string, string][] = Object.entries(LABELS).map(([id, l]) => [
+      id,
+      l.en,
+      l.bn,
+    ]);
+    for (const c of LESSON_COPY.en.predictionChoices) {
+      const bn = LESSON_COPY.bn.predictionChoices.find((b) => b.id === c.id)?.label ?? "";
+      pairs.push([`prediction ${c.id}`, c.label, bn]);
+    }
+    for (const [id, en, bn] of pairs) {
+      assert.deepEqual(claims(bn, 2), claims(en, 1), `${id}: "${en}" / "${bn}"`);
+    }
+  });
+
+  it("in the message for each kind of problem with a record, each one different", () => {
+    const problems = [
+      "appears more than once",
+      "is a reserved name",
+      "is not a valid name",
+      "is larger than 1 MB",
+      "is nested too deeply",
+      "is not valid JSON",
+      "has too many fields",
+      "is not expected",
+      "is missing",
+      "must be one of a, b",
+      "must be an object",
+      "must be a number from 0.001 to 0.1",
+      "must be a finite number",
+      "has a wrong type",
+    ];
+    const said = problems.map((p) => localizeRuntimeError(`x: ${p}`, "bn"));
+    for (const [i, bn] of said.entries()) {
+      assert.equal(said.indexOf(bn), i, `"${problems[i]}" reads like another: ${bn}`);
+    }
+    assert.match(localizeRuntimeError("x: is missing", "bn"), /নেই/);
   });
 });
