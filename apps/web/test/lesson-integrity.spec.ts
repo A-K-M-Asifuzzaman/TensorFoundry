@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { Lab, type Lang, points, type Settings, SURFACE, toNumber } from "./lesson.ts";
 
 /**
@@ -884,6 +884,31 @@ test.describe("6. Records of earlier runs", () => {
 });
 
 test.describe("7. The stages by keyboard", () => {
+  test("on a phone the chart choice works by keyboard and names the chart shown", async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await new Lab(page).open();
+    const [path, loss] = [0, 1].map((i) => page.locator(".tf-chart-choice button").nth(i)) as [
+      Locator,
+      Locator,
+    ];
+    const shows = async (chart: "path" | "loss") => {
+      const other = chart === "path" ? "loss" : "path";
+      await expect(chart === "path" ? path : loss).toHaveAttribute("aria-pressed", "true");
+      await expect(chart === "path" ? loss : path).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator(`.tf-chart-slot--${chart}`)).toBeVisible();
+      await expect(page.locator(`.tf-chart-slot--${other}`)).toBeHidden();
+    };
+    await shows("path");
+    await loss.focus();
+    await page.keyboard.press("Enter");
+    await shows("loss");
+    await path.focus();
+    await page.keyboard.press("Space");
+    await shows("path");
+  });
+
   const SIZES = [
     PHONE,
     LANDSCAPE,
