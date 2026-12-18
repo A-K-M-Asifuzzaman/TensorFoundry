@@ -1,6 +1,6 @@
 # ADR-0012: On a phone held upright, the lesson chart is not pinned
 
-**Status:** Proposed, 2026-12-18, in P04-C03. It needs the owner's decision. Until then document 13 is the requirement and P04 deviates from it in one point, which the P04-R04 audit and the owner should judge.
+**Status:** Provisionally approved by the owner on 2026-12-18, subject to usability testing on physical phones. Proposed in P04-C03; the decision was recorded in P04-C04. If the phone sessions show that learners lose the chart while they change a setting, this decision is reopened. Until those sessions are done, it is not final.
 
 ## Context
 [Document 13](../planning/13-DESIGN-SYSTEM.md) says: under 768 px "the visual stays pinned at up to 45% of the height while controls and text scroll under it. Run and step sit within thumb reach."
@@ -13,6 +13,8 @@ In a lesson the learner reads, predicts, runs and then explains, mostly one afte
 Under 768 px and in portrait, the lesson page is one column in the order of the cycle: prediction, chart, run bar with the learning rate directly below, settings, explanation, exercises. Nothing is pinned. The stage strip leads to each part, and "Explain the result" moves focus to the explanation after a run.
 
 A phone held sideways keeps the rule of document 13: chart on the left at full height (at least 300 × 280 px at 640 × 360) and the run bar pinned at the bottom. Main touch controls stay at least 44 px high everywhere.
+
+Clarification in P04-C04 (R04-05), which changes nothing about the decision on portrait: sideways, the run bar is pinned at the bottom of the right half, beside the chart and not under it. Everything after the chart scrolls in the right half. Before this, the run bar spanned both halves, so the chart had to give up height and the chart switch was 32 px. Also, a later section that spanned both halves scrolled under the pinned chart and hid focused answers.
 
 This decision is for lesson pages only. Laboratory pages without a lesson keep the pinned visual of document 13.
 
