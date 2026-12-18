@@ -123,7 +123,9 @@ jobs:
 
   self-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Two planted defects run the whole browser suite (about 11 min each on this runner since P04-C03).
+    # A time limit, not a check: every case still runs the real gate command.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
