@@ -129,7 +129,7 @@ need = [
     "docs/phases/P00-ACCEPTANCE.md",
 ]
 report([f for f in need if not (ROOT / f).is_file()], "governance files exist", len(need))
-check(len(list((ROOT / "docs/adr").glob("0*.md"))) == 11, "11 decision records")
+check(len(list((ROOT / "docs/adr").glob("0*.md"))) == 12, "12 decision records")
 
 # ---- Concept graph (document 05)
 rows = re.findall(r"^\| ([A-Z]{2}-\d\d) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$", doc(5), re.M)
@@ -492,6 +492,7 @@ FOLDERS = (
     ".github/",
     "apps/web/",
     "benchmarks/",
+    "docs/phases/screenshots/",
     "packages/kernels/",
     "packages/lab-ui/",
     "packages/runtime/",
@@ -501,7 +502,7 @@ FOLDERS = (
 )
 report(
     [f for f in files if not (f.endswith(".md") or f in ROOT_FILES or f.startswith(FOLDERS))],
-    "only files that belong to phase P03 or earlier",
+    "only files that belong to phase P04 or earlier",
     len(files),
 )
 # mypy and pytest read only these folders, so Python anywhere else would go unchecked.

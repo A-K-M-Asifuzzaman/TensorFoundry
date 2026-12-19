@@ -1,0 +1,10 @@
+---
+import { REPOSITORY, SITE_NAME } from "../../../../site";
+import Page from "../../../../src/layouts/Page.astro";
+---
+
+<Page title={SITE_NAME}>
+  <h1>{SITE_NAME}</h1>
+  <p>Development specimen server (test-only; never included in production builds).</p>
+  <p><a href={REPOSITORY}>Source code on GitHub</a></p>
+</Page>

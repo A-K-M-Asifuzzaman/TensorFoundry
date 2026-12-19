@@ -1,16 +1,16 @@
 ---
 import { DesignSystemSpecimen } from "@tensorfoundry/ui";
-import { SITE_NAME } from "../../../site";
+import { SITE_NAME } from "../../../../../site";
 import BilingualDesignLayout from "../../layouts/BilingualDesignLayout.astro";
 ---
 
-<BilingualDesignLayout title={`ডিজাইন সিস্টেম | ${SITE_NAME}`} lang="bn">
+<BilingualDesignLayout title={`Design system | ${SITE_NAME}`} lang="en">
   <DesignSystemSpecimen
     client:load
-    locale="bn"
+    locale="en"
     siteName={SITE_NAME}
-    switchLanguageHref="/en/design-system/"
-    workspaceHref="/bn/workspace/"
+    switchLanguageHref="/bn/design-system/"
+    workspaceHref="/en/workspace/"
     statusHref="/"
   />
 </BilingualDesignLayout>

@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const address = "http://127.0.0.1:4174";
+/** One above TF_E2E_PORT (default 4173), as the island of apps/web; it runs before that suite. */
+const port = Number(process.env.TF_E2E_PORT ?? 4173) + 1;
+const address = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "test",
@@ -13,7 +15,7 @@ export default defineConfig({
     { name: "webkit", use: devices["Desktop Safari"] },
   ],
   webServer: {
-    command: "pnpm exec vite preview page --host 127.0.0.1 --port 4174 --strictPort",
+    command: `pnpm exec vite preview page --host 127.0.0.1 --port ${port} --strictPort`,
     url: address,
   },
 });

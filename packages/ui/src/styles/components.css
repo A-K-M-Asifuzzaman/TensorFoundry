@@ -19,7 +19,10 @@
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
-  transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
+  transition:
+    background-color var(--tf-motion-control) var(--tf-ease-standard),
+    color var(--tf-motion-control) var(--tf-ease-standard),
+    border-color var(--tf-motion-control) var(--tf-ease-standard);
 }
 
 .tf-btn--compact {
@@ -103,8 +106,651 @@
   color: var(--tf-ink-muted);
 }
 
-.tf-compare-hint {
-  padding-inline: var(--tf-space-3);
+/* ── P04 Live Lesson Extensions (zero inline styles, CSP-safe) ───────── */
+.tf-workspace__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tf-lesson-reading-band {
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule);
+  padding: var(--tf-space-1) var(--tf-space-4);
+}
+
+.tf-lesson-reading {
+  max-width: 88rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.tf-lesson-brief {
+  width: 100%;
+  min-width: 0;
+}
+
+.tf-lesson-brief__summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  min-height: 36px;
+  line-height: 36px;
+  font-weight: 600;
+  font-size: var(--tf-text-chart);
+  color: var(--tf-computed);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  list-style: none;
+}
+
+.tf-lesson-brief__summary::-webkit-details-marker {
+  display: none;
+}
+
+.tf-lesson-brief__summary::before {
+  content: "▸";
+  flex-shrink: 0;
+  font-size: 0.85em;
+  transition: transform var(--tf-motion-control) var(--tf-ease-standard);
+}
+
+.tf-lesson-brief[open] .tf-lesson-brief__summary::before {
+  transform: rotate(90deg);
+}
+
+.tf-lesson-brief__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-2) 0 var(--tf-space-3);
+  border-top: 1px solid var(--tf-rule-subtle);
+}
+
+.tf-lesson-reading__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--tf-space-2);
+}
+
+.tf-lesson-callout {
+  padding: var(--tf-space-2) var(--tf-space-3);
+  border-inline-start: 3px solid var(--tf-computed);
+  background-color: var(--tf-bg);
+}
+
+.tf-lesson-callout--misconception {
+  border-inline-start-color: var(--tf-prediction);
+  background-color: var(--tf-prediction-surface);
+}
+
+.tf-lesson-callout__title {
+  margin: 0 0 2px;
+  font-size: var(--tf-text-chart);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--tf-ink-muted);
+}
+
+.tf-lesson-callout__body,
+.tf-lesson-callout p {
+  margin: 0;
+  font-family: var(--tf-font-ui);
+  font-size: var(--tf-text-ui);
+  line-height: 1.5;
+}
+
+:lang(bn) .tf-lesson-callout__body,
+:lang(bn) .tf-lesson-callout p {
+  line-height: 1.65;
+}
+
+.tf-lesson-summary {
+  margin: 0;
+  font-family: var(--tf-font-ui);
+  font-size: var(--tf-text-ui);
+  line-height: 1.55;
+  color: var(--tf-ink);
+}
+
+:lang(bn) .tf-lesson-summary {
+  line-height: 1.7;
+}
+
+.tf-lesson-advanced,
+.tf-lesson-details {
+  border-top: 1px solid var(--tf-rule-subtle);
+  padding-top: var(--tf-space-1);
+}
+
+.tf-lesson-advanced__summary,
+.tf-lesson-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--tf-text-chart);
+  padding: var(--tf-space-1) 0;
+  color: var(--tf-computed);
+}
+
+.tf-lesson-advanced__body,
+.tf-lesson-details__body {
+  padding-top: var(--tf-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-live-visual-stack,
+.tf-lesson-visuals {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.tf-stage-strip {
+  padding: var(--tf-space-1) 0;
+}
+
+.tf-stage-strip__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: var(--tf-space-1);
+}
+
+.tf-stage-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tf-space-2);
+  min-height: 44px;
+  padding: var(--tf-space-1) var(--tf-space-3);
+  border: 1px solid var(--tf-rule-subtle);
+  border-radius: var(--tf-radius-control);
+  font: inherit;
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
+  color: var(--tf-ink-muted);
+  background-color: var(--tf-panel);
+  cursor: pointer;
+}
+
+.tf-stage-pill:hover {
+  background-color: var(--tf-panel-hover);
+}
+
+.tf-stage-pill[data-stage-state="current"] {
+  border-color: var(--tf-computed);
+  background-color: var(--tf-computed-surface);
+  color: var(--tf-computed);
+  font-weight: 600;
+}
+
+.tf-stage-pill[data-stage-state="done"],
+.tf-stage-pill[data-stage-state="open"] {
+  border-color: var(--tf-success);
+  color: var(--tf-success);
+}
+
+/* A jump to a part of the lesson moves the focus there. The outline shows where. */
+[id^="stage-"]:focus {
+  outline: 2px solid var(--tf-computed);
+  outline-offset: -2px;
+}
+
+.tf-chart-choice {
+  display: flex;
+  gap: var(--tf-space-1);
+  padding: var(--tf-space-1) var(--tf-space-2);
+  background-color: var(--tf-bg);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the earlier rules are states (hover, pressed) of all buttons and must stay stronger */
+.tf-chart-choice .tf-btn {
+  flex: 1 1 0;
+}
+
+.tf-chart-deck {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tf-chart-slot {
+  min-width: 0;
+}
+
+.tf-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  margin-top: var(--tf-space-3);
+}
+
+.tf-slider--touch {
+  min-height: 36px;
+}
+
+@media (max-width: 1279px) {
+  .tf-slider--touch,
+  .tf-workspace--lesson .tf-param__slider {
+    min-height: 44px;
+  }
+
+  .tf-workspace--lesson .tf-btn--touch {
+    min-height: 44px;
+  }
+}
+
+.tf-live-run-stack,
+.tf-prediction-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-gate__lock-note {
+  margin: var(--tf-space-1) 0 0;
+  font-size: var(--tf-text-chart);
+}
+
+.tf-panel-pad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-2) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
+.tf-seek-bar {
+  display: flex;
+  flex: 2 1 290px;
+  align-items: center;
+  gap: var(--tf-space-3);
+  min-height: 48px;
+}
+
+.tf-seek-bar__label {
+  display: flex;
+  align-items: center;
+  gap: var(--tf-space-2);
+  font-size: var(--tf-text-chart);
+  font-weight: 600;
+}
+
+.tf-seek-bar .tf-slider {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.tf-param-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 0 var(--tf-space-4);
+}
+
+.tf-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-3) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
+.tf-settings__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2) var(--tf-space-5);
+}
+
+.tf-settings__choices legend {
+  padding: 0 0 var(--tf-space-1);
+}
+
+.tf-settings__seed {
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
+}
+
+.tf-settings__seed summary {
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--tf-ink-muted);
+}
+
+.tf-settings__seed label {
+  display: block;
+  padding: var(--tf-space-1) 0;
+}
+
+/* What to do next, beside the slider. Always there, so that a new text moves nothing. */
+.tf-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--tf-space-4);
+  padding: var(--tf-space-1) var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule-subtle);
+}
+
+.tf-run-next {
+  display: flex;
+  flex: 1 1 250px;
+  align-items: center;
+  min-height: 48px;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-run-next p {
+  margin: 0;
+}
+
+.tf-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-top: 1px solid var(--tf-rule);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-runs p {
+  margin: 0;
+}
+
+.tf-runs__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tf-space-2);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the earlier rules are states (hover, pressed) of all buttons and must stay stronger */
+.tf-runs__list .tf-btn {
+  text-align: start;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-transfer-panel p {
+  margin: 0;
+}
+
+.tf-transfer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: var(--tf-space-3);
+}
+
+.tf-lesson-theory {
+  padding: var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-top: 1px solid var(--tf-rule);
+}
+
+.tf-lesson-theory summary {
+  min-height: 24px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--tf-computed);
+}
+
+.tf-gate__note {
+  margin: 0;
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
+}
+
+.tf-explain-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-bottom: 1px solid var(--tf-rule);
+  border-inline-start: 3px solid var(--tf-computed);
+}
+
+.tf-explain-result {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.tf-path-svg--moving {
+  cursor: crosshair;
+  outline: 2px solid var(--tf-computed);
+}
+
+/* Only the ring keeps the page from scrolling. The chart around it does not. */
+.tf-start-ring {
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+
+.tf-start-ring__area {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.tf-start-ring__line {
+  fill: none;
+  stroke: var(--tf-ink);
+  stroke-width: 3;
+}
+
+.tf-start-ring:focus-visible .tf-start-ring__area {
+  stroke: var(--tf-computed);
+  stroke-width: 2;
+}
+
+.tf-start-ring__dot {
+  fill: var(--tf-ink);
+}
+
+.tf-move-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  margin-top: var(--tf-space-2);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: the stronger earlier rule is for paragraphs in Bangla callouts, another element */
+.tf-move-start p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--tf-text-chart);
+  line-height: var(--tf-leading-chart);
+}
+
+.tf-path-rest {
+  opacity: 0.35;
+}
+
+.tf-path-surface-bg {
+  fill: var(--tf-bg);
+  stroke: var(--tf-rule-subtle);
+  stroke-width: 1;
+}
+
+.tf-path-contour {
+  stroke: var(--tf-rule);
+  stroke-width: 1.25;
+  fill: none;
+}
+
+.tf-path-contour-label {
+  fill: var(--tf-ink-muted);
+  font-family: var(--tf-font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--tf-bg);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  user-select: none;
+}
+
+.tf-path-grad-arrow line,
+.tf-path-grad-arrow path {
+  stroke: var(--tf-ink);
+  stroke-width: 2.25;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tf-path-minimum {
+  fill: var(--tf-bg);
+  stroke: var(--tf-success);
+  stroke-width: 2;
+}
+
+.tf-path-saddle line {
+  stroke: var(--tf-error);
+  stroke-width: 2;
+}
+
+.tf-path-start {
+  fill: var(--tf-panel);
+  stroke: var(--tf-ink);
+  stroke-width: 2;
+}
+
+.tf-point-computed {
+  fill: var(--tf-computed);
+  stroke: var(--tf-bg);
+  stroke-width: 2;
+}
+
+.tf-swatch-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.tf-swatch-dot--start {
+  border: 2px solid var(--tf-ink);
+  background-color: var(--tf-panel);
+}
+
+.tf-swatch-dot--active {
+  border-radius: 999px;
+  background-color: var(--tf-computed);
+}
+
+.tf-swatch-dot--min {
+  border-radius: 999px;
+  border: 2px solid var(--tf-success);
+  background-color: var(--tf-bg);
+}
+
+.tf-swatch-dot--saddle {
+  color: var(--tf-error);
+}
+
+.tf-swatch-dot--contour {
+  height: 0;
+  border-top: 2px solid var(--tf-rule);
+}
+
+.tf-swatch-dot--grad {
+  color: var(--tf-prediction);
+}
+
+.tf-record-panel,
+.tf-transfer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-3);
+  padding: var(--tf-space-4);
+  background-color: var(--tf-panel);
+  border-top: 1px solid var(--tf-rule);
+}
+
+.tf-record-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tf-space-2);
+}
+
+.tf-record-panel__controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-transfer-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  padding: var(--tf-space-3);
+  border: 1px solid var(--tf-rule-subtle);
+  background-color: var(--tf-bg);
+}
+
+.tf-transfer-card .tf-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+}
+
+.tf-transfer-card .tf-choice-list {
+  margin-bottom: var(--tf-space-2);
+}
+
+.tf-transfer-card__prompt {
+  display: block;
+  width: 100%;
+  font-weight: 600;
+  font-size: var(--tf-text-ui);
+  line-height: 1.45;
+  margin: 0 0 var(--tf-space-2);
+  padding: 0;
+}
+
+.tf-transfer-table-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-space-2);
+  margin-bottom: var(--tf-space-2);
+}
+
+.tf-transfer-table-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+  font-size: var(--tf-text-chart);
+}
+
+.tf-free-explore {
+  margin: 0 var(--tf-space-4) var(--tf-space-2);
 }
 
 /* ── Provenance & Semantic Badges ───────────────────────────────────── */
@@ -164,6 +810,11 @@
   gap: var(--tf-space-2);
 }
 
+/* The question has its own row; whether the mode buttons fit beside it would depend on the font. */
+.tf-gate__header > div {
+  flex: 1 1 100%;
+}
+
 .tf-gate__eyebrow {
   display: block;
   font-size: var(--tf-text-chart);
@@ -199,7 +850,10 @@
   border-radius: var(--tf-radius-control);
   background-color: var(--tf-panel);
   cursor: pointer;
-  transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
+  transition:
+    background-color var(--tf-motion-control) var(--tf-ease-standard),
+    color var(--tf-motion-control) var(--tf-ease-standard),
+    border-color var(--tf-motion-control) var(--tf-ease-standard);
 }
 
 .tf-radio-item:hover {
@@ -211,6 +865,23 @@
   border-inline-start: 3px solid var(--tf-computed);
   background-color: var(--tf-computed-surface);
   font-weight: 600;
+}
+
+/*
+ * Bangla wraps differently in the fallback and the web font. The question and each choice keep room
+ * for two lines, so the font that arrives late does not move the page (CLS, QR-01).
+ */
+:lang(bn) .tf-gate__header .tf-subheading {
+  min-height: 2lh;
+}
+
+:lang(bn) .tf-gate .tf-radio-item {
+  min-height: calc(2lh + 2 * var(--tf-space-2) + 2px);
+  align-items: center;
+}
+
+:lang(bn) .tf-gate .tf-radio-item input {
+  margin-top: 0;
 }
 
 .tf-radio-item input[type="radio"],
@@ -236,7 +907,7 @@
   outline: 1px solid var(--tf-rule);
   outline-offset: -1px;
   background-color: var(--tf-bg);
-  touch-action: none;
+  touch-action: pan-y;
   cursor: crosshair;
 }
 
@@ -266,6 +937,20 @@
   font-family: var(--tf-font-ui);
   font-size: var(--tf-text-ui);
   line-height: var(--tf-leading-ui);
+}
+
+/* WebKit keeps its own small menu button unless the appearance is reset; the arrow is drawn here. */
+.tf-select {
+  appearance: none;
+  padding-right: calc(var(--tf-space-2) + 20px);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--tf-ink-muted) 50%),
+    linear-gradient(135deg, var(--tf-ink-muted) 50%, transparent 50%);
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
 }
 
 .tf-input--mono {
@@ -329,6 +1014,11 @@
   border-top: 1px solid var(--tf-rule-subtle);
   border-bottom: 1px solid var(--tf-rule-subtle);
   min-width: 0;
+}
+
+.tf-settings .tf-param {
+  border: 0;
+  padding: var(--tf-space-1) 0;
 }
 
 .tf-param[data-invalid="true"] {
@@ -647,7 +1337,8 @@
   line-height: var(--tf-leading-chart);
 }
 
-.tf-legend-item {
+.tf-legend-item,
+.tf-chart-legend__item {
   display: inline-flex;
   align-items: center;
   gap: var(--tf-space-2);
@@ -664,7 +1355,10 @@
   font: inherit;
   font-size: var(--tf-text-chart);
   cursor: pointer;
-  transition: background-color var(--tf-motion-control) var(--tf-ease-standard);
+  transition:
+    background-color var(--tf-motion-control) var(--tf-ease-standard),
+    color var(--tf-motion-control) var(--tf-ease-standard),
+    border-color var(--tf-motion-control) var(--tf-ease-standard);
 }
 
 .tf-term-link:hover,
@@ -674,7 +1368,10 @@
   border-color: var(--tf-computed);
 }
 
+/* 24 px high, the smallest target that WCAG 2.5.8 allows, without changing the line height. */
 .tf-code .tf-term-link {
+  min-height: 24px;
+  margin-block: -1px;
   padding: 0 1px;
   border: 0;
   border-bottom: 1px dotted var(--tf-computed);
@@ -702,7 +1399,8 @@
   overflow-x: auto;
 }
 
-.tf-table {
+.tf-table,
+.tf-data-table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--tf-text-chart);
@@ -711,18 +1409,32 @@
 }
 
 .tf-table th,
-.tf-table td {
+.tf-table td,
+.tf-data-table th,
+.tf-data-table td {
   padding: var(--tf-space-2) var(--tf-space-3);
   border-bottom: 1px solid var(--tf-rule-subtle);
   text-align: start;
   vertical-align: top;
 }
 
-.tf-table th {
+.tf-table th,
+.tf-data-table th {
   font-weight: 600;
   color: var(--tf-ink);
   border-bottom: 1px solid var(--tf-rule);
   background-color: var(--tf-bg);
+}
+
+.tf-log-table th,
+.tf-log-table td {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.tf-log-table th:first-child,
+.tf-log-table td:first-child {
+  text-align: start;
 }
 
 .tf-table tr[data-changed="true"] td {
@@ -913,10 +1625,20 @@
   font-size: var(--tf-text-chart);
 }
 
+.tf-math__footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tf-space-2);
+}
+
 .tf-math__latex {
   overflow-wrap: anywhere;
   min-width: 0;
-  flex: 1 1 140px;
+  flex: 1 1 100%;
+  padding: var(--tf-space-2);
+  background-color: var(--tf-bg);
+  border: 1px solid var(--tf-rule-subtle);
 }
 
 .tf-math-term {

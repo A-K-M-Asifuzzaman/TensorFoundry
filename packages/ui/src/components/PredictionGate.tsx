@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { type DataPoint, type Locale, toLocaleDigits } from "../format/numbers.ts";
+import { describePrediction } from "../format/prediction.ts";
 import { STRINGS } from "../i18n/strings.ts";
 
 export type PredictionMode = "choose" | "draw" | "type";
@@ -23,6 +24,8 @@ export interface PredictionSubmission {
 export interface PredictionGateProps {
   readonly locale?: Locale;
   readonly prompt: string;
+  /** Says exactly what the words in the choices mean. */
+  readonly choicesNote?: string;
   readonly allowedModes?: readonly PredictionMode[];
   readonly initialMode?: PredictionMode;
   readonly choices?: readonly PredictionChoice[];
@@ -39,6 +42,14 @@ export interface PredictionGateProps {
   readonly onSubmit: (submission: PredictionSubmission) => void;
   readonly onEdit?: () => void;
   readonly onEditingChange?: (editing: boolean) => void;
+  /** When true (after observing computed steps), hides Edit to preserve original prediction integrity (A3). */
+  readonly lockedAfterObservation?: boolean;
+  readonly lockedAfterObservationNote?: string;
+  /** Leads to where a new prediction starts, for example the settings. */
+  readonly onStartNewAttempt?: () => void;
+  readonly newAttemptLabel?: string;
+  /** 2 if no other heading of the page stands above it. */
+  readonly headingLevel?: 2 | 3;
 }
 
 const DEFAULT_DRAW_POINTS: readonly (number | null)[] = [null, null, null, null, null];
@@ -86,6 +97,7 @@ export function pointerToDrawPoint(
 export function PredictionGate({
   locale = "en",
   prompt,
+  choicesNote,
   allowedModes = ["choose", "draw", "type"],
   initialMode,
   choices = [],
@@ -99,7 +111,13 @@ export function PredictionGate({
   onSubmit,
   onEdit,
   onEditingChange,
+  lockedAfterObservation = false,
+  lockedAfterObservationNote,
+  onStartNewAttempt,
+  newAttemptLabel,
+  headingLevel = 3,
 }: PredictionGateProps) {
+  const Heading = `h${headingLevel}` as const;
   const t = STRINGS[locale];
   const baseId = useId();
   const defaultMode: PredictionMode = initialMode ?? allowedModes[0] ?? "choose";
@@ -237,8 +255,21 @@ export function PredictionGate({
     setError(null);
   };
 
+  // A finger that moves up or down scrolls the page. The browser then cancels the pointer, and the
+  // point that the finger touched first gets its old value back.
+  const beforeStroke = useRef<{ points: Array<number | null>; touched: boolean } | null>(null);
+  const handleStrokeCancel = () => {
+    if (!beforeStroke.current) return;
+    setDrawnPoints(beforeStroke.current.points);
+    setDrawTouched(beforeStroke.current.touched);
+    beforeStroke.current = null;
+  };
+
   const handleSvgPointer = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.buttons !== 1 && e.type !== "pointerdown") return;
+    if (!e.isPrimary || (e.buttons !== 1 && e.type !== "pointerdown")) return;
+    if (e.type === "pointerdown") {
+      beforeStroke.current = { points: drawnPoints, touched: drawTouched };
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const { index, value } = pointerToDrawPoint(
@@ -281,34 +312,17 @@ export function PredictionGate({
       return;
     }
     setError(null);
-    let summary: string;
-    if (unknown) {
-      summary = t.predictionDontKnow;
-    } else if (mode === "choose") {
-      summary = choices.find((c) => c.id === choiceId)?.label ?? choiceId;
-    } else if (mode === "draw") {
-      summary = definedDrawPoints
-        .map(
-          (p) =>
-            `${toLocaleDigits(String(p.x), locale)}: ${toLocaleDigits(p.y.toFixed(1), locale)}`,
-        )
-        .join(" · ");
-    } else {
-      summary = typedValue.trim();
-    }
-
-    const basePayload: PredictionSubmission = {
+    const payload: Omit<PredictionSubmission, "summary"> = {
       mode,
       confidence,
       unknown,
-      summary,
       ...(mode === "choose" && !unknown ? { choiceId } : {}),
       ...(mode === "draw" && !unknown ? { drawnSeries: definedDrawPoints } : {}),
       ...(mode === "type" && !unknown ? { typedValue: typedValue.trim() } : {}),
     };
 
     setEditing(false);
-    onSubmit(basePayload);
+    onSubmit({ ...payload, summary: describePrediction(payload, choices, locale) });
   };
 
   const toSvgX = (i: number) =>
@@ -334,9 +348,14 @@ export function PredictionGate({
       <div className="tf-gate__header">
         <div>
           <span className="tf-gate__eyebrow">{t.predictionEyebrow}</span>
-          <h3 className="tf-subheading" id={`${baseId}-heading`} ref={formHeadingRef} tabIndex={-1}>
+          <Heading
+            className="tf-subheading"
+            id={`${baseId}-heading`}
+            ref={formHeadingRef}
+            tabIndex={-1}
+          >
             {prompt}
-          </h3>
+          </Heading>
         </div>
         {allowedModes.length > 1 && !isLockedSubmitted ? (
           <fieldset className="tf-gate__modes tf-fieldset-reset">
@@ -371,19 +390,35 @@ export function PredictionGate({
               ({t.predictionConfidence.split("(")[0]?.trim()}:{" "}
               {toLocaleDigits(String(submitted.confidence), locale)}/{toLocaleDigits("5", locale)})
             </span>
+            {lockedAfterObservation && lockedAfterObservationNote ? (
+              <p className="tf-muted tf-gate__lock-note">{lockedAfterObservationNote}</p>
+            ) : null}
           </div>
-          <button
-            ref={editBtnRef}
-            type="button"
-            className="tf-btn"
-            onClick={() => {
-              hydrateFromSubmission(submitted);
-              setEditing(true);
-              onEdit?.();
-            }}
-          >
-            {t.predictionEdit}
-          </button>
+          {lockedAfterObservation ? (
+            onStartNewAttempt && newAttemptLabel ? (
+              <button
+                ref={editBtnRef}
+                type="button"
+                className="tf-btn tf-btn--compact"
+                onClick={onStartNewAttempt}
+              >
+                {newAttemptLabel}
+              </button>
+            ) : null
+          ) : (
+            <button
+              ref={editBtnRef}
+              type="button"
+              className="tf-btn"
+              onClick={() => {
+                hydrateFromSubmission(submitted);
+                setEditing(true);
+                onEdit?.();
+              }}
+            >
+              {t.predictionEdit}
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -413,6 +448,7 @@ export function PredictionGate({
                   </label>
                 );
               })}
+              {choicesNote ? <p className="tf-muted tf-gate__note">{choicesNote}</p> : null}
             </fieldset>
           ) : null}
 
@@ -428,6 +464,7 @@ export function PredictionGate({
                 aria-label={t.predictionDrawHelp}
                 onPointerDown={handleSvgPointer}
                 onPointerMove={handleSvgPointer}
+                onPointerCancel={handleStrokeCancel}
               >
                 {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
                   const y = DRAW_PAD_TOP + frac * drawPlotH;

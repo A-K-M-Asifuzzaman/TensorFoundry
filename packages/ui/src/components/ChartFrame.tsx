@@ -42,6 +42,10 @@ export interface ChartFrameProps {
   readonly onTermSelect?: (termId: string | null) => void;
   readonly greyscale?: boolean;
   readonly extraActions?: ReactNode;
+  /** Fixed height of the plot. Without it the height follows the window. */
+  readonly plotHeight?: number;
+  /** One row of buttons: the CSV export moves into the table view. */
+  readonly compact?: boolean;
 }
 
 /**
@@ -131,12 +135,18 @@ export function ChartFrame({
   onTermSelect,
   greyscale = false,
   extraActions,
+  plotHeight,
+  compact = false,
 }: ChartFrameProps) {
   const t = STRINGS[locale];
   const [view, setView] = useState<"chart" | "table">("chart");
   const plotWrapRef = useRef<HTMLDivElement>(null);
-  // Pixel-true SVG dimensions so tick labels ALWAYS render at exact 13 CSS px (F10).
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 560, height: 280 });
+  // Pixel-true SVG dimensions so tick labels ALWAYS render at exact 13 CSS px (F10),
+  // with fixed non-landscape height (260 px) matching SSR so hydration causes zero vertical CLS (A7).
+  const [dims, setDims] = useState<{ width: number; height: number }>({
+    width: 560,
+    height: plotHeight ?? 260,
+  });
 
   useEffect(() => {
     if (view !== "chart") return;
@@ -146,9 +156,9 @@ export function ChartFrame({
       const rect = el.getBoundingClientRect();
       const w = Math.max(280, Math.round(rect.width));
       const isLandscapeShort = window.innerHeight <= 480 && window.innerWidth >= 640;
-      const h = isLandscapeShort
-        ? Math.max(280, Math.round(rect.height > 240 ? rect.height : 280))
-        : Math.max(220, Math.min(310, Math.round(w * 0.48)));
+      const h =
+        plotHeight ??
+        (isLandscapeShort ? Math.max(280, Math.round(rect.height > 240 ? rect.height : 280)) : 260);
       setDims((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
     };
     measure();
@@ -159,7 +169,7 @@ export function ChartFrame({
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [view]);
+  }, [view, plotHeight]);
 
   const provenanceText =
     provenance === "computed"
@@ -214,10 +224,17 @@ export function ChartFrame({
 
   const width = dims.width;
   const height = dims.height;
-  const padL = dims.width < 360 ? 48 : 58;
+  // The axis title takes about 30 px, as Firefox gives Bangla text a box of 18 px above the baseline
+  // on macOS and more on Linux; the longest number at the y axis must fit beside it (R04-07).
+  const longest = Math.max(
+    0,
+    ...(yScale?.ticks ?? []).map((t) => formatTick(t, locale, yScale?.step).length),
+  );
+  const padL = Math.max(dims.width < 360 ? 52 : 62, 38 + 8 * longest);
   const padR = 20;
   const padT = 16;
-  const padB = 42;
+  // Room below the ticks for the axis title and the descenders of Bangla glyphs (R04-07).
+  const padB = 49;
   const innerW = Math.max(80, width - padL - padR);
   const innerH = Math.max(80, height - padT - padB);
 
@@ -307,23 +324,25 @@ export function ChartFrame({
           >
             {t.viewTable}
           </button>
-          <button
-            type="button"
-            className="tf-btn tf-btn--compact"
-            onClick={() =>
-              triggerDownload(
-                "trajectory.csv",
-                buildChartCsv(tableRows, {
-                  provenance,
-                  title,
-                  includePrediction: hasNumericPrediction,
-                }),
-                "text/csv",
-              )
-            }
-          >
-            {t.exportCsv}
-          </button>
+          {compact && view === "chart" ? null : (
+            <button
+              type="button"
+              className="tf-btn tf-btn--compact"
+              onClick={() =>
+                triggerDownload(
+                  "trajectory.csv",
+                  buildChartCsv(tableRows, {
+                    provenance,
+                    title,
+                    includePrediction: hasNumericPrediction,
+                  }),
+                  "text/csv",
+                )
+              }
+            >
+              {t.exportCsv}
+            </button>
+          )}
         </div>
       </div>
 
@@ -397,17 +416,17 @@ export function ChartFrame({
                 <text
                   className="tf-chart-label tf-chart-label--ink"
                   x={padL + innerW / 2}
-                  y={height - 6}
+                  y={height - 13}
                   textAnchor="middle"
                 >
                   {xLabel}
                 </text>
                 <text
                   className="tf-chart-label tf-chart-label--ink"
-                  x={14}
+                  x={22}
                   y={padT + innerH / 2}
                   textAnchor="middle"
-                  transform={`rotate(-90 14 ${padT + innerH / 2})`}
+                  transform={`rotate(-90 22 ${padT + innerH / 2})`}
                 >
                   {yLabel}
                 </text>

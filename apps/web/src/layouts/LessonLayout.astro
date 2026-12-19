@@ -1,0 +1,35 @@
+---
+import "@tensorfoundry/ui/tokens.css";
+import "@tensorfoundry/ui/base.css";
+import "@tensorfoundry/ui/components.css";
+import "@tensorfoundry/ui/workspace.css";
+import Page from "./Page.astro";
+
+interface Props {
+  title: string;
+  lang: "en" | "bn";
+  description?: string;
+}
+const { title, lang, description } = Astro.props;
+const primaryFont =
+  lang === "bn" ? "/fonts/anek-bangla-var-bengali.woff2" : "/fonts/anek-latin-var-latin.woff2";
+---
+
+<Page title={title} lang={lang} bodyClass="tf-app" wrapMain={false}>
+  {description ? <meta slot="head" name="description" content={description} /> : null}
+  <link slot="head" rel="preload" as="font" href={primaryFont} type="font/woff2" crossorigin />
+  <script slot="head" is:inline src="/lesson-saved.js"></script>
+  <p class="tf-restoring" role="status">
+    {lang === "bn" ? "আপনার সংরক্ষিত কাজ ফিরিয়ে আনা হচ্ছে…" : "Putting back your saved work…"}
+  </p>
+  <noscript>
+    <p class="tf-notice tf-notice--warning tf-nojs">
+      {
+        lang === "bn"
+          ? "এই ল্যাবরেটরি আপনার ব্রাউজারেই হিসাব করে, তাই এর জন্য JavaScript দরকার। JavaScript ছাড়া পাঠটি পড়া যায়, কিন্তু এর নিয়ন্ত্রণগুলো কাজ করে না।"
+          : "This laboratory computes in your browser and needs JavaScript. Without it you can read the lesson, but its controls do nothing."
+      }
+    </p>
+  </noscript>
+  <slot />
+</Page>

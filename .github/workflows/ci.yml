@@ -51,7 +51,10 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm test:reference
 
-  browser:
+  # The tests of `pnpm test:e2e`, in four jobs that run at the same time: the packages in three
+  # browsers, and the web app once for each browser. Together they run every test that one job ran
+  # (11.5 minutes of 15 in run 50243151233).
+  browser-packages:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -63,7 +66,26 @@ jobs:
       # apt stops and no browser is installed (runs 49723244883 and 49730806304).
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
       - run: pnpm browsers --with-deps
-      - run: pnpm test:e2e
+      - run: pnpm --filter "./packages/*" --workspace-concurrency 1 test:browser
+      - run: pnpm --filter @tensorfoundry/lab-ui test:page
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* # as in the job `browser-packages`
+      - run: pnpm --filter @tensorfoundry/web exec playwright install --with-deps "$ENGINE"
+      - run: pnpm --filter @tensorfoundry/web test:e2e --project="$ENGINE"
 
   build:
     runs-on: ubuntu-24.04
@@ -123,7 +145,9 @@ jobs:
 
   self-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Two planted defects run the whole browser suite (about 11 min each on this runner since P04-C03).
+    # A time limit, not a check: every case still runs the real gate command.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,7 +161,19 @@ jobs:
   # required check as passed.
   gate:
     if: always()
-    needs: [check, unit, reference, browser, build, secrets, dependencies, codeql, self-test]
+    needs:
+      [
+        check,
+        unit,
+        reference,
+        browser-packages,
+        browser,
+        build,
+        secrets,
+        dependencies,
+        codeql,
+        self-test,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

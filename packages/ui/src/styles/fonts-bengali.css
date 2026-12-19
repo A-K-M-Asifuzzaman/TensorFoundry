@@ -3,22 +3,40 @@
 
 @font-face {
   font-family: "Anek Bangla Fallback";
-  src:
-    local("Kohinoor Bangla"), local("Bangla Sangam MN"), local("Noto Sans Bengali"),
-    local("Lohit Bengali"), local("FreeSans");
+  src: local("Kohinoor Bangla"), local("Bangla Sangam MN");
   ascent-override: 96%;
   descent-override: 32%;
   line-gap-override: 0%;
-  size-adjust: 112%;
+  /* Measured in P04-C03: at 112% the lesson texts were 7.8% (regular) and 4.9% (semibold) wider than
+     in Anek Bangla, so text wrapped differently when the font arrived. 105% gives 1.010 and 0.984. */
+  size-adjust: 105%;
+}
+
+@font-face {
+  font-family: "Anek Bangla Linux Fallback";
+  src: local("Noto Sans Bengali"), local("Lohit Bengali"), local("FreeSans");
+  ascent-override: 96%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+  size-adjust: 124%;
 }
 
 @font-face {
   font-family: "Noto Serif Bengali Fallback";
+  src: local("Bangla MN"), local("Kohinoor Bangla");
+  ascent-override: 98%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+  size-adjust: 88%;
+}
+
+@font-face {
+  font-family: "Noto Serif Bengali Linux Fallback";
   src:
-    local("Bangla MN"), local("Kohinoor Bangla"), local("Noto Serif Bengali"),
-    local("Lohit Bengali"), local("FreeSerif");
-  ascent-override: 100%;
-  descent-override: 34%;
+    local("Noto Serif Bengali"), local("Noto Sans Bengali"), local("Lohit Bengali"),
+    local("FreeSerif"), local("FreeSans");
+  ascent-override: 98%;
+  descent-override: 32%;
   line-gap-override: 0%;
   size-adjust: 108%;
 }

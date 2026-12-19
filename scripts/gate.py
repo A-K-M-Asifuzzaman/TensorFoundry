@@ -12,6 +12,7 @@ JOBS = {
     "check",
     "unit",
     "reference",
+    "browser-packages",
     "browser",
     "build",
     "secrets",

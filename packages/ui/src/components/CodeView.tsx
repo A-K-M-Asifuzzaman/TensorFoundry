@@ -42,11 +42,10 @@ export function CodeView({
         <strong>{title}</strong>
         <span className="tf-muted">{t.readOnlyCode}</span>
       </div>
-      <section
+      <div
         className="tf-code__scroll"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: horizontal scroll region must be keyboard focusable per WCAG 2.1.1 (C7)
         tabIndex={0}
-        aria-label={title}
       >
         <pre className="tf-code__pre">
           <code>
@@ -104,7 +103,7 @@ export function CodeView({
             })}
           </code>
         </pre>
-      </section>
+      </div>
     </section>
   );
 }

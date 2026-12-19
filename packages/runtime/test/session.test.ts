@@ -537,4 +537,31 @@ describe("random commands at random moments", () => {
     expect(s.view.error).toBe(null);
     expect([wires.length, can(s.view.status, "reset")]).toEqual([1, true]);
   });
+
+  it("preserves existing snapshots, metrics, events, and last valid state when a seek is rejected (P04 gate)", async () => {
+    const { s } = session();
+    s.init(W, WALK, 42);
+    await rest(s);
+    s.step(12);
+    await until(s, () => s.view.step === 12 && !isBusy(s.view.status));
+    const before = {
+      step: s.view.step,
+      furthest: s.view.furthest,
+      state: structuredClone(s.view.state),
+      events: structuredClone(s.view.events),
+      trace: { ...s.view.trace },
+      rows: new Float64Array(s.view.rows),
+    };
+    expect(before.trace.snapshots).toBeGreaterThan(1);
+    expect(s.seek(-1)).toBe(false);
+    expect(s.seek(before.furthest + 1)).toBe(false);
+    expect(s.seek(2.5)).toBe(false);
+    expect(s.seek(Number.NaN)).toBe(false);
+    expect(s.view.step).toBe(before.step);
+    expect(s.view.furthest).toBe(before.furthest);
+    expect(s.view.state).toEqual(before.state);
+    expect(s.view.events).toEqual(before.events);
+    expect(s.view.trace).toEqual(before.trace);
+    expect(s.view.rows).toEqual(before.rows);
+  });
 });

@@ -15,3 +15,4 @@ Each record states a decision, the options considered and what would change it. 
 | [0009](0009-adaptive-baseline.md) | Rules and simple knowledge tracing before learned models | Proposed |
 | [0010](0010-content-as-files.md) | Content as validated files in Git | Proposed |
 | [0011](0011-astro-static-site.md) | Astro with React islands for the static learning platform | **Accepted**, 2026-12-16 |
+| [0012](0012-phone-portrait-lesson-layout.md) | On a phone held upright, the lesson chart is not pinned | Proposed |

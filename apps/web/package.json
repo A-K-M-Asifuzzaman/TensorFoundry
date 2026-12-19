@@ -6,11 +6,15 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:specimens": "astro build --root test/specimens",
     "typecheck": "astro check",
-    "test:e2e": "astro build && astro build --root test/island && playwright test"
+    "test": "node --import ./test/unit/ts-loader.ts --test test/unit/*.test.ts",
+    "test:e2e": "astro build && node ../../scripts/security_headers.ts --write && astro build --root test/island && astro build --root test/specimens && playwright test"
   },
   "dependencies": {
     "@astrojs/react": "7.1.10",
+    "@tensorfoundry/kernels": "workspace:*",
+    "@tensorfoundry/runtime": "workspace:*",
     "@tensorfoundry/ui": "workspace:*",
     "astro": "7.5.1",
     "react": "19.3.1",

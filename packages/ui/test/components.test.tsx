@@ -199,7 +199,7 @@ describe("Rendered component markup coverage for all nine design-system componen
         onChange={() => {}}
       />,
     );
-    expect(en).toContain("Reset parameter");
+    expect(en).toContain('aria-label="Reset: Learning rate"');
     expect(en).toContain('aria-label="Learning rate slider"');
 
     const bn = renderToStaticMarkup(
@@ -214,7 +214,7 @@ describe("Rendered component markup coverage for all nine design-system componen
         onChange={() => {}}
       />,
     );
-    expect(bn).toContain("প্যারামিটার পূর্বাবস্থায় নিন");
+    expect(bn).toContain('aria-label="আগের মান: শেখার হার"');
     expect(bn).toContain('aria-label="শেখার হার স্লাইডার"');
   });
 
@@ -409,5 +409,49 @@ describe("Rendered component markup coverage for all nine design-system componen
     expect(bn).toContain("<mtable>");
     expect(bn).toContain("<munderover>");
     expect(bn).toContain("<mfrac>");
+  });
+
+  it("renders separate SVG path segments across gaps and retains spikes on 5,001+ point charts (P04 gate)", () => {
+    const longWithGap = Array.from({ length: 5_500 }, (_, i) => ({
+      x: i,
+      y: i === 1 ? 900 : i === 2_750 ? Number.NaN : 5,
+    }));
+    const html = renderToStaticMarkup(
+      <ChartFrame
+        title="Long run"
+        provenance="computed"
+        xLabel="Step"
+        yLabel="Loss"
+        resultSeries={longWithGap}
+        summary="Long run with spike and gap"
+      />,
+    );
+    expect(html).not.toContain("NaN");
+    // Two separate trajectory <path> elements prove the gap at step 2,750 was not bridged
+    const pathMatches = html.match(/<path class="tf-line-computed"/g) ?? [];
+    expect(pathMatches.length).toBe(2);
+    // Axis scale includes the 900 spike at step 1 (not cropped to ~5)
+    expect(html).toContain("1000");
+    // A9i: Explicit missing/non-finite loss point renders an em dash in the table and never draws y = 0
+    const gapHtml = renderToStaticMarkup(
+      <ChartFrame
+        title="Gap check"
+        provenance="computed"
+        xLabel="Step"
+        yLabel="Loss"
+        resultSeries={[
+          { x: 0, y: 25 },
+          { x: 1, y: null },
+          { x: 2, y: 12 },
+        ]}
+        summary="Gap at step 1"
+      />,
+    );
+    const gapPaths = gapHtml.match(/<path class="tf-line-computed"[^>]*>/g) ?? [];
+    expect(gapPaths.length).toBe(2); // Two separate segments around the null gap — never bridged through 0
+    for (const p of gapPaths) {
+      expect(p).not.toContain("L");
+    }
+    expect(gapHtml).not.toContain("NaN");
   });
 });

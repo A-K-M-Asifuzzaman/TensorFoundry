@@ -58,6 +58,30 @@ describe("PL-04 against the Python reference", () => {
     expect([last?.x.toFixed(6), last?.y.toFixed(6)]).toEqual(["1.171194", "0.003171"]);
   });
 
+  it("agrees bit-for-bit with Python float64 on narrow valley (1.05, 1.05), lr=0.039 over 500 steps (P04 gate)", () => {
+    // Roadmap P04 condition: test PL-04 near its accepted 500-step limit without raising RANGES.steps
+    // or altering general fixture tolerances. Exact IEEE-754 float64 vector verified in
+    // reference/tests/test_gradient_descent.py::test_narrow_valley_500_steps_near_stability_limit.
+    const config = kernel.parseConfig({
+      surface: "valley",
+      x0: 1.05,
+      y0: 1.05,
+      lr: 0.039,
+      steps: 500,
+    });
+    const states = [...run(config)];
+    expect(states.length - 1).toBe(500);
+    const last = states.at(-1) as GradientDescentState;
+    expect(Object.is(last.x, 0.9996814728406178)).toBe(true);
+    expect(Object.is(last.y, 0.999350045962334)).toBe(true);
+    expect(Object.is(last.loss, 5.157492883786744e-8)).toBe(true);
+    expect(Object.is(last.gx, -5.858641489238001e-5)).toBe(true);
+    expect(Object.is(last.gy, -0.00013001178452931583)).toBe(true);
+    const summary = kernel.summary(last, config, false);
+    expect(summary.behaviour).toBe("oscillates-shrinks");
+    expect(summary.near).toBe("minimum");
+  });
+
   it("equals the exact closed form in 200 random quadratic runs", () => {
     for (const [x0, y0, lr, steps, x, y] of fixture.closedForm as Row6[]) {
       const last = [...run({ surface: "quadratic", x0, y0, lr, steps })].at(-1);

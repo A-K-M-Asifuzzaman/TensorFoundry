@@ -64,6 +64,8 @@ export interface MathFormulaProps {
   readonly onTermHover?: (termId: string | null) => void;
   readonly onTermPin?: (termId: string) => void;
   readonly onTermClear?: () => void;
+  /** When true, hides raw LaTeX source behind an explicit toggle while keeping Copy LaTeX 1-click accessible. */
+  readonly collapseLatex?: boolean;
 }
 
 export interface LinkedMathTermProps {
@@ -129,9 +131,11 @@ export function MathFormula({
   onTermHover,
   onTermPin,
   onTermClear,
+  collapseLatex = false,
 }: MathFormulaProps) {
   const t = STRINGS[locale];
   const [copied, setCopied] = useState(false);
+  const [showRawLatex, setShowRawLatex] = useState(!collapseLatex);
 
   const handleCopy = async () => {
     try {
@@ -145,11 +149,10 @@ export function MathFormula({
 
   return (
     <section className="tf-math" aria-label={label ?? spokenText}>
-      <section
+      <div
         className="tf-math__scroll"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: horizontal scroll region must be keyboard focusable per WCAG 2.1.1 (C7)
         tabIndex={0}
-        aria-label={label ? `${label}: ${spokenText}` : spokenText}
       >
         <div className="tf-math__expr" aria-hidden="true">
           <math display="block" xmlns="http://www.w3.org/1998/Math/MathML">
@@ -157,7 +160,7 @@ export function MathFormula({
           </math>
         </div>
         <span className="tf-sr-only">{spokenText}</span>
-      </section>
+      </div>
       {linkedTerms.length > 0 && onTermHover ? (
         <div className="tf-gate__modes">
           {linkedTerms.map((term) => {
@@ -187,10 +190,28 @@ export function MathFormula({
         </div>
       ) : null}
       <div className="tf-math__footer">
-        <span className="tf-muted tf-mono tf-math__latex">{latex}</span>
-        <button type="button" className="tf-btn tf-btn--compact" onClick={handleCopy}>
-          {copied ? t.copied : t.copyLatex}
-        </button>
+        {showRawLatex ? <span className="tf-muted tf-mono tf-math__latex">{latex}</span> : null}
+        <div className="tf-math__footer-actions">
+          {collapseLatex ? (
+            <button
+              type="button"
+              className="tf-btn tf-btn--compact"
+              aria-expanded={showRawLatex}
+              onClick={() => setShowRawLatex((v) => !v)}
+            >
+              {showRawLatex
+                ? locale === "bn"
+                  ? "LaTeX লুকান"
+                  : "Hide LaTeX"
+                : locale === "bn"
+                  ? "LaTeX দেখুন"
+                  : "Show LaTeX"}
+            </button>
+          ) : null}
+          <button type="button" className="tf-btn tf-btn--compact" onClick={handleCopy}>
+            {copied ? t.copied : t.copyLatex}
+          </button>
+        </div>
       </div>
     </section>
   );

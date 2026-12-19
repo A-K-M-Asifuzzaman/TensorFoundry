@@ -58,6 +58,7 @@ export {
   splitFiniteSegments,
   toLocaleDigits,
 } from "./format/numbers.ts";
+export { describePrediction } from "./format/prediction.ts";
 export { STRINGS, type UiStrings } from "./i18n/strings.ts";
 export {
   type FormulaTermItem,

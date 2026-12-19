@@ -233,47 +233,86 @@ export function finiteExtent(values: readonly number[]): readonly [number, numbe
 }
 
 /**
- * Splits a series into contiguous finite segments so undefined/null/NaN/±Infinity values
- * create explicit visual gaps instead of ever being coerced or drawn as zero.
- * Safely decimates series larger than `maxPoints` using a stride loop (never spreading arrays).
+ * Splits a series into its runs of finite values, so that a missing, NaN or infinite value is a gap
+ * in the line and never a zero.
+ *
+ * A series with more than `maxPoints` finite values is thinned. At most `maxPoints` are returned, no
+ * line is drawn across a gap, and the lowest and the highest value of the series are always among
+ * them. A run keeps its ends and the lowest and highest value of each of its parts as far as its
+ * share allows.
+ *
+ * When capacity runs out, this is the order of priority. Each run needs one point, and a run that
+ * holds the lowest or the highest value of the series needs one point for each of them. If the runs
+ * need more than `maxPoints` in all, whole runs are left out: the runs with the two extremes are
+ * always kept, and of the others `maxPoints - 2` are kept, evenly spread. This can happen with fewer
+ * runs than `maxPoints`: 5,000 runs of two values each, with both extremes in the first, need 5,001
+ * points, so at the cap of 5,000 one run is left out (R04-11). A PL-04 trace has at most 501 values
+ * and never comes near this.
  */
 export function splitFiniteSegments(
   points: readonly DataPoint[],
   maxPoints = MAX_PLOT_POINTS,
 ): PlottablePoint[][] {
-  const segments: PlottablePoint[][] = [];
-  let current: PlottablePoint[] = [];
-  const stride = points.length > maxPoints ? Math.ceil(points.length / maxPoints) : 1;
+  const finite: PlottablePoint[][] = [];
+  let open = false;
+  let total = 0;
+  points.forEach((p, index) => {
+    if (!Number.isFinite(p?.x) || typeof p.y !== "number" || !Number.isFinite(p.y)) {
+      open = false;
+      return;
+    }
+    if (!open) finite.push([]);
+    open = true;
+    total++;
+    finite.at(-1)?.push({ index, x: p.x, y: p.y });
+  });
+  if (total <= maxPoints) return finite;
 
-  for (let index = 0; index < points.length; index += stride) {
-    const pt = points[index];
-    if (
-      pt !== undefined &&
-      Number.isFinite(pt.x) &&
-      typeof pt.y === "number" &&
-      Number.isFinite(pt.y)
-    ) {
-      current.push({ index, x: pt.x, y: pt.y });
-    } else if (current.length > 0) {
-      segments.push(current);
-      current = [];
-    }
+  const lowest = (run: readonly PlottablePoint[]) => run.reduce((a, b) => (b.y <= a.y ? b : a));
+  const highest = (run: readonly PlottablePoint[]) => run.reduce((a, b) => (b.y > a.y ? b : a));
+  const inOrder = (kept: Set<PlottablePoint>) => [...kept].sort((a, b) => a.index - b.index);
+  const ends = [lowest(finite.map(lowest)), highest(finite.map(highest))];
+  const extremes = (run: PlottablePoint[]) => ends.filter((p) => run.includes(p));
+
+  const need = (run: PlottablePoint[]) => Math.max(1, extremes(run).length);
+  let runs = finite;
+  if (runs.reduce((sum, run) => sum + need(run), 0) > maxPoints) {
+    const others = runs.filter((run) => extremes(run).length === 0);
+    const room = Math.max(0, maxPoints - 2);
+    const left = new Set(
+      others.filter(
+        (_, i) =>
+          Math.floor((i * room) / others.length) !== Math.floor(((i - 1) * room) / others.length),
+      ),
+    );
+    runs = runs.filter((run) => left.has(run) || extremes(run).length > 0);
   }
-  // Ensure the final point is included when striding
-  if (stride > 1 && points.length > 1) {
-    const lastIdx = points.length - 1;
-    if (lastIdx % stride !== 0) {
-      const last = points[lastIdx];
-      if (
-        last !== undefined &&
-        Number.isFinite(last.x) &&
-        typeof last.y === "number" &&
-        Number.isFinite(last.y)
-      ) {
-        current.push({ index: lastIdx, x: last.x, y: last.y });
-      }
+  const needed = runs.map(need);
+  const spare = maxPoints - needed.reduce((a, b) => a + b, 0);
+  const kept = runs.reduce((sum, run) => sum + run.length, 0);
+
+  return runs.map((run, i) => {
+    const least = needed[i] as number;
+    const share = least + Math.floor((spare * run.length) / kept);
+    if (run.length <= share) return run;
+    const chosen = new Set(extremes(run));
+    if (share < 4) {
+      const first = run[0] as PlottablePoint;
+      const last = run.at(-1) as PlottablePoint;
+      const middle = (first.y + last.y) / 2;
+      const top = highest(run);
+      const low = lowest(run);
+      const peak = top.y - middle >= middle - low.y ? top : low;
+      for (const p of [peak, first, last]) if (chosen.size < share) chosen.add(p);
+      return inOrder(chosen);
     }
-  }
-  if (current.length > 0) segments.push(current);
-  return segments;
+    chosen.add(run[0] as PlottablePoint).add(run.at(-1) as PlottablePoint);
+    const parts = Math.max(1, Math.floor((share - 4) / 2));
+    for (let part = 0; part < parts && chosen.size <= share - 2; part++) {
+      const from = Math.floor((part * run.length) / parts);
+      const slice = run.slice(from, Math.floor(((part + 1) * run.length) / parts));
+      if (slice.length > 0) chosen.add(lowest(slice)).add(highest(slice));
+    }
+    return inOrder(chosen);
+  });
 }

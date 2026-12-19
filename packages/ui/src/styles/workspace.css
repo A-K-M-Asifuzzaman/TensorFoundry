@@ -483,11 +483,17 @@
     overflow-x: auto;
   }
 
-  .tf-workspace--lab .tf-workspace__bar .tf-badge--precomputed {
+  .tf-workspace--lab .tf-workspace__bar .tf-badge {
     display: none;
   }
 
-  .tf-workspace--lab .tf-workspace__title-row,
+  .tf-workspace--lab .tf-workspace__title-row {
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: var(--tf-space-1);
+  }
+
   .tf-workspace--lab .tf-workspace__bar .tf-topbar__nav {
     flex-wrap: nowrap;
     flex-shrink: 0;
@@ -506,6 +512,9 @@
     font-size: var(--tf-text-ui);
     line-height: var(--tf-leading-ui);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
 
   .tf-workspace--lab .tf-workspace__path,
@@ -641,5 +650,497 @@
   .tf-workspace--lab .tf-workspace__guidance :is(button, input, select, textarea, a, [tabindex]) {
     scroll-margin-top: 8px;
     scroll-margin-bottom: 12px;
+  }
+}
+
+/* ── Lesson layout (.tf-workspace--lesson) ─────────────────────────────
+ * The order in the document is the order on a phone: predict, look, run, set up, explain, continue.
+ * Wider screens only put parts side by side. Sizes do not depend on the width of a line of text, so
+ * that the arrival of the font moves nothing. */
+.tf-workspace--lesson .tf-workspace__grid {
+  align-items: start;
+}
+
+.tf-workspace--lesson .tf-workspace__grid > * {
+  order: 0;
+}
+
+.tf-workspace--lesson .tf-workspace__center-col {
+  display: block;
+  min-width: 0;
+}
+
+.tf-workspace__after {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tf-panel);
+}
+
+.tf-workspace__code {
+  font-size: var(--tf-text-chart);
+  color: var(--tf-ink-muted);
+  white-space: nowrap;
+}
+
+.tf-workspace--lesson .tf-workspace__visual {
+  position: static;
+  max-height: none;
+  overflow: visible;
+  border-bottom: 1px solid var(--tf-rule);
+}
+
+.tf-workspace--lesson .tf-chart-slot {
+  background-color: var(--tf-panel);
+}
+
+.tf-workspace--lesson .tf-chart-frame {
+  border: 0;
+}
+
+.tf-workspace--lesson .tf-chart-frame__summary {
+  padding: 0 var(--tf-space-3) var(--tf-space-2);
+  border: 0;
+}
+
+.tf-workspace--lesson .tf-chart-frame__header {
+  flex-wrap: nowrap;
+  min-height: 49px;
+  padding: var(--tf-space-2) var(--tf-space-3);
+}
+
+.tf-workspace--lesson .tf-chart-frame__title-group {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+}
+
+.tf-workspace--lesson .tf-chart-frame__title-group .tf-subheading {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-workspace--lesson .tf-chart-frame__actions {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.tf-workspace--lesson .tf-chart-frame__actions .tf-btn {
+  white-space: nowrap;
+}
+
+.tf-workspace--lesson .tf-chart-frame__body {
+  padding: var(--tf-space-2) var(--tf-space-3) 0;
+}
+
+.tf-workspace--lesson .tf-chart-frame__plot > svg,
+.tf-workspace--lesson .tf-chart-svg {
+  height: 280px;
+}
+
+.tf-workspace--lesson .tf-chart-legend {
+  align-content: flex-start;
+  min-height: 40px;
+  gap: 2px var(--tf-space-3);
+  margin-top: var(--tf-space-1);
+}
+
+.tf-workspace--lesson .tf-runbar {
+  border-bottom: 0;
+}
+
+/* Confidence and Save are side by side only if that never depends on the width of a font. */
+.tf-workspace--lesson .tf-gate__footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+/* Saved work changes what is shown as soon as the page can read it. Until then the laboratory keeps
+ * its place but is not drawn, so nothing moves under the reader. If no script runs, it appears. */
+@keyframes tf-show {
+  to {
+    visibility: visible;
+  }
+}
+
+[data-lesson-saved] .tf-workspace--lesson .tf-workspace__grid {
+  visibility: hidden;
+  animation: tf-show 0s 4s forwards;
+}
+
+/* Says why the laboratory is not drawn yet. Fixed, so that it moves nothing when it goes. */
+.tf-restoring {
+  display: none;
+}
+
+[data-lesson-saved] .tf-restoring {
+  display: block;
+  position: fixed;
+  inset-inline: var(--tf-space-4);
+  inset-block-end: var(--tf-space-4);
+  z-index: var(--tf-z-notice);
+  margin: 0 auto;
+  max-inline-size: 32rem;
+  padding: var(--tf-space-3) var(--tf-space-4);
+  border: 1px solid var(--tf-rule);
+  border-radius: var(--tf-radius-surface);
+  background: var(--tf-panel);
+  color: var(--tf-ink);
+  box-shadow: var(--tf-shadow-floating);
+  text-align: center;
+  /* The island removes data-lesson-saved when the work is back; this only ends a notice that an
+   * island which never started would leave behind. */
+  animation: tf-hide 0s 20s forwards;
+}
+
+/* Without scripts the laboratory cannot compute: its controls look and act unavailable, and a
+ * notice says why (LessonLayout). The text of the lesson stays as it is. */
+html:not([data-js])
+  .tf-workspace--lesson
+  :is(.tf-workspace__grid, .tf-workspace__after)
+  :is(button, input, select, textarea, label) {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.tf-nojs {
+  margin: var(--tf-space-3) var(--tf-space-4);
+}
+
+@keyframes tf-hide {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* One chart at a time where two would not fit. */
+@media (max-width: 1279px) {
+  .tf-live-visual-stack[data-chart="loss"] .tf-chart-slot--path,
+  .tf-live-visual-stack[data-chart="path"] .tf-chart-slot--loss {
+    display: none;
+  }
+
+  .tf-workspace--lesson .tf-workspace__title-row {
+    flex: 1 1 auto;
+  }
+
+  .tf-workspace--lesson .tf-workspace__heading {
+    flex: 1 0 100%;
+    order: 10;
+  }
+
+  .tf-workspace--lesson :is(.tf-segmented__btn, .tf-param .tf-btn, .tf-input, .tf-select) {
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .tf-workspace--lesson .tf-chart-choice {
+    display: none;
+  }
+
+  .tf-workspace--lesson .tf-chart-deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+
+  .tf-workspace--lesson .tf-chart-slot--path {
+    border-inline-end: 1px solid var(--tf-rule-subtle);
+  }
+
+  .tf-workspace--lesson .tf-workspace__grid {
+    grid-template-columns: 204px minmax(0, 1fr) 384px;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .tf-workspace--lesson .tf-workspace__path {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    align-self: stretch;
+  }
+
+  .tf-workspace--lesson .tf-workspace__prediction-slot {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .tf-workspace--lesson .tf-workspace__center-col {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .tf-workspace--lesson .tf-workspace__guidance {
+    grid-column: 3;
+    grid-row: 2 / span 2;
+    border-inline-start: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__after {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .tf-workspace--lesson :is(.tf-workspace__prediction-slot, .tf-workspace__guidance) {
+    border-inline-start: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lesson .tf-workspace__grid[data-path-collapsed="true"] {
+    grid-template-columns: 0 minmax(0, 1fr) 384px;
+  }
+
+  .tf-workspace--lesson .tf-workspace__grid[data-guidance-collapsed="true"] {
+    grid-template-columns: 204px minmax(0, 1fr) 0;
+  }
+
+  .tf-workspace--lesson
+    .tf-workspace__grid[data-path-collapsed="true"][data-guidance-collapsed="true"] {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+  }
+
+  .tf-workspace--lesson
+    .tf-workspace__grid[data-guidance-collapsed="true"]
+    :is(.tf-workspace__prediction-slot, .tf-workspace__guidance) {
+    display: none;
+  }
+}
+
+/* Tablet: the prediction beside the chart. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .tf-workspace--lesson .tf-workspace__grid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr);
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .tf-workspace--lesson .tf-workspace__prediction-slot {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .tf-workspace--lesson .tf-workspace__center-col {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    border-inline-end: 1px solid var(--tf-rule);
+  }
+
+  .tf-workspace--lesson .tf-workspace__guidance {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .tf-workspace--lesson .tf-workspace__after {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
+@media (max-width: 767px) {
+  .tf-workspace--lesson .tf-workspace__heading {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+}
+
+@media (max-width: 639px), (max-width: 1279px) and (min-height: 481px) {
+  /* Always the same rows, whatever the width of the text: a font that arrives late must not move
+   * the page (CLS). Row 1: panel button, name and code. Row 2: the heading. Row 3: theme, language.
+   * Also on tablets, where a wider title pushed the buttons onto a new row. Not on a phone held
+   * sideways (height 480 px or less): there the header is one row, see below. */
+  .tf-workspace--lesson .tf-workspace__bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--tf-space-1) var(--tf-space-2);
+  }
+
+  .tf-workspace--lesson .tf-workspace__title-row {
+    display: grid;
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+    white-space: nowrap;
+  }
+
+  .tf-workspace--lesson .tf-workspace__title-row .tf-workspace__heading {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .tf-workspace--lesson .tf-workspace__code {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tf-workspace--lesson .tf-workspace__bar .tf-topbar__nav {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (max-width: 767px) {
+  .tf-workspace--lesson .tf-lesson-reading-band {
+    padding-inline: var(--tf-space-2);
+  }
+
+  .tf-workspace--lesson .tf-stage-strip__list {
+    justify-content: space-between;
+  }
+
+  .tf-workspace--lesson .tf-stage-strip__list li {
+    flex: 1 1 auto;
+  }
+
+  .tf-workspace--lesson .tf-stage-pill {
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    padding: 2px var(--tf-space-1);
+  }
+
+  .tf-workspace--lesson :is(.tf-chart-frame__body, .tf-chart-frame__header) {
+    padding-inline: var(--tf-space-2);
+  }
+
+  .tf-workspace--lesson :is(.tf-settings, .tf-explain-panel, .tf-gate, .tf-run-row, .tf-runbar) {
+    padding-inline: var(--tf-space-3);
+  }
+}
+
+/* Phone held sideways (document 13, ADR-0012): the chart takes the left half at full height, and
+ * the text scrolls on the right above the run bar, which is pinned at the bottom of that half.
+ * Nothing scrolls under the chart (R04-05). At 640 x 360 px the switch has 44 px and the plot
+ * keeps at least 300 x 280 px. */
+@media (min-width: 640px) and (max-width: 932px) and (max-height: 480px) {
+  html:has(.tf-workspace--lesson) {
+    scroll-padding-top: 0;
+    /* The run bar: two rows of 44 px controls. A focused control never ends up under it. */
+    scroll-padding-bottom: calc(2 * 44px + 3 * var(--tf-space-1) + 1px);
+  }
+
+  .tf-workspace--lesson {
+    height: auto;
+    overflow: visible;
+  }
+
+  .tf-workspace--lesson .tf-workspace__title-row {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* The header scrolls away, so a second line costs nothing; a cut heading would (R04-12). */
+  .tf-workspace--lesson .tf-workspace__heading {
+    flex: 0 1 auto;
+    order: 0;
+    min-width: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+
+  .tf-workspace--lesson :is(.tf-workspace__code, .tf-workspace__title-row > .tf-muted) {
+    display: none;
+  }
+
+  .tf-workspace--lesson .tf-workspace__grid {
+    grid-template-columns: 50% 50%;
+    grid-template-rows: auto auto auto auto;
+    height: auto;
+    overflow: visible;
+    scroll-padding-top: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__center-col {
+    display: contents;
+  }
+
+  .tf-workspace--lesson .tf-workspace__visual {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    min-width: 0;
+    overflow-y: auto;
+    border-bottom: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: end;
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: var(--tf-z-pinned);
+    border-top: 1px solid var(--tf-rule);
+    border-bottom: 0;
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot .tf-runbar {
+    flex-wrap: wrap;
+    gap: var(--tf-space-1);
+    padding: var(--tf-space-1) var(--tf-space-2);
+    border: 0;
+  }
+
+  /* Buttons and step count flow as one line, in two rows; the groups carry no role. */
+  .tf-workspace--lesson .tf-workspace__runbar-slot :is(.tf-runbar__controls, .tf-runbar__meta) {
+    display: contents;
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot .tf-runbar {
+    justify-content: flex-start;
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot .tf-runbar__step {
+    margin-inline-start: auto;
+  }
+
+  .tf-workspace--lesson .tf-workspace__runbar-slot .tf-btn--touch {
+    min-height: 44px;
+    padding: 2px var(--tf-space-3);
+  }
+
+  .tf-workspace--lesson .tf-workspace__prediction-slot {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .tf-workspace--lesson .tf-workspace__controls {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .tf-workspace--lesson .tf-workspace__guidance {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .tf-workspace--lesson .tf-workspace__after {
+    grid-column: 2;
+    grid-row: 4;
+    min-width: 0;
+    padding-bottom: calc(2 * 44px + 3 * var(--tf-space-1) + 1px);
+  }
+
+  .tf-workspace--lesson .tf-chart-choice {
+    padding: 0;
+  }
+
+  .tf-workspace--lesson .tf-chart-choice .tf-btn {
+    min-height: 44px;
+    padding-block: 2px;
+  }
+
+  .tf-workspace--lesson .tf-workspace__visual .tf-chart-frame__body {
+    display: block;
+    padding: 0 var(--tf-space-1);
+  }
+
+  .tf-workspace--lesson .tf-workspace__visual .tf-chart-frame__plot {
+    min-height: 0;
+  }
+
+  /* The name is on the button above. The header follows the plot, so that the plot has the height. */
+  .tf-workspace--lesson .tf-workspace__visual .tf-chart-frame__header {
+    order: 2;
   }
 }

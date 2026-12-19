@@ -284,7 +284,7 @@ CASES: list[tuple[str, str, Change, str]] = [  # name, file, change, check that 
         "code of a later phase",
         "services/api/main.py",
         lambda t: "app = None\n",
-        "only files that belong to phase P03 or earlier",
+        "only files that belong to phase P04 or earlier",
     ),
     (
         "Python outside the checked folders",
