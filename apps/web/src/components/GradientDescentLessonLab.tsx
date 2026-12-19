@@ -279,11 +279,15 @@ export function GradientDescentLessonLab({
         if (getComputedStyle(bar).position !== "sticky") return;
         const r = el.getBoundingClientRect();
         const b = bar.getBoundingClientRect();
-        // ponytail: scrolls the document; a lesson layout that scrolls an inner box needs its own.
+        // The chart half scrolls on its own and can hide a control that is inside the window.
+        const half = el.closest(".tf-workspace__visual")?.getBoundingClientRect();
+        const top = Math.max(0, half?.top ?? 0);
+        const bottom = Math.min(window.innerHeight, half?.bottom ?? window.innerHeight);
         if (r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom) {
           window.scrollBy(0, r.bottom - b.top + 8);
-        } else if (r.top < 0 && r.height < b.top) {
-          window.scrollBy(0, r.top - 8);
+        } else if ((r.top < top || r.bottom > bottom) && r.height < b.top) {
+          // All boxes that hold it, not the page alone.
+          el.scrollIntoView({ block: "nearest" });
         }
       });
     };

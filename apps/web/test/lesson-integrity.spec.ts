@@ -1437,6 +1437,37 @@ test.describe("The page at every size, also after the run", () => {
     });
   }
 
+  test("sideways, a focused control comes back into view inside the chart's own scroll box (R04-05)", async ({
+    page,
+  }) => {
+    await page.setViewportSize(LANDSCAPE);
+    await new Lab(page).open();
+    // Without the browser's own scrolling, which came too late in WebKit on a slow Linux machine.
+    for (const scrolled of [0, 300]) {
+      const hidden = await page.evaluate(async (y) => {
+        const frames = () =>
+          new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const box = document.querySelector(".tf-workspace__visual") as HTMLElement;
+        const button = document.querySelector(".tf-chart-choice button") as HTMLElement;
+        /** How far the button reaches past the upper edge of what can be seen of its box, in px. */
+        const past = () =>
+          Math.max(0, box.getBoundingClientRect().top) - button.getBoundingClientRect().top;
+        button.blur();
+        scrollTo(0, y);
+        box.scrollTop = box.scrollHeight;
+        await frames();
+        const before = past();
+        button.focus({ preventScroll: true });
+        await frames();
+        return { before, after: past() };
+      }, scrolled);
+      expect(hidden.before, `page at ${scrolled}: the button starts out of view`).toBeGreaterThan(
+        44,
+      );
+      expect(hidden.after, `page at ${scrolled}: the button is shown`).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("contours and labels have enough contrast as they are drawn", async ({ page }) => {
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
