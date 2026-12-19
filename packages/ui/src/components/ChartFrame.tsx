@@ -224,16 +224,17 @@ export function ChartFrame({
 
   const width = dims.width;
   const height = dims.height;
-  // The axis title takes about 26 px; the longest number at the y axis must fit beside it (R04-07).
+  // The axis title takes about 30 px, as Firefox gives Bangla text a box of 18 px above the baseline
+  // on macOS and more on Linux; the longest number at the y axis must fit beside it (R04-07).
   const longest = Math.max(
     0,
     ...(yScale?.ticks ?? []).map((t) => formatTick(t, locale, yScale?.step).length),
   );
-  const padL = Math.max(dims.width < 360 ? 48 : 58, 34 + 8 * longest);
+  const padL = Math.max(dims.width < 360 ? 52 : 62, 38 + 8 * longest);
   const padR = 20;
   const padT = 16;
   // Room below the ticks for the axis title and the descenders of Bangla glyphs (R04-07).
-  const padB = 46;
+  const padB = 49;
   const innerW = Math.max(80, width - padL - padR);
   const innerH = Math.max(80, height - padT - padB);
 
@@ -415,17 +416,17 @@ export function ChartFrame({
                 <text
                   className="tf-chart-label tf-chart-label--ink"
                   x={padL + innerW / 2}
-                  y={height - 10}
+                  y={height - 13}
                   textAnchor="middle"
                 >
                   {xLabel}
                 </text>
                 <text
                   className="tf-chart-label tf-chart-label--ink"
-                  x={18}
+                  x={22}
                   y={padT + innerH / 2}
                   textAnchor="middle"
-                  transform={`rotate(-90 18 ${padT + innerH / 2})`}
+                  transform={`rotate(-90 22 ${padT + innerH / 2})`}
                 >
                   {yLabel}
                 </text>

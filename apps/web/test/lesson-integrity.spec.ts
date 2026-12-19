@@ -389,11 +389,12 @@ test.describe("2b. Labels at the edges of the domain (R04-07)", () => {
         });
         const all = await labels(page);
         expect(all.length, JSON.stringify(view)).toBeGreaterThan(8);
-        for (const { text, past } of all) {
-          // Tolerance 1 px: anti-aliasing of the glyph edge, not a clipped character.
-          expect(past, `${text} reaches ${past.toFixed(1)} px past its chart`).toBeLessThanOrEqual(
-            1,
-          );
+        // Tolerance 1 px: anti-aliasing of the glyph edge, not a clipped character.
+        const out = all.filter((l) => l.past > 1);
+        expect(out.map((l) => `${l.text} reaches ${l.past.toFixed(1)} px past its chart`)).toEqual(
+          [],
+        );
+        for (const { text } of all) {
           if (/[0-9০-৯]/.test(text)) expect(Number.isFinite(toNumber(text)), text).toBe(true);
         }
         // No label covers another, so each stays readable (ink boxes; 1 px for anti-aliasing).

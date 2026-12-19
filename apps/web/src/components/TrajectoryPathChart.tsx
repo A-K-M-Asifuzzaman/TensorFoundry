@@ -34,12 +34,15 @@ export interface TrajectoryPathChartProps {
 const DEFAULT_W = 540;
 export const PLOT_HEIGHT = 280;
 /** The least room left of the plot; more when the numbers at the y axis are long (R04-07). */
-const PAD_L_MIN = 52;
+const PAD_L_MIN = 56;
 /** A generous width of one character of a tick label at 13 px, in either script. */
 const CHAR_PX = 8;
 const PAD_R = 20;
 const PAD_T = 18;
-const PAD_B = 42;
+const PAD_B = 46;
+/** Distance of the axis titles from the edge: Bangla fonts need more height than Latin ones (R04-07). */
+const TITLE_Y_X = 18;
+const TITLE_X_B = 10;
 
 /** Starts are chosen on a grid of 0.05, like the steps of the number fields. */
 const GRID = 0.05;
@@ -118,7 +121,7 @@ export function TrajectoryPathChart({
   const bounds = useMemo(() => computeSurfaceBounds(surface, finitePts), [surface, finitePts]);
   const padL = Math.max(
     PAD_L_MIN,
-    14 +
+    TITLE_Y_X +
       CHAR_PX * Math.max(...bounds.yTicks.map((t) => tickLabel(t, bounds.yTicks, locale).length)),
   );
   const markers = SURFACE_MARKERS[surface];
@@ -422,7 +425,7 @@ export function TrajectoryPathChart({
               <text
                 className="tf-chart-label tf-chart-label--ink"
                 x={padL + innerW / 2}
-                y={PLOT_HEIGHT - 6}
+                y={PLOT_HEIGHT - TITLE_X_B}
                 textAnchor="middle"
                 fontWeight="600"
               >
@@ -430,11 +433,11 @@ export function TrajectoryPathChart({
               </text>
               <text
                 className="tf-chart-label tf-chart-label--ink"
-                x={14}
+                x={TITLE_Y_X}
                 y={PAD_T + innerH / 2}
                 textAnchor="middle"
                 fontWeight="600"
-                transform={`rotate(-90 14 ${PAD_T + innerH / 2})`}
+                transform={`rotate(-90 ${TITLE_Y_X} ${PAD_T + innerH / 2})`}
               >
                 y
               </text>
