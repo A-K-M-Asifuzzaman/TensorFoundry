@@ -6,16 +6,23 @@ All automated P04 technical checks (unit tests, full scientific references, `ver
 
 > **Owner decision on deferred kernel benchmarks (P04-C01):** Measuring `PL-04` on a physical phone remains **mandatory for P04**. Because `PL-06`, `PL-22`, and `PL-24` do not yet exist in P04, the owner moved their physical-phone timing requirements to their respective implementation phases (`PL-06` → `P06`, `PL-22` → `P07`, `PL-24` → `P08`) while preserving the original `10 s` threshold unchanged (see [19-IMPLEMENTATION-ROADMAP.md](../planning/19-IMPLEMENTATION-ROADMAP.md)).
 
-## Readiness after P04-C03 (2026-12-18)
+## Readiness after P04-C04 (2026-12-18)
 
-Nothing below has been executed. No participant, device, VoiceOver or reviewer result exists, and none may be written here until a person has produced it.
+Nothing below has been executed. No participant, device, VoiceOver or reviewer result exists, and none may be written here until a person has produced it. The owner approved ADR-0012 (phone upright: chart not pinned) provisionally, subject to Gate 1 and Gate 2.
 
 | Gate | May it begin? | Why |
 | --- | --- | --- |
-| 1. Physical phone | Yes | The touch handling, the 44 px targets and the sideways layout it measures are in their final technical form. Browser emulation in this repository is not evidence for this gate |
-| 2. Five usability sessions | After the Codex P04-R04 audit | The explanations were rewritten in P04-C03. If the audit finds a false sentence, participants would learn it |
-| 3. VoiceOver, English and Bangla | Yes | Use the updated [checklist](../design-system/VOICEOVER-CHECKLIST.md); its lesson part was rewritten for the P04-C03 texts |
-| Qualified review of the Bangla texts and of the mathematics | Yes | All mechanism sentences and their Bangla versions are new in P04-C03 (`apps/web/src/lib/explanation-engine.ts`, `apps/web/src/content/gradient-descent-lesson.ts`). Automated checks prove that the same answers are correct in both languages, not that the Bangla reads well |
+| 1. Physical phone | Yes | P04-C04 changed the sideways layout: the run bar now sits in the right half, beside the chart, and the chart switch has 44 px. Measure that layout, not the one of P04-C03. Browser emulation is not evidence for this gate |
+| 2. Five usability sessions | After the Codex P04-R05 audit | P04-C04 changed what the lesson says: the valley has a new sentence ("on the floor"), predictions are graded on the steps that ran, and the explanation texts were corrected. If R05 finds a false sentence, participants would learn it |
+| 3. VoiceOver, English and Bangla | Yes, with the additions below | New notices are announced: saved work being put back, saved work not shown, settings already run in another tab, the differences between a loaded record and the run, and the notice without JavaScript |
+| Qualified review of the Bangla texts and of the mathematics | Yes | New or changed in P04-C04: the floor sentence and the valley feedback, the definitions of "much shorter" and "zigzag" under the prediction, the two-minima feedback, the notices named above. All are in `apps/web/src/lib/explanation-engine.ts` and `apps/web/src/content/gradient-descent-lesson.ts`. The automated bilingual checks compare formulas and whether a clause asserts or denies a few concepts. They do not show that the Bangla reads well or is correct mathematics |
+
+### What P04-C04 adds to the gates
+
+- **Gate 1, phone held sideways, after a full cycle:** move to the exercises with the stage strip, by scrolling and by finger. The chart must never cover the question or an answer, and the run bar must never cover a focused control. The automated test does this with Tab and Shift+Tab in three desktop engines. That is not evidence for a phone.
+- **Gate 1, Bangla heading sideways:** the heading may wrap onto a second line, but no letter may be cut.
+- **Gate 2, Task 1 addition:** after the run, ask the participant what "much shorter" and "zigzag" mean in the prediction. Record whether the definitions under the choices were read.
+- **Gate 3:** reload the page after a full cycle. The notice "Putting back your saved work" must be announced once and must not stay after the work is back. Open the lesson in a second tab and run there first; the first tab must announce that the settings were already run in another tab.
 
 ## Preparation (Run Locally Before Any Session)
 
